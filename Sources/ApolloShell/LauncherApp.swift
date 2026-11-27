@@ -54,6 +54,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Einstellungsfenster (Caelestia: Nexus).
     private var nexus: Nexus?
     private var commandCenter: CommandCenter?
+    private var featureObservation: Task<Void, Never>?
+    private var fullscreenScreens: Set<CGDirectDisplayID> = []
     private var updates: UpdateController?
     private var shellEditor: ShellEditor?
     private var editModeWindows: EditModeWindows?
@@ -83,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // dort. Geschrieben wird erst, wenn sich etwas aendert.
         let settings = ShellSettingsStore(url: NexusPaths.live.settings)
         self.settings = settings
+        featureObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.features }) {
+                ShellFlags.features = f
+                self?.featuresChanged(f)
+            }
+        }
         // Themes: auch im Nur-Launcher-Modus, damit der Launcher mitfaerbt.
         themes = ThemeStore(settings: settings)
         let hotKeys = HotKeyCenter(store: settings)
@@ -144,13 +152,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LauncherActions.store = settings
         LauncherActions.openSetting = { [weak nexus] i in nexus?.show(target: i) }
         commandCenter = CommandCenter(nexus: nexus, updates: updates, autostart: autostart, themes: themes)
+        commandCenter?.setVisible(settings.settings.features.menuBarIcon)
         let sidebar = Sidebar(settings: settings)
         self.sidebar = sidebar
         let sessionMenu = SessionMenu()
         self.sessionMenu = sessionMenu
         sidebar.onPower = { [weak sessionMenu] in sessionMenu?.toggle() }
         LauncherActions.openSession = { [weak sessionMenu] in sessionMenu?.open() }
-        ClipboardHistory.shared.start()
+        if settings.settings.features.clipboardHistory { ClipboardHistory.shared.start() }
         let osd = OSD(settings: settings)
         self.osd = osd
         osdExtras = OSDExtras(osd: osd)
@@ -200,7 +209,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             default: String(localized: "Timer Done")
             }
             toaster?.toast(title: title, message: ShellTimerState.text(finished.target ?? 0, countingDown: false), symbol: "timer")
-            NSSound(named: "Glass")?.play()
+            if ShellFlags.features.timerSound { NSSound(named: "Glass")?.play() }
         }
         let toastWindow = ToastWindow(toaster: toaster, utilitiesHeight: utilities.height)
         self.toastWindow = toastWindow
@@ -216,9 +225,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let windowGuard = WindowGuard(askForAccess: !fresh)
         // Blendet die Leiste auf Bildschirmen mit Vollbild-App aus.
         fullscreenMonitor = FullscreenMonitor {
-            [weak sidebar, weak toaster, weak dashboard, weak utilities] fullscreenScreens in
+            [weak self, weak sidebar, weak toaster, weak dashboard, weak utilities] fullscreenScreens in
             // Nur die Leiste des Bildschirms tritt ab, auf dem Vollbild ist.
-            sidebar?.setFullscreenScreens(fullscreenScreens)
+            self?.fullscreenScreens = fullscreenScreens
+            sidebar?.setFullscreenScreens(ShellFlags.features.hideBarInFullscreen ? fullscreenScreens : [])
             // Kantenfenster klappen auf dem Vollbild-Bildschirm nicht mehr
             // auf, auf den anderen schon. Die Kurzmeldungen kennen keinen
             // Bildschirm: sie bleiben aus, sobald irgendwo Vollbild ist.
@@ -247,6 +257,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let crashReporter = CrashReporter(settings: settings)
         self.crashReporter = crashReporter
         if !fresh { crashReporter.checkAfterLaunch() }
+    }
+
+    private func featuresChanged(_ f: ShellSettings.Features) {
+        commandCenter?.setVisible(f.menuBarIcon)
+        sidebar?.setFullscreenScreens(f.hideBarInFullscreen ? fullscreenScreens : [])
+        guard sidebar != nil else { return }
+        if f.clipboardHistory {
+            ClipboardHistory.shared.start()
+        } else {
+            ClipboardHistory.shared.stop()
+            WidgetClipboard.shared.clear()
+        }
     }
 
     /// ApolloShell ein zweites Mal geoeffnet: Nexus zeigen, im

@@ -48,6 +48,7 @@ final class ClipboardHistory {
 
     func start() {
         guard timer == nil else { return }
+        count = NSPasteboard.general.changeCount
         timer = .repeating(every: 1, tolerance: 0.3, owner: self) { $0.poll() }
     }
 
@@ -77,6 +78,12 @@ final class ClipboardHistory {
     }
 
     func clear() { items.removeAll() }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        items.removeAll()
+    }
 }
 
 @MainActor

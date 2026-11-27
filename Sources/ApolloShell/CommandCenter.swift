@@ -23,6 +23,10 @@ final class CommandCenter: NSObject, NSMenuDelegate {
         item.menu = menu
     }
 
+    func setVisible(_ v: Bool) {
+        item.isVisible = v
+    }
+
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
         for i in make() { m.addItem(i) }

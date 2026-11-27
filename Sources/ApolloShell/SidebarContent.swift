@@ -21,7 +21,7 @@ struct SidebarContent: View {
     @Environment(\.shellStyle) private var style
 
     var body: some View {
-        let entries = settings.settings.bar.layout.entries
+        let entries = settings.settings.bar.layout.visibleEntries(settings.settings.features)
         // Mit Theme bestimmen `--apollo-bar-item-spacing` und
         // `--apollo-bar-padding` den Abstand der Bausteine und den Rand.
         BarStack(spacing: style.barItemSpacing(8)) {

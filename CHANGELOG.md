@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+Switches for the parts people asked to turn off, plus ten more that were
+missing. Everything is on by default, so nothing changes until you flip one.
+
+### Added
+
+- **Nexus > Desktop > Shell**: turn off the **Bar**, the **Dashboard**,
+  **Quick Actions** or the **Menu Bar Icon** entirely. Each takes effect at
+  once. Without the Dashboard or Quick Actions their bar buttons, hover edge
+  and shortcut go away too; without the bar, shortcuts and the menu bar icon
+  still reach everything.
+- **Nexus > Bar > Behavior**: **Hide in Full Screen**, **Popouts on Hover**
+  (status icons and folder stacks then open only on click), **Window
+  Previews** and **App Badges**.
+- **Nexus > Launcher > Search**: **Clipboard History** (off stops recording
+  and clears what was kept), **File Search** and **Math in Search**.
+- **Nexus > Desktop > Timer Sound**.
+
 ## [0.1.9.1] - 2026-11-24
 
 Fixes from a user report (#12) and a CPU fix for desktop lyrics.

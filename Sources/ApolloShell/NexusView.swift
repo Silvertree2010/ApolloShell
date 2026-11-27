@@ -572,7 +572,7 @@ struct NexusDetail: View {
         case .hotKeys: NexusHotKeysPage(store: settings, center: shell.hotKeys)
         case .bar: NexusBarPage(store: settings)
         case .utilities: UtilitiesEditorPage(store: settings)
-        case .launcher: NexusLauncherPage(model: pinned)
+        case .launcher: NexusLauncherPage(model: pinned, store: settings)
         case .dashboard: NexusDashboardPage(store: settings, model: weather, providers: providers)
         case .lyrics: NexusLyricsPage(store: settings)
         case .desktop: NexusDesktopPage(store: settings)

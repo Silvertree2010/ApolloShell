@@ -158,7 +158,7 @@ final class WidgetClipboard {
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
-        guard lastChange != ownChange else { return }
+        guard lastChange != ownChange, ShellFlags.features.clipboardHistory else { return }
         let types = pasteboard.types?.map(\.rawValue) ?? []
         guard ClipboardList.records(types: types), let text = pasteboard.string(forType: .string) else { return }
         list.add(text)

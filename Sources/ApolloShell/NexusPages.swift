@@ -14,6 +14,12 @@ struct NexusDesktopPage: View {
 
     var body: some View {
         NexusPageForm(page: .desktop) {
+            Section("Shell") {
+                NexusSettingRow("shell.bar", store)
+                NexusSettingRow("shell.dash", store)
+                NexusSettingRow("shell.qa", store)
+                NexusSettingRow("shell.menu", store)
+            }
             Section("Clock") {
                 NexusSettingRow("desk.clock", store)
             }
@@ -25,9 +31,12 @@ struct NexusDesktopPage: View {
                 NexusSettingRow("hover.dash", store)
                 NexusSettingRow("hover.qa", store)
             }
+            Section("Timer") {
+                NexusSettingRow("timer.sound", store)
+            }
             NexusToastsPage(store: store)
             NexusRestoreSection(title: "Restore Desktop Defaults",
-                                message: "The desktop clock, OSD, hover and all toast events go back to their defaults.") {
+                                message: "Shell parts, the desktop clock, OSD, hover and all toast events go back to their defaults.") {
                 store.settings.background = .init()
                 store.settings.features = .init()
                 store.settings.toasts = .init()

@@ -101,6 +101,12 @@ private struct NexusBarPlacementSection: View {
             NexusSettingRow("bar.side", store)
             NexusSettingRow("bar.clear", store)
         }
+        Section("Behavior") {
+            NexusSettingRow("bar.fullscreen", store)
+            NexusSettingRow("bar.hover", store)
+            NexusSettingRow("bar.previews", store)
+            NexusSettingRow("bar.badges", store)
+        }
     }
 }
 

@@ -137,6 +137,7 @@ final class NexusPinnedModel {
 /// Top 10 des Launchers.
 struct NexusLauncherPage: View {
     @Bindable var model: NexusPinnedModel
+    @Bindable var store: ShellSettingsStore
 
     var body: some View {
         NexusPageForm(page: .launcher) {
@@ -176,6 +177,11 @@ struct NexusLauncherPage: View {
                 if model.list.isFull {
                     Text("\(PinnedList.limit) apps are pinned – remove one first.")
                 }
+            }
+            Section("Search") {
+                NexusSettingRow("launcher.clip", store)
+                NexusSettingRow("launcher.files", store)
+                NexusSettingRow("launcher.calc", store)
             }
             NexusSaveWarning(failed: model.saveFailed, file: "pinned.json")
         }

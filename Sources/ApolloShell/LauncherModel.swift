@@ -93,19 +93,23 @@ final class LauncherModel {
             search.search("")
             let c = clips.items.filter { q.isEmpty || $0.text.localizedStandardContains(q) }
             r = c.map(LauncherItem.clip)
-            if clips.items.isEmpty {
+            if !ShellFlags.features.clipboardHistory {
+                r.append(.hint(String(localized: "Clipboard"), String(localized: "Clipboard History is off.")))
+            } else if clips.items.isEmpty {
                 r.append(.hint(String(localized: "Clipboard"), String(localized: "Copied text shows up here.")))
             }
         case .apps(let q):
-            if LauncherCalc.looksLikeMath(q), let v = LauncherCalc.evaluate(q) {
+            if ShellFlags.features.inlineCalc, LauncherCalc.looksLikeMath(q), let v = LauncherCalc.evaluate(q) {
                 r.append(.calc(q, LauncherCalc.format(v)))
             }
             r += ranker.rank(all, query: q, usage: usage, pinned: pinned).map(LauncherItem.app)
             if q.isEmpty {
                 r.append(.hint(String(localized: "Tip"), String(localized: "= calculator   > actions   : clipboard")))
-            } else {
+            } else if ShellFlags.features.fileSearch {
                 search.search(q)
                 r += files.map(LauncherItem.file)
+            } else {
+                search.search("")
             }
         }
         results = r

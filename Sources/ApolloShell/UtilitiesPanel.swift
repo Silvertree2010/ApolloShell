@@ -39,7 +39,10 @@ final class UtilitiesPanel {
 
     /// `model`: fuer Bildproben ein Vorschau-Modell, das nichts liest und
     /// nichts schaltet; sonst das echte.
+    private let settings: ShellSettingsStore
+
     init(settings: ShellSettingsStore, model injected: UtilitiesModel? = nil) {
+        self.settings = settings
         model = injected ?? UtilitiesModel(lidAllowed: { settings.settings.keepAwake.lidClosed })
         let layout = settings.settings.utilities.layout
         state = UtilitiesLayoutState(layout: layout)
@@ -82,8 +85,10 @@ final class UtilitiesPanel {
         // "Also With the Lid Closed" in Nexus: gilt sofort, auch mitten
         // in "Keep Awake". Der erste Wert kommt beim Start (dann ist es aus).
         hoverObservation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.features.utilitiesHover }) {
-                self?.drawer.opensOnHover = on
+            for await f in Observations({ settings.settings.features }) {
+                guard let self else { return }
+                self.drawer.opensOnHover = f.utilities && f.utilitiesHover
+                if !f.utilities { self.drawer.close() }
             }
         }
         lidObservation = Task { [weak self, settings] in
@@ -110,6 +115,7 @@ final class UtilitiesPanel {
     }
 
     func toggle() {
+        guard settings.settings.features.utilities else { return }
         drawer.toggle()
     }
 

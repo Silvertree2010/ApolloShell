@@ -123,7 +123,7 @@ final class Nexus: NSObject, NSWindowDelegate {
     private func room(_ screen: NSScreen) -> NSRect {
         var r = screen.visibleFrame
         let st = settings.settings
-        guard st.bar.keepWindowsClear else { return r }
+        guard st.features.bar, st.bar.keepWindowsClear else { return r }
         let all = ShellScreens.current()
         let hasBar = ShellScreens.targets(for: st.bar.screens, among: all).contains { $0.screen == screen }
         guard hasBar else { return r }

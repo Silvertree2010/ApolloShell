@@ -457,6 +457,16 @@ public struct BarLayout: Codable, Equatable, Sendable {
 
     public var entries: [BarEntry] { blocks.entries }
 
+    public func visibleEntries(_ f: ShellSettings.Features) -> [BarEntry] {
+        entries.filter { e in
+            switch e.kind {
+            case .dashboardButton: f.dashboard
+            case .utilitiesButton: f.utilities
+            default: true
+            }
+        }
+    }
+
     public init(_ entries: [BarEntry] = []) {
         blocks = BlockList(entries)
     }

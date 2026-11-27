@@ -27,7 +27,6 @@ final class Dashboard {
     /// Size at scale 1 (measured from the content, see `init`).
     private let baseSize: NSSize
     /// Follows the on/off switch in the Nexus panel; lives as long as the app.
-    private var enabledObservation: Task<Void, Never>?
 
     /// `settings`: weather provider (Nexus > Provider), pages and
     /// widgets (Nexus > Dashboard, `settings.dashboardPages`). `editor`:
@@ -63,8 +62,8 @@ final class Dashboard {
         drawer = EdgeDrawer(edge: .top, size: baseSize, cornerRadius: 25, rootView: view)
         self.baseSize = baseSize
         hoverObservation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.features.dashboardHover }) {
-                self?.drawer.opensOnHover = on
+            for await f in Observations({ settings.settings.features }) {
+                self?.enabledChanged(f.dashboard, hover: f.dashboardHover)
             }
         }
         drawer.prepareForScreen = { [weak self] screen in
@@ -139,12 +138,6 @@ final class Dashboard {
         // Slider in the toolbar: the open Dashboard follows immediately.
         editor.onScaleChange = { [weak self] in self?.applyScaleWhileOpen() }
         editor.onNeedsKeyboard = { [weak drawer] in drawer?.takeKeyboard() }
-        // Delivers the current value first, then every change.
-        enabledObservation = Task { [weak self, settings] in
-            for await on in Observations({ true }) {
-                self?.enabledChanged(on)
-            }
-        }
     }
 
     /// Scale for this screen: automatic based on width times slider -
@@ -185,10 +178,10 @@ final class Dashboard {
     /// Switched off in the Nexus panel: nothing opens it - no hover at the
     /// top edge, no shortcut, no bar module. The edit mode still shows it:
     /// switching a panel off is not the same as losing its pages.
-    private var isEnabled: Bool { true }
+    private var isEnabled: Bool { settings.settings.features.dashboard }
 
-    private func enabledChanged(_ on: Bool) {
-        drawer.opensOnHover = on
+    private func enabledChanged(_ on: Bool, hover: Bool) {
+        drawer.opensOnHover = on && hover
         if !on, !editor.isEditing { drawer.close() }
     }
 

@@ -77,6 +77,7 @@ final class Sidebar {
     private var placementObservation: Task<Void, Never>?
     private var widthObservation: Task<Void, Never>?
     private var appearanceObservation: NSKeyValueObservation?
+    private var featureObservation: Task<Void, Never>?
     /// Breite beim letzten Vermessen der Fenster.
     private var laidOutWidth: CGFloat = 0
 
@@ -117,6 +118,13 @@ final class Sidebar {
                     for bar in self.bars.values { bar.closePopout() }
                 }
                 self.rebuild()
+            }
+        }
+        featureObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.features }) {
+                guard let self else { return }
+                self.dock.badgesHidden = !f.dockBadges
+                if f.bar != self.shown { self.rebuild() }
             }
         }
         // Die Breite haengt am Theme (beobachtbar) und an Hell/Dunkel (nicht
@@ -177,12 +185,24 @@ final class Sidebar {
     /// aufzubauen. Kommen sie zurueck, meldet sich
     /// didChangeScreenParametersNotification und es geht hier weiter.
     func arrive() {
+        guard shown else { return }
         for (i, b) in bars.values.enumerated() { b.arrive(after: 0.25 + Double(i) * 0.08) }
     }
+
+    private var shown = true
 
     private func rebuild() {
         let settings = settings
         let context = context!
+        shown = settings.settings.features.bar
+        guard shown else {
+            slots.removeAll { $0.tearDown() }
+            updateModelDemand()
+            Sidebar.rightScreens = []
+            log.notice("Leiste aus")
+            onScreensChange([])
+            return
+        }
         let placed = slots.distribute(
             on: settings.settings.bar.screens,
             make: { screen in

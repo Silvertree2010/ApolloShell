@@ -209,6 +209,18 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var replaceSystemOSD = true
         public var dashboardHover = true
         public var utilitiesHover = true
+        public var bar = true
+        public var dashboard = true
+        public var utilities = true
+        public var menuBarIcon = true
+        public var hideBarInFullscreen = true
+        public var popoutHover = true
+        public var windowPreviews = true
+        public var dockBadges = true
+        public var timerSound = true
+        public var clipboardHistory = true
+        public var fileSearch = true
+        public var inlineCalc = true
 
         public init(osd: Bool = true, replaceSystemOSD: Bool = true,
                     dashboardHover: Bool = true, utilitiesHover: Bool = true) {
@@ -225,6 +237,18 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.replaceSystemOSD, into: &replaceSystemOSD)
             c.lenient(.dashboardHover, into: &dashboardHover)
             c.lenient(.utilitiesHover, into: &utilitiesHover)
+            c.lenient(.bar, into: &bar)
+            c.lenient(.dashboard, into: &dashboard)
+            c.lenient(.utilities, into: &utilities)
+            c.lenient(.menuBarIcon, into: &menuBarIcon)
+            c.lenient(.hideBarInFullscreen, into: &hideBarInFullscreen)
+            c.lenient(.popoutHover, into: &popoutHover)
+            c.lenient(.windowPreviews, into: &windowPreviews)
+            c.lenient(.dockBadges, into: &dockBadges)
+            c.lenient(.timerSound, into: &timerSound)
+            c.lenient(.clipboardHistory, into: &clipboardHistory)
+            c.lenient(.fileSearch, into: &fileSearch)
+            c.lenient(.inlineCalc, into: &inlineCalc)
         }
     }
 

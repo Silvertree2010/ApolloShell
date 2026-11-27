@@ -82,6 +82,7 @@ final class StatusPopout {
     private func stackHover(_ st: DockStack, _ fr: CGRect, _ inside: Bool) {
         let key = "s:" + st.id
         guard hovered(key, inside) else { return }
+        if inside, !(st.windows ? ShellFlags.features.windowPreviews : ShellFlags.features.popoutHover) { return }
         if inside {
             hoverClose?.cancel()
             if model.isOpen, !byHover || (model.shown == .stack && model.stack?.id == st.id) { return }
@@ -102,6 +103,7 @@ final class StatusPopout {
         let key = "k:\(kind)"
         guard hovered(key, inside) else { return }
         guard inside else { scheduleHoverClose(); return }
+        guard ShellFlags.features.popoutHover else { return }
         hoverClose?.cancel()
         if model.isOpen, !byHover || model.shown == kind { return }
         let fast = model.isOpen
