@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.9.2] - 2026-11-29
 
 Switches for the parts people asked to turn off, plus ten more that were
 missing. Everything is on by default, so nothing changes until you flip one.
