@@ -19,6 +19,9 @@ final class DesktopLyrics {
         obs.append(Task { [weak self, settings] in
             for await _ in Observations({ (settings.settings.bar.screens, settings.settings.background.desktopClock) }) { self?.rebuild() }
         })
+        NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuild() }
+        }
         ShellScreens.onChange { [weak self] in self?.rebuild() }
     }
 
@@ -80,8 +83,8 @@ private final class DesktopLyricsWindow {
         let w = min(v.width - 120, 1200)
         let h: CGFloat = 220
         let y: CGFloat = switch edge {
-        case .bottom: v.minY + 40 + lift
-        case .top: v.maxY - h - 40
+        case .bottom: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? v.minY) + 40 + lift
+        case .top: min(v.maxY, Sidebar.innerEdge(.top, on: screen.displayID) ?? v.maxY) - h - 40
         case .center: v.midY - h / 2
         }
         window.setFrame(NSRect(x: v.midX - w / 2, y: y, width: w, height: h), display: true)

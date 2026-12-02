@@ -44,6 +44,10 @@ final class Sidebar {
     /// kommen dort aus der Leiste statt aus dem Bildschirmrand.
     static private(set) var strips: [CGDirectDisplayID: NSRect] = [:]
 
+    /// Die Streifen haben sich geaendert: Desktop-Uhr und Lyrics, die einer
+    /// Leiste unten oder oben ausweichen, neu legen.
+    static let stripsChanged = Notification.Name("ApolloShell.barStripsChanged")
+
     /// Innere Kante der Leiste, wenn sie auf `screen` an `edge` steht.
     static func innerEdge(_ edge: BarSide, on screen: CGDirectDisplayID) -> CGFloat? {
         guard side == edge, let r = strips[screen] else { return nil }
@@ -184,7 +188,10 @@ final class Sidebar {
     }
 
     private func refreshStrips() {
-        Sidebar.strips = bars.filter { !$0.value.isHiddenForFullscreen }.mapValues(\.strip)
+        let s = bars.filter { !$0.value.isHiddenForFullscreen }.mapValues(\.strip)
+        guard s != Sidebar.strips else { return }
+        Sidebar.strips = s
+        NotificationCenter.default.post(name: Sidebar.stripsChanged, object: nil)
     }
 
     /// Unsichtbar braucht niemand CPU-Werte oder Wetter: die geteilten
@@ -221,6 +228,7 @@ final class Sidebar {
             updateModelDemand()
             Sidebar.rightScreens = []
             Sidebar.strips = [:]
+            NotificationCenter.default.post(name: Sidebar.stripsChanged, object: nil)
             log.notice("Leiste aus")
             onScreensChange([])
             return

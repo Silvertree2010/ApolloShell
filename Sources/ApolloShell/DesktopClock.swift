@@ -46,6 +46,9 @@ final class DesktopClock {
                 self?.rebuild()
             }
         }
+        NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.rebuild() }
+        }
     }
 
     private func setEnabled(_ on: Bool) {

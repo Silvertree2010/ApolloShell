@@ -251,9 +251,9 @@ final class SidebarEdges {
 ///   Rahmen um das Glas.
 /// - `canHide = false`: "Andere ausblenden" soll sie nicht verschwinden lassen.
 final class SidebarPanel: ShellPanel {
-    /// Leiste oben ueber der Menueleiste (24): eine Ebene darueber, unter
-    /// Menues und Kantenfenstern.
-    static let overMenuBar = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+    /// Leiste oben ueber der Menueleiste: ueber Menueleiste (24) und ihren
+    /// Symbolen (25), unter Menues und Kantenfenstern.
+    static let overMenuBar = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
 
     init() {
         super.init(level: .floating, behavior: [.canJoinAllSpaces, .stationary, .ignoresCycle], mayLeaveScreen: true,
