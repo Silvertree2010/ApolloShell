@@ -30,6 +30,11 @@ struct UtilitiesEditorPage: View {
     var body: some View {
         NexusAside(width: 236) {
             NexusPageForm(page: .utilities) {
+                Section {
+                    NexusSettingRow("shell.qa", store)
+                    NexusSettingRow("hover.qa", store)
+                }
+                .nexusGroup("Quick Actions")
                 cardsSection
                 keepAwakeSection
                 togglesSection

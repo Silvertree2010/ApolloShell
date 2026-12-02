@@ -17,7 +17,7 @@ enum NexusSection: CaseIterable, Identifiable {
 }
 
 enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case general, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, themes, about
+    case general, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, themes, advanced, about
 
     var id: Self { self }
 
@@ -32,6 +32,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .lyrics: String(localized: "Lyrics")
         case .desktop: String(localized: "Desktop")
         case .themes: String(localized: "Themes")
+        case .advanced: String(localized: "Advanced")
         case .about: String(localized: "About")
         }
     }
@@ -47,6 +48,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .lyrics: "quote.bubble"
         case .desktop: "desktopcomputer"
         case .themes: "paintpalette"
+        case .advanced: "gearshape.2"
         case .about: "info.circle"
         }
     }
@@ -62,6 +64,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .lyrics: .mint
         case .desktop: .teal
         case .themes: .pink
+        case .advanced: .gray
         case .about: .gray
         }
     }
@@ -70,7 +73,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         switch self {
         case .general, .hotKeys: .general
         case .bar, .utilities, .launcher, .dashboard, .lyrics, .desktop, .themes: .panels
-        case .about: .about
+        case .advanced, .about: .about
         }
     }
 
@@ -79,13 +82,14 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .general: ["autostart", "login", "permissions", "accessibility", "finder"]
         case .hotKeys: ["hotkey", "keyboard", "keys", "hyper"]
         case .bar: ["taskbar", "dock", "spaces", "status", "sidebar"]
-        case .utilities: ["utilities", "control center", "toggles"]
+        case .utilities: ["utilities", "control center", "toggles", "keep awake"]
         case .launcher: ["apps", "pinned", "spotlight"]
         case .dashboard: ["widgets", "weather", "bento"]
         case .lyrics: ["songtext", "karaoke", "music"]
-        case .desktop: ["clock", "osd", "toasts", "hover", "notifications"]
+        case .desktop: ["clock", "osd", "toasts", "notifications", "volume", "brightness"]
         case .themes: ["css", "colors", "appearance", "look"]
-        case .about: ["version", "update", "reset", "uninstall", "backup"]
+        case .advanced: ["reset", "uninstall", "backup", "export", "import", "launcher only"]
+        case .about: ["version", "update", "crash"]
         }
     }
 
@@ -577,6 +581,7 @@ struct NexusDetail: View {
         case .lyrics: NexusLyricsPage(store: settings)
         case .desktop: NexusDesktopPage(store: settings)
         case .themes: NexusThemesPage(store: settings, themes: shell.themes)
+        case .advanced: NexusAdvancedPage(store: settings)
         case .about: NexusAboutPage(system: system, store: settings, updates: shell.updates, showOnboarding: shell.showOnboarding)
         }
     }

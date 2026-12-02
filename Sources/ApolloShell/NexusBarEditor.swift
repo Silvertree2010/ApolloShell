@@ -27,9 +27,14 @@ struct NexusBarPage: View {
     var body: some View {
         NexusAside(width: 124) {
             NexusPageForm(page: .bar) {
-                entriesSection
-                NexusBarScreensSection(store: store)
+                Section {
+                    NexusSettingRow("shell.bar", store)
+                }
+                .nexusGroup("Bar")
                 NexusBarPlacementSection(store: store)
+                entriesSection
+                NexusBarBehaviorSection(store: store)
+                NexusBarScreensSection(store: store)
                 NexusSaveWarning(failed: store.saveFailed)
             }
         } side: {
@@ -104,6 +109,13 @@ private struct NexusBarPlacementSection: View {
             }
             NexusSettingRow("bar.clear", store)
         }
+    }
+}
+
+private struct NexusBarBehaviorSection: View {
+    @Bindable var store: ShellSettingsStore
+
+    var body: some View {
         Section("Behavior") {
             NexusSettingRow("bar.fullscreen", store)
             NexusSettingRow("bar.hover", store)

@@ -22,6 +22,16 @@ struct NexusRestoreSection: View {
     }
 }
 
+struct NexusAdvancedPage: View {
+    @Bindable var store: ShellSettingsStore
+
+    var body: some View {
+        NexusPageForm(page: .advanced) {
+            NexusAdvancedSections(store: store)
+        }
+    }
+}
+
 struct NexusAdvancedSections: View {
     @Bindable var store: ShellSettingsStore
     @State private var lo = LauncherOnlyFlag.isOn { UserDefaults.standard.object(forKey: $0) }
@@ -48,9 +58,9 @@ struct NexusAdvancedSections: View {
                 }
             }
         } header: {
-            Text("Advanced")
+            Text("Mode")
         }
-        .nexusGroup("Advanced")
+        .nexusGroup("Mode")
         Section {
             Button("Export Settings…") { export() }
             Button("Import Settings…") { pick() }
@@ -60,7 +70,10 @@ struct NexusAdvancedSections: View {
         .nexusGroup("Backup")
         Section {
             Button("Reset All Settings…", role: .destructive) { askReset = true }
+        } header: {
+            Text("Reset")
         }
+        .nexusGroup("Reset")
         .alert("Reset all settings?", isPresented: $askReset) {
             Button("Reset All", role: .destructive) { store.settings = store.settings.restored }
             Button("Cancel", role: .cancel) {}

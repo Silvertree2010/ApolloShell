@@ -146,7 +146,7 @@ struct BarModuleView: View {
                 .contentShape(.rect)
                 .onTapGesture { context.onDashboard() }
         case .utilitiesButton:
-            SidebarIcon(help: String(localized: "Utilities (SUPER+U)"), action: context.onUtilities) {
+            SidebarIcon(help: String(localized: "Quick Actions"), action: context.onUtilities) {
                 // Mit `icons/bar-utilities.png` im Theme steht dort dieses Bild.
                 ThemedIcon("bar-utilities")
                     .font(.system(size: 14, weight: .semibold))

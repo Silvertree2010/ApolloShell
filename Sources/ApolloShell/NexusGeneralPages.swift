@@ -27,6 +27,9 @@ struct NexusGeneralPage: View {
             Section("Dock") {
                 NexusSettingRow("dock.hide", store)
             }
+            Section("Menu Bar") {
+                NexusSettingRow("shell.menu", store)
+            }
             Section {
                 OnboardingAccessibilityRow(permissions: permissions)
                 OnboardingSystemEventsRow()

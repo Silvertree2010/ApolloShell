@@ -41,7 +41,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .workspaces: String(localized: "Spaces")
         case .dock: String(localized: "Dock")
         case .clock: String(localized: "Clock")
-        case .utilitiesButton: String(localized: "Utilities")
+        case .utilitiesButton: String(localized: "Quick Actions")
         case .statusIcons: String(localized: "Status Icons")
         case .power: String(localized: "Power")
         case .spacer: String(localized: "Flexible Spacer")

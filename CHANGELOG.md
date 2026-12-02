@@ -21,6 +21,18 @@ All notable changes to this project are documented here. The format follows
   bar.
 - Keep Windows Clear works for the top and bottom edge as well.
 
+### Changed
+
+- **Nexus is sorted by part**: every setting now sits on the page of the thing
+  it changes. Turning the bar, Dashboard or Quick Actions on and off, and
+  opening them on hover, moved from Desktop to their own pages. Timer Sound
+  moved to Dashboard, Menu Bar Icon to General. Desktop keeps the clock, OSD
+  and toasts.
+- **New Advanced page** with Launcher Only, backup, reset and uninstall,
+  which were hidden at the bottom of About.
+- On the Bar page, Position comes before the building blocks.
+- The bar's Utilities button is now called Quick Actions, like its panel.
+
 ## [0.1.9.2] - 2026-11-29
 
 Switches for the parts people asked to turn off, plus ten more that were

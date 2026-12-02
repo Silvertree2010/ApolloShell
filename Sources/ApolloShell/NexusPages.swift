@@ -14,12 +14,6 @@ struct NexusDesktopPage: View {
 
     var body: some View {
         NexusPageForm(page: .desktop) {
-            Section("Shell") {
-                NexusSettingRow("shell.bar", store)
-                NexusSettingRow("shell.dash", store)
-                NexusSettingRow("shell.qa", store)
-                NexusSettingRow("shell.menu", store)
-            }
             Section("Clock") {
                 NexusSettingRow("desk.clock", store)
             }
@@ -27,19 +21,10 @@ struct NexusDesktopPage: View {
                 NexusSettingRow("osd.on", store)
                 NexusSettingRow("osd.replace", store)
             }
-            Section("Open on Hover") {
-                NexusSettingRow("hover.dash", store)
-                NexusSettingRow("hover.qa", store)
-            }
-            Section("Timer") {
-                NexusSettingRow("timer.sound", store)
-            }
             NexusToastsPage(store: store)
             NexusRestoreSection(title: "Restore Desktop Defaults",
-                                message: "Shell parts, the desktop clock, OSD, hover and all toast events go back to their defaults.") {
-                store.settings.background = .init()
-                store.settings.features = .init()
-                store.settings.toasts = .init()
+                                message: "The desktop clock, OSD and all toast events go back to their defaults.") {
+                for d in SettingsIndex.on(page: NexusPage.desktop.rawValue) { d.reset(in: &store.settings) }
             }
         }
     }
@@ -203,7 +188,6 @@ struct NexusAboutPage: View {
                 Button("Show Introduction…") { showOnboarding() }
             }
             .nexusGroup("Introduction")
-            if let store { NexusAdvancedSections(store: store) }
         }
     }
 }

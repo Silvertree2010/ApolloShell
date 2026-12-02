@@ -179,6 +179,11 @@ struct NexusDashboardPage: View {
     var body: some View {
         NexusPageForm(page: .dashboard) {
             Section {
+                NexusSettingRow("shell.dash", store)
+                NexusSettingRow("hover.dash", store)
+            }
+            .nexusGroup("Dashboard")
+            Section {
                 HStack {
                     Text("Pages and Widgets")
                     NexusTip(text: "Drag widgets, change their size and add new ones right in the Dashboard. Each widget has its own options, weather widgets their own places.")
@@ -189,6 +194,9 @@ struct NexusDashboardPage: View {
                 Text("Layout")
             }
             if let providers { NexusWeatherSourceSection(store: store, model: providers) }
+            Section("Timer") {
+                NexusSettingRow("timer.sound", store)
+            }
             Section {
                 Button("Restore Default Pages…", role: .destructive) { askRestore = true }
             }
