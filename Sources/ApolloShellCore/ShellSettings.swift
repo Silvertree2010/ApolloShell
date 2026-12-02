@@ -121,17 +121,20 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         /// Fremde Fenster aus dem Streifen der Leiste schieben (Fensterwache).
         /// Aus fuer Fenstermanager, die selbst kacheln oder scrollen.
         public var keepWindowsClear: Bool
+        /// Nur oben: die Leiste liegt ueber der Menueleiste statt darunter.
+        public var overMenuBar: Bool
 
         public init(layout: BarLayout = BarPreset.caelestia.layout, screens: ScreenChoice = .all,
-                    side: BarSide = .left, keepWindowsClear: Bool = true) {
+                    side: BarSide = .left, keepWindowsClear: Bool = true, overMenuBar: Bool = false) {
             self.layout = layout
             self.screens = screens
             self.side = side
             self.keepWindowsClear = keepWindowsClear
+            self.overMenuBar = overMenuBar
         }
 
         private enum CodingKeys: String, CodingKey {
-            case layout, screens, side, keepWindowsClear
+            case layout, screens, side, keepWindowsClear, overMenuBar
             // Nur noch gelesen, fuer die Migration.
             case showWorkspaces, showDock, showClock, showStatusIcons, clock
         }
@@ -144,6 +147,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.screens, into: &screens)
             c.lenient(.side, into: &side)
             c.lenient(.keepWindowsClear, into: &keepWindowsClear)
+            c.lenient(.overMenuBar, into: &overMenuBar)
             // Auch eine leere Liste ist eine Leiste (alles entfernt) - nur
             // eine fehlende oder unlesbare faellt auf die alten Schalter zurueck.
             if let layout: BarLayout = c.lenient(.layout) {
@@ -165,6 +169,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             try c.encode(screens, forKey: .screens)
             try c.encode(side, forKey: .side)
             try c.encode(keepWindowsClear, forKey: .keepWindowsClear)
+            try c.encode(overMenuBar, forKey: .overMenuBar)
         }
     }
 

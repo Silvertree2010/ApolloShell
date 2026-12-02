@@ -220,6 +220,11 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     /// und eine Notch hat ohnehin nur der eingebaute. Beim Oeffnen wird er
     /// fuer den Zielbildschirm neu bestimmt (`applyGeometry`).
     private var topInset: CGFloat
+    /// Innere Kante der Leiste, wenn sie an derselben Kante steht: dann kommt
+    /// das Fenster aus der Leiste statt aus dem Bildschirmrand. Der Rand
+    /// des Glases an dieser Kante wird abgeschnitten (`masksToBounds`), so
+    /// ist es dort gerade und gleitet unter der Leiste hervor.
+    private var attach: CGFloat?
 
     init(edge: DrawerEdge, size: NSSize, cornerRadius: CGFloat, takesKeyboard: Bool = true,
          motion: DrawerMotion = .slide, scrim: DrawerScrim? = nil, rootView: Content) {
@@ -233,18 +238,36 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         topInset = edge == .top ? Self.menuBarInset(NSScreen.screens.first) : 0
         container = NSView(frame: NSRect(
             origin: .zero,
-            size: Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: topInset)
+            size: Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: topInset, attached: false)
         ))
         super.init()
         observeScreenChanges()
     }
 
     private func layoutHosting() {
-        let b = container.bounds
+        var b = container.bounds
+        if attach != nil {
+            switch edge {
+            case .top: b.size.height += cornerRadius
+            case .bottom, .bottomRight: b.origin.y -= cornerRadius; b.size.height += cornerRadius
+            case .right: break
+            }
+        }
+        container.wantsLayer = true
+        container.layer?.masksToBounds = attach != nil
         let v = visibleRectInWindow
         hosting?.frame = b
         ins.e = EdgeInsets(top: b.maxY - v.maxY, leading: v.minX - b.minX,
                            bottom: v.minY - b.minY, trailing: b.maxX - v.maxX)
+    }
+
+    /// Steht die Leiste auf `screen` an der Kante dieses Fensters, deren Innenkante.
+    private func attachEdge(on screen: ShellScreen) -> CGFloat? {
+        switch edge {
+        case .top: Sidebar.innerEdge(.top, on: screen.displayID)
+        case .bottom, .bottomRight: Sidebar.innerEdge(.bottom, on: screen.displayID)
+        case .right: nil
+        }
     }
 
     /// Hoehe der Menueleiste bzw. der Notch, je nachdem was groesser ist
@@ -417,11 +440,13 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     /// (ein zweiter Bildschirm hat je nach Einstellung gar keine).
     private func applyGeometry(on screen: ShellScreen) {
         currentScreen = screen
-        let inset = edge == .top ? Self.menuBarInset(screen.screen) : 0
-        let wanted = Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: inset)
+        let a = attachEdge(on: screen)
+        let inset = edge == .top && a == nil ? Self.menuBarInset(screen.screen) : 0
+        let wanted = Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: inset, attached: a != nil)
         let m = mirrors(on: screen)
-        guard inset != topInset || container.frame.size != wanted || m != mirrored else { return }
+        guard inset != topInset || container.frame.size != wanted || m != mirrored || a != attach else { return }
         topInset = inset
+        attach = a
         mirrored = m
         ins.m = m
         container.setFrameSize(wanted)
@@ -441,7 +466,8 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     func resize(to newSize: NSSize) {
         guard newSize != size else { return }
         size = newSize
-        container.setFrameSize(Self.windowSize(for: edge, size: newSize, radius: cornerRadius, topInset: topInset))
+        container.setFrameSize(Self.windowSize(for: edge, size: newSize, radius: cornerRadius, topInset: topInset,
+                                               attached: attach != nil))
         guard let builtPanel else { return }
         if let screen = currentScreen ?? ShellScreens.underPointer() {
             builtPanel.setFrame(windowFrame(on: screen), display: builtPanel.isVisible)
@@ -498,6 +524,8 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
 
     private func hoverArea(on screen: ShellScreen, open: Bool) -> NSRect? {
+        // Aus der Leiste: dort liegen die Knoepfe der Leiste, kein Hover-Rand.
+        if attachEdge(on: screen) != nil { return nil }
         switch edge {
         case .top:
             let inset = Self.menuBarInset(screen.screen)
@@ -534,8 +562,12 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
 
     /// Fenster = sichtbar + Radius an jeder Kante, an der es klebt (oben
     /// zusaetzlich der Menueleisten-Streifen).
-    private static func windowSize(for edge: DrawerEdge, size: NSSize, radius: CGFloat, topInset: CGFloat) -> NSSize {
-        switch edge {
+    private static func windowSize(for edge: DrawerEdge, size: NSSize, radius: CGFloat, topInset: CGFloat,
+                                   attached: Bool) -> NSSize {
+        if attached {
+            return edge == .bottomRight ? NSSize(width: size.width + radius, height: size.height) : size
+        }
+        return switch edge {
         case .top: NSSize(width: size.width, height: size.height + topInset + radius)
         case .right: NSSize(width: size.width + radius, height: size.height)
         case .bottomRight: NSSize(width: size.width + radius, height: size.height + radius)
@@ -556,7 +588,8 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
 
     private var unmirroredVisibleRect: NSRect {
-        switch edge {
+        if attach != nil { return NSRect(origin: .zero, size: size) }
+        return switch edge {
         case .top: NSRect(x: 0, y: 0, width: size.width, height: size.height)
         case .right: NSRect(x: 0, y: 0, width: size.width, height: size.height)
         case .bottomRight, .bottom: NSRect(x: 0, y: cornerRadius, width: size.width, height: size.height)
@@ -571,6 +604,11 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     private func unmirroredWindowFrame(on screen: ShellScreen) -> NSRect {
         let frame = screen.frame
         let windowSize = container.frame.size
+        if let a = attach {
+            let x = edge == .bottomRight ? frame.maxX - size.width : frame.midX - size.width / 2
+            let y = edge == .top ? a - size.height : a
+            return NSRect(x: x, y: y, width: windowSize.width, height: windowSize.height)
+        }
         switch edge {
         case .top:
             // Glas buendig an der Oberkante (ueber der Menueleiste), der

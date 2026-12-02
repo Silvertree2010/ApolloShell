@@ -243,10 +243,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // dem Theme).
         let bar = { [settings] in settings.settings.bar }
         windowGuard.setBarScreens(Set(sidebar.screens.map(\.key)), barWidth: Sidebar.width,
-                                  side: bar().side, enabled: bar().keepWindowsClear)
+                                  side: bar().side, overMenuBar: bar().overMenuBar,
+                                  enabled: bar().keepWindowsClear)
         sidebar.onScreensChange = { [weak windowGuard] screens in
             windowGuard?.setBarScreens(Set(screens.map(\.key)), barWidth: Sidebar.width,
-                                       side: bar().side, enabled: bar().keepWindowsClear)
+                                       side: bar().side, overMenuBar: bar().overMenuBar,
+                                  enabled: bar().keepWindowsClear)
         }
 
         nexus.onShowOnboarding = { [weak onboarding] in onboarding?.show() }

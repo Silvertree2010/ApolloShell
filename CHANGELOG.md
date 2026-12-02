@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- **Bar at the top or bottom** (#13): Nexus > Bar > Placement > Position now
+  offers Top and Bottom next to Left and Right. The bar runs across the whole
+  screen; the dock, spaces, clock and status icons lay out in a row, and
+  popouts and dock stacks open toward the screen.
+- **Over Menu Bar**: with the bar at the top, it sits below the macOS menu bar
+  by default or covers it when this is on.
+- Panels at the bar's edge come out of the bar instead of the screen edge:
+  the Dashboard with the bar at the top, Quick Actions and the Launcher with
+  the bar at the bottom. Toasts and the desktop clock move up above a bottom
+  bar.
+- Keep Windows Clear works for the top and bottom edge as well.
+
 ## [0.1.9.2] - 2026-11-29
 
 Switches for the parts people asked to turn off, plus ten more that were

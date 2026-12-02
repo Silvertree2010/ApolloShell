@@ -107,6 +107,7 @@ enum DockTrash {
 
 struct DockStackView: View {
     let model: StatusPopoutModel
+    @Environment(\.barSide) private var side
 
     var body: some View {
         if model.stack?.windows == true {
@@ -121,14 +122,19 @@ struct DockStackView: View {
         let items = stack?.items ?? []
         let cols = stack?.columns ?? 1
         let rows = stack?.rows ?? 11
-        return HStack(alignment: .top, spacing: 0) {
+        let flat = side.isHorizontal
+        // Leiste oben oder unten: Zeilen statt Spalten, entlang der Leiste.
+        let outer = flat ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+        let inner = flat ? AnyLayout(HStackLayout(spacing: 4)) : AnyLayout(VStackLayout(spacing: 4))
+        return outer {
             ForEach(0..<cols, id: \.self) { c in
-                VStack(spacing: 4) {
+                inner {
                     ForEach(items.dropFirst(c * rows).prefix(rows)) { item in
                         DockStackCell(item: item, model: model)
                     }
                 }
-                .frame(width: DockStack.cell)
+                .frame(width: flat ? nil : DockStack.cell, height: flat ? DockStack.cell : nil)
             }
         }
         .padding(8)

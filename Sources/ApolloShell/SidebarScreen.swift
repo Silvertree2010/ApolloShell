@@ -121,8 +121,12 @@ final class SidebarScreen {
             guard let self else { return }
             let rm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             if !rm {
-                let a = CASpringAnimation(keyPath: "transform.translation.x")
-                a.fromValue = self.edges.side == .right ? 60 : -60
+                let side = self.edges.side
+                let a = CASpringAnimation(keyPath: side.isHorizontal ? "transform.translation.y" : "transform.translation.x")
+                a.fromValue = switch side {
+                case .left, .bottom: -60
+                case .right, .top: 60
+                }
                 a.toValue = 0
                 a.damping = 22
                 a.stiffness = 170
@@ -152,19 +156,49 @@ final class SidebarScreen {
         layout()
     }
 
-    /// Am linken (oder rechten) Rand dieses Bildschirms: unten bis zum Rand,
-    /// oben bis zur Unterkante der Menueleiste. Bildschirme ohne Menueleiste
-    /// haben dort keinen Abzug, dann reicht die Leiste bis ganz nach oben.
+    /// Streifen der Leiste ohne Popout und ohne Glas ueber dem Rand.
+    private(set) var strip: NSRect = .zero
+
+    /// Links oder rechts: unten bis zum Rand, oben bis zur Unterkante der
+    /// Menueleiste (ohne Menueleiste bis ganz oben). Oben: unter der
+    /// Menueleiste oder, mit `overMenuBar`, ueber ihr an der Oberkante.
+    /// Unten: an der Unterkante. Waagrecht geht die Leiste ueber die ganze
+    /// Breite; ein offenes Popout macht das Fenster hoeher statt breiter.
     private func layout() {
-        let side = settings.settings.bar.side
-        let e = SidebarBleed.edges(screen: frame, others: NSScreen.screens.map(\.frame), side: side)
+        let bar = settings.settings.bar
+        let side = bar.side
+        let over = side == .top && bar.overMenuBar
+        var e = SidebarBleed.edges(screen: frame, others: NSScreen.screens.map(\.frame), side: side)
+        if side == .top, !over { e.left = 0 }
         if edges.side != side { edges.side = side }
         if edges.left != e.left { edges.left = e.left }
         if edges.bottom != e.bottom { edges.bottom = e.bottom }
-        let width = (expanded ? StatusPopout.expandedWidth : Sidebar.width) + e.left
-        var rect = NSRect(x: frame.minX - e.left, y: frame.minY - e.bottom, width: width,
-                          height: visibleTop - frame.minY + e.bottom)
-        if side == .right { rect = BarSide.mirrored(rect, in: frame) }
+        let t = Sidebar.width
+        let rect: NSRect
+        switch side {
+        case .left, .right:
+            let width = (expanded ? StatusPopout.expandedWidth : t) + e.left
+            var r = NSRect(x: frame.minX - e.left, y: frame.minY - e.bottom, width: width,
+                           height: visibleTop - frame.minY + e.bottom)
+            var s = NSRect(x: frame.minX, y: frame.minY, width: t, height: visibleTop - frame.minY)
+            if side == .right {
+                r = BarSide.mirrored(r, in: frame)
+                s = BarSide.mirrored(s, in: frame)
+            }
+            rect = r
+            strip = s
+        case .top:
+            let top = over ? frame.maxY : visibleTop
+            let h = (expanded ? StatusPopout.expandedHeight(screen: frame.height) : t) + e.left
+            rect = NSRect(x: frame.minX, y: top + e.left - h, width: frame.width, height: h)
+            strip = NSRect(x: frame.minX, y: top - t, width: frame.width, height: t)
+        case .bottom:
+            let h = (expanded ? StatusPopout.expandedHeight(screen: frame.height) : t) + e.left
+            rect = NSRect(x: frame.minX, y: frame.minY - e.left, width: frame.width, height: h)
+            strip = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: t)
+        }
+        let level: NSWindow.Level = over ? SidebarPanel.overMenuBar : .floating
+        if panel.level != level { panel.level = level }
         lastFrame = rect
         // Mit dem echten Panelrahmen vergleichen, nicht mit `lastFrame`: beim
         // Umstecken verschiebt macOS Fenster auch selbst.
@@ -179,6 +213,7 @@ final class SidebarEdges {
     var side: BarSide = .left
     /// Ueberstand ueber die Bildschirmkante auf der Seite der Leiste.
     var left: CGFloat = 0
+    /// Ueberstand am Ende der Leiste (senkrecht: unten, waagrecht: keiner).
     var bottom: CGFloat = 0
 }
 
@@ -198,6 +233,10 @@ final class SidebarEdges {
 ///   Rahmen um das Glas.
 /// - `canHide = false`: "Andere ausblenden" soll sie nicht verschwinden lassen.
 final class SidebarPanel: ShellPanel {
+    /// Leiste oben ueber der Menueleiste (24): eine Ebene darueber, unter
+    /// Menues und Kantenfenstern.
+    static let overMenuBar = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 1)
+
     init() {
         super.init(level: .floating, behavior: [.canJoinAllSpaces, .stationary, .ignoresCycle], mayLeaveScreen: true,
                    deferred: false)

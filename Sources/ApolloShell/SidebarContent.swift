@@ -19,20 +19,21 @@ struct SidebarContent: View {
     let context: BarModuleContext
 
     @Environment(\.shellStyle) private var style
+    @Environment(\.barSide) private var side
 
     var body: some View {
         let entries = settings.settings.bar.layout.visibleEntries(settings.settings.features)
         // Mit Theme bestimmen `--apollo-bar-item-spacing` und
         // `--apollo-bar-padding` den Abstand der Bausteine und den Rand.
-        BarStack(spacing: style.barItemSpacing(8)) {
+        BarStack(spacing: style.barItemSpacing(8), horizontal: side.isHorizontal) {
             ForEach(entries) { entry in
                 BarModuleView(entry: entry, context: context)
             }
         }
-        // Oben und unten 10: vor dem Baukasten sass dieser Rand am
+        // An beiden Enden 10: vor dem Baukasten sass dieser Rand am
         // Dashboard- und am Ausschalt-Symbol - als Rand der Leiste gilt er
         // fuer jede Anordnung.
-        .padding(.vertical, style.barPadding(10))
+        .padding(side.isHorizontal ? .horizontal : .vertical, style.barPadding(10))
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Umsortieren in Nexus gleitet sichtbar, statt zu springen.
         .animation(SidebarMotion.spatial, value: entries.map(\.id))
@@ -48,26 +49,48 @@ struct SidebarContent: View {
 /// der VStack vor dem Baukasten (Bildprobe: pixelgleich).
 struct BarStack: Layout {
     var spacing: CGFloat = 8
+    /// Leiste oben oder unten: nebeneinander statt untereinander.
+    var horizontal = false
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let width = proposal.width ?? subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
-        if let height = proposal.height { return CGSize(width: width, height: height) }
-        // Ideal: nur die festen, flexible zaehlen 0.
-        let fixed = subviews.filter { !$0[BarFlexible.self] }
-            .map { $0.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
-        return CGSize(width: width, height: fixed.reduce(0, +) + CGFloat(max(subviews.count - 1, 0)) * spacing)
+    private func length(_ s: CGSize) -> CGFloat { horizontal ? s.width : s.height }
+    private func depth(_ s: CGSize) -> CGFloat { horizontal ? s.height : s.width }
+    private func proposal(depth d: CGFloat?, length l: CGFloat?) -> ProposedViewSize {
+        horizontal ? ProposedViewSize(width: l, height: d) : ProposedViewSize(width: d, height: l)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let heights: [Double?] = subviews.map { subview in
+    func sizeThatFits(proposal p: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let pd = horizontal ? p.height : p.width
+        let pl = horizontal ? p.width : p.height
+        let d = pd ?? subviews.map { depth($0.sizeThatFits(.unspecified)) }.max() ?? 0
+        let l: CGFloat
+        if let pl {
+            l = pl
+        } else {
+            // Ideal: nur die festen, flexible zaehlen 0.
+            let fixed = subviews.filter { !$0[BarFlexible.self] }
+                .map { length($0.sizeThatFits(proposal(depth: d, length: nil))) }
+            l = fixed.reduce(0, +) + CGFloat(max(subviews.count - 1, 0)) * spacing
+        }
+        return horizontal ? CGSize(width: l, height: d) : CGSize(width: d, height: l)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let d = horizontal ? bounds.height : bounds.width
+        let lengths: [Double?] = subviews.map { subview in
             subview[BarFlexible.self]
                 ? nil
-                : Double(subview.sizeThatFits(ProposedViewSize(width: bounds.width, height: nil)).height)
+                : Double(length(subview.sizeThatFits(proposal(depth: d, length: nil))))
         }
-        let slots = BarFlex.slots(available: Double(bounds.height), heights: heights, spacing: Double(spacing))
+        let slots = BarFlex.slots(available: Double(horizontal ? bounds.width : bounds.height), heights: lengths,
+                                  spacing: Double(spacing))
         for (subview, slot) in zip(subviews, slots) {
-            subview.place(at: CGPoint(x: bounds.midX, y: bounds.minY + slot.y), anchor: .top,
-                          proposal: ProposedViewSize(width: bounds.width, height: slot.height))
+            if horizontal {
+                subview.place(at: CGPoint(x: bounds.minX + slot.y, y: bounds.midY), anchor: .leading,
+                              proposal: ProposedViewSize(width: slot.height, height: d))
+            } else {
+                subview.place(at: CGPoint(x: bounds.midX, y: bounds.minY + slot.y), anchor: .top,
+                              proposal: ProposedViewSize(width: d, height: slot.height))
+            }
         }
     }
 }
@@ -87,6 +110,7 @@ struct BarFlexible: LayoutValueKey {
 struct BarModuleView: View {
     let entry: BarEntry
     let context: BarModuleContext
+    @Environment(\.barSide) private var side
 
     var body: some View {
         switch entry.module {
@@ -130,13 +154,13 @@ struct BarModuleView: View {
                 .accessibilityHidden(true)
         case .gap(let options):
             Color.clear
-                .frame(width: 1, height: options.height)
+                .frame(width: side.isHorizontal ? options.height : 1, height: side.isHorizontal ? 1 : options.height)
                 .accessibilityHidden(true)
         case .divider:
             // Wie der Strich im Dock zwischen angehefteten und laufenden.
             Capsule()
                 .fill(Color.primary.opacity(0.18))
-                .frame(width: 20, height: 2)
+                .frame(width: side.isHorizontal ? 2 : 20, height: side.isHorizontal ? 20 : 2)
                 .accessibilityHidden(true)
         case .appButton(let options):
             BarAppButton(bundleID: options.bundleID, onOpen: context.onOpenApp)
@@ -165,11 +189,12 @@ private struct StatusCapsule: View {
     let status: StatusModel
     var options = BarStatusIconsOptions()
     @Environment(StatusPopoutModel.self) private var popout: StatusPopoutModel?
+    @Environment(\.barSide) private var side
 
     var body: some View {
         let battery = options.showBattery ? StatusGlyphs.batterySymbol(status.battery) : nil
         if options.showSound || options.showWifi || options.showBluetooth || battery != nil {
-            VStack(spacing: 2) {
+            BarAxisStack(spacing: 2) {
                 if options.showSound {
                     popoutIcon(.sound, help: String(localized: "Sound")) {
                         ThemedIcon("status-sound", fallback: "speaker.wave.2.fill")
@@ -200,11 +225,11 @@ private struct StatusCapsule: View {
                                    fallback: battery)
                             .font(.system(size: 13, weight: .semibold))
                             .frame(width: 15, height: 15)
-                            .rotationEffect(.degrees(-90))
+                            .rotationEffect(.degrees(side.isHorizontal ? 0 : -90))
                     }
                 }
             }
-            .padding(.vertical, 4)
+            .padding(side.isHorizontal ? .horizontal : .vertical, 4)
             .background(Color.primary.opacity(0.08), in: .capsule)
         }
     }

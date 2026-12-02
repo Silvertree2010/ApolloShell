@@ -44,6 +44,17 @@ final class StatusPopout {
         Sidebar.width + StatusPopoutKind.allCases.map(StatusPopoutContent.width).max()! + 24
     }
 
+    /// Hoehe des Leistenfensters oben oder unten mit offenem Popout: Leiste
+    /// plus hoechstens 70 % des Bildschirms, darin scrollt ein hoeheres Popout.
+    static func expandedHeight(screen: CGFloat) -> CGFloat {
+        Sidebar.width + min(640, (screen * 0.7).rounded()) + 24
+    }
+
+    /// Lage eines Symbols entlang der Leiste: senkrecht y, waagrecht x.
+    private func along(_ r: CGRect) -> CGFloat {
+        side().isHorizontal ? r.midX : r.midY
+    }
+
     /// Esc, solange das Popout offen ist. Jede Anmeldung bekommt in
     /// `GlobalHotKey` eine eigene Kennung - bei mehreren Leisten landet der
     /// Druck so beim offenen Popout und nicht bei dem, das zuletzt gebaut wurde.
@@ -108,7 +119,8 @@ final class StatusPopout {
         if model.isOpen, !byHover || model.shown == kind { return }
         let fast = model.isOpen
         let w = DispatchWorkItem { [weak self] in
-            guard let self, self.over == key, let anchor = self.model.iconFrames[kind]?.midY else { return }
+            guard let self, self.over == key, let r = self.model.iconFrames[kind] else { return }
+            let anchor = self.along(r)
             if self.model.isOpen {
                 withAnimation(StatusPopoutMotion.spatial) { self.model.show(kind, anchorY: anchor) }
             } else {
@@ -124,10 +136,18 @@ final class StatusPopout {
         if inside { hoverClose?.cancel() } else { scheduleHoverClose() }
     }
 
+    /// Bildschirmpunkt auf der Buehne des Popouts: x quer zur Leiste ab
+    /// ihrer Innenkante, y entlang der Leiste (senkrecht ab oben, waagrecht
+    /// ab links).
     private func stagePoint(_ p: NSPoint) -> CGPoint? {
         guard let f = hostWindow?.frame else { return nil }
-        let x = side() == .right ? f.maxX - lead() - Sidebar.width - p.x : p.x - f.minX - lead() - Sidebar.width
-        return CGPoint(x: x, y: f.maxY - p.y)
+        let inner = lead() + Sidebar.width
+        switch side() {
+        case .left: return CGPoint(x: p.x - f.minX - inner, y: f.maxY - p.y)
+        case .right: return CGPoint(x: f.maxX - inner - p.x, y: f.maxY - p.y)
+        case .top: return CGPoint(x: f.maxY - inner - p.y, y: p.x - f.minX)
+        case .bottom: return CGPoint(x: p.y - f.minY - inner, y: p.x - f.minX)
+        }
     }
 
     private var pointerOnPanel: Bool {
@@ -160,9 +180,9 @@ final class StatusPopout {
     private func showStack(_ st: DockStack, _ fr: CGRect) {
         model.setStack(DockStack.shots?.id == st.id && DockStack.shots?.items.map(\.id) == st.items.map(\.id) ? DockStack.shots : st)
         if model.isOpen {
-            withAnimation(StatusPopoutMotion.spatial) { model.show(.stack, anchorY: fr.midY) }
+            withAnimation(StatusPopoutMotion.spatial) { model.show(.stack, anchorY: along(fr)) }
         } else {
-            open(.stack, anchorY: fr.midY)
+            open(.stack, anchorY: along(fr))
         }
     }
 
@@ -175,7 +195,8 @@ final class StatusPopout {
     private func iconClicked(_ kind: StatusPopoutKind) {
         // Symbol und Buehne liegen in derselben Ansicht, oben = 0: die Mitte
         // des Symbols ist direkt der Anker.
-        guard let anchor = model.iconFrames[kind]?.midY else { return }
+        guard let r = model.iconFrames[kind] else { return }
+        let anchor = along(r)
         hoverOpen?.cancel()
         if model.isOpen {
             if model.shown == kind {

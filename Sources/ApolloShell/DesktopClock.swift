@@ -149,7 +149,7 @@ private final class DesktopClockWindow {
         let inset = margin - 24
         window.setFrame(NSRect(
             x: side == .right ? visible.minX + inset : visible.maxX - size.width - inset,
-            y: visible.minY + inset,
+            y: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? visible.minY) + inset,
             width: size.width,
             height: size.height
         ), display: true)

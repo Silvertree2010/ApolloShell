@@ -32,6 +32,7 @@ struct SidebarSpaces: View {
     var style: BarWorkspacesOptions.Style = .dots
     var onSelect: (Int) -> Void = { _ in }
     @Environment(\.shellStyle) private var shellStyle
+    @Environment(\.barSide) private var side
 
     private static let slot: CGFloat = 26
     private static let gap: CGFloat = 3
@@ -39,28 +40,30 @@ struct SidebarSpaces: View {
     var body: some View {
         if let snapshot = model.snapshot {
             let active = snapshot.activeIndex
-            ZStack(alignment: .top) {
+            let flat = side.isHorizontal
+            let start: Alignment = flat ? .leading : .top
+            ZStack(alignment: start) {
                 dots(count: snapshot.desktops.count, active: active, tint: nil)
                 if let active {
                     Capsule()
                         .fill(shellStyle.accent)
                         .frame(width: Self.slot, height: Self.slot)
-                        .offset(y: Self.offset(active))
+                        .offset(x: flat ? Self.offset(active) : 0, y: flat ? 0 : Self.offset(active))
                     // Wie Caelestias Colouriser: was unter der Pille liegt,
                     // in der Schriftfarbe fuer Akzentflaechen. Als Maske,
                     // damit ein halb ueberfahrener Punkt waehrend des
                     // Gleitens halb umgefaerbt ist.
                     dots(count: snapshot.desktops.count, active: active, tint: shellStyle.onAccent)
-                        .mask(alignment: .top) {
+                        .mask(alignment: start) {
                             Capsule()
                                 .frame(width: Self.slot, height: Self.slot)
-                                .offset(y: Self.offset(active))
+                                .offset(x: flat ? Self.offset(active) : 0, y: flat ? 0 : Self.offset(active))
                         }
                 }
             }
             // Klickflaeche je Platz, ueber Punkten, Pille und Maske.
-            .overlay(alignment: .top) {
-                VStack(spacing: Self.gap) {
+            .overlay(alignment: start) {
+                BarAxisStack(spacing: Self.gap) {
                     ForEach(0..<snapshot.desktops.count, id: \.self) { index in
                         Color.clear
                             .frame(width: Self.slot, height: Self.slot)
@@ -70,8 +73,8 @@ struct SidebarSpaces: View {
                     }
                 }
             }
-            .padding(.vertical, Self.gap)
-            .frame(width: 32)
+            .padding(flat ? .horizontal : .vertical, Self.gap)
+            .frame(width: flat ? nil : 32, height: flat ? 32 : nil)
             .background(Color.primary.opacity(0.08), in: .capsule)
             .animation(SidebarMotion.spatial, value: snapshot)
             .accessibilityElement(children: .ignore)
@@ -81,7 +84,7 @@ struct SidebarSpaces: View {
     }
 
     private func dots(count: Int, active: Int?, tint: Color?) -> some View {
-        VStack(spacing: Self.gap) {
+        BarAxisStack(spacing: Self.gap) {
             ForEach(0..<count, id: \.self) { index in
                 let isActive = index == active
                 SidebarSpaceDot(active: isActive, slot: Self.slot, number: style == .numbers ? index + 1 : nil)
@@ -158,9 +161,45 @@ struct SidebarClock: View {
     /// aber ein Fremdkoerper.
     private var color: Color { shellStyle.color(.barText) ?? Self.tint }
 
+    @Environment(\.barSide) private var side
+
     var body: some View {
+        if side.isHorizontal {
+            flat.modifier(ClockText(color: color, model: model, twelveHour: twelveHour, locale: Self.locale))
+                .frame(height: 32)
+        } else {
+            column.modifier(ClockText(color: color, model: model, twelveHour: twelveHour, locale: Self.locale))
+                .frame(width: 32)
+        }
+    }
+
+    /// Waagrecht: Symbol, Datum und Uhrzeit nebeneinander in einer Zeile.
+    private var flat: some View {
         let calendar = Calendar.current
-        VStack(spacing: 0) {
+        return HStack(spacing: 6) {
+            if showIcon {
+                ThemedIcon("bar-clock")
+                    .font(shellStyle.font(size: 14, weight: .semibold))
+                    .frame(width: 16, height: 16)
+            }
+            if showDate {
+                Text("\(BarClock.weekday(model.now, calendar: calendar)) \(BarClock.day(model.now, calendar: calendar))")
+                    .font(shellStyle.font(size: 12, weight: .semibold))
+                    .opacity(0.8)
+            }
+            Text("\(BarClock.hour(model.now, calendar: calendar, twelveHour: twelveHour)):\(BarClock.minute(model.now, calendar: calendar))")
+            if twelveHour {
+                Text(BarClock.period(model.now, calendar: calendar))
+                    .font(shellStyle.font(size: 10, weight: .semibold))
+                    .opacity(0.8)
+            }
+        }
+        .fixedSize()
+    }
+
+    private var column: some View {
+        let calendar = Calendar.current
+        return VStack(spacing: 0) {
             if showIcon {
                 ThemedIcon("bar-clock")
                     .font(shellStyle.font(size: 14, weight: .semibold))
@@ -185,12 +224,23 @@ struct SidebarClock: View {
                     .opacity(0.8)
             }
         }
-        .font(shellStyle.font(size: 13, weight: .semibold))
-        .monospacedDigit()
-        .foregroundStyle(color)
-        .frame(width: 32)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(model.now.formatted(.dateTime.hour(twelveHour ? .defaultDigits(amPM: .abbreviated) : .twoDigits(amPM: .omitted)).minute().locale(twelveHour ? Locale(identifier: "en_US") : Self.locale)))
-        .help(model.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Self.locale)))
+    }
+}
+
+private struct ClockText: ViewModifier {
+    let color: Color
+    let model: SidebarClockModel
+    let twelveHour: Bool
+    let locale: Locale
+    @Environment(\.shellStyle) private var shellStyle
+
+    func body(content: Content) -> some View {
+        content
+            .font(shellStyle.font(size: 13, weight: .semibold))
+            .monospacedDigit()
+            .foregroundStyle(color)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(model.now.formatted(.dateTime.hour(twelveHour ? .defaultDigits(amPM: .abbreviated) : .twoDigits(amPM: .omitted)).minute().locale(twelveHour ? Locale(identifier: "en_US") : locale)))
+            .help(model.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(locale)))
     }
 }

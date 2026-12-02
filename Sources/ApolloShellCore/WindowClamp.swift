@@ -36,7 +36,9 @@ public enum WindowClamp {
     /// einer abgelehnten Verkleinerung, sonst 0). Schmaler wird es nie; dann
     /// wird eben nur verschoben und das Fenster reicht weiter nach rechts.
     ///
-    /// Steht die Leiste rechts (`side`), gilt dasselbe gespiegelt.
+    /// Steht die Leiste rechts (`side`), gilt dasselbe gespiegelt; oben und
+    /// unten mit vertauschten Achsen. Dort ist `minWidth` die kleinste Hoehe
+    /// und `window`/`screen` muessen y nach unten zaehlen (Bedienungshilfen).
     public static func clampedFrame(
         window: CGRect,
         screen: CGRect,
@@ -44,6 +46,11 @@ public enum WindowClamp {
         side: BarSide = .left,
         minWidth: CGFloat = 0
     ) -> CGRect? {
+        if side.isHorizontal {
+            let t = clampedFrame(window: BarSide.transposed(window), screen: BarSide.transposed(screen),
+                                 reservedWidth: reservedWidth, side: side.vertical, minWidth: minWidth)
+            return t.map(BarSide.transposed)
+        }
         if side == .right {
             let m = clampedFrame(window: BarSide.mirrored(window, in: screen), screen: screen,
                                  reservedWidth: reservedWidth, minWidth: minWidth)

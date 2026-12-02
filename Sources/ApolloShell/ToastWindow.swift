@@ -135,7 +135,7 @@ final class ToastWindow {
         let stack = CGFloat(ToastLayout.stackHeight(count: ToastQueue.maxVisible))
         let r = NSRect(
             x: s.maxX - margin - width - Self.overscan,
-            y: s.minY + margin - Self.overscan,
+            y: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? s.minY) + margin - Self.overscan,
             width: width + 2 * Self.overscan,
             height: utilitiesHeight + stack + 2 * Self.overscan
         )

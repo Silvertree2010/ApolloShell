@@ -225,6 +225,18 @@ enum BarApps {
 
 // MARK: - Ansichten
 
+/// Untereinander bei senkrechter Leiste, nebeneinander bei waagrechter.
+struct BarAxisStack<Content: View>: View {
+    var spacing: CGFloat
+    @ViewBuilder var content: () -> Content
+    @Environment(\.barSide) private var side
+
+    var body: some View {
+        let l = side.isHorizontal ? AnyLayout(HStackLayout(spacing: spacing)) : AnyLayout(VStackLayout(spacing: spacing))
+        l { content() }
+    }
+}
+
 /// Knopf der Leiste fuer Bausteine mit Text (Akku, CPU, Wetter): 32 breit,
 /// mindestens 32 hoch, sonst wie `SidebarIcon` (Hover, Tooltip).
 struct BarTile<Content: View>: View {
@@ -233,6 +245,7 @@ struct BarTile<Content: View>: View {
     @ViewBuilder let content: () -> Content
     @State private var hovering = false
     @Environment(\.barPreview) private var preview
+    @Environment(\.barSide) private var side
 
     init(help: String, action: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.help = help
@@ -241,11 +254,12 @@ struct BarTile<Content: View>: View {
     }
 
     var body: some View {
+        let flat = side.isHorizontal
         Button(action: { action?() }) {
             content()
-                .padding(.vertical, 5)
-                .frame(width: 32)
-                .frame(minHeight: 32)
+                .padding(flat ? .horizontal : .vertical, 5)
+                .frame(width: flat ? nil : 32, height: flat ? 32 : nil)
+                .frame(minWidth: flat ? 32 : nil, minHeight: flat ? nil : 32)
                 .background(Color.primary.opacity(hovering ? 0.14 : 0), in: .rect(cornerRadius: 9))
                 .contentShape(.rect(cornerRadius: 9))
         }
@@ -297,7 +311,7 @@ struct BarBatteryModule: View {
             // Rot wie Apples Akkusymbol, sobald die letzte Warnstufe erreicht ist.
             let low = battery.level <= 10 && !battery.charging && !battery.onAC
             BarTile(help: StatusGlyphs.batteryText(battery), action: onOpen) {
-                VStack(spacing: 3) {
+                BarAxisStack(spacing: 3) {
                     if options.showIcon {
                         Image(systemName: symbol)
                             .font(.system(size: 13, weight: .semibold))
@@ -342,7 +356,7 @@ struct BarCPUModule: View {
                 .frame(width: 24, height: 24)
                 .animation(.easeOut(duration: 0.3), value: model.usage)
             case .percent:
-                VStack(spacing: 3) {
+                BarAxisStack(spacing: 3) {
                     Image(systemName: "cpu")
                         .font(.system(size: 13, weight: .semibold))
                     Text(percent.map { "\($0)%" } ?? "–")
@@ -375,7 +389,7 @@ struct BarWeatherModule: View {
                         ?? String(localized: "Weather in \(location.name)")
                 } ?? String(localized: "Set Location in Nexus"),
                 action: onOpen) {
-            VStack(spacing: 2) {
+            BarAxisStack(spacing: 2) {
                 if let current {
                     Image(systemName: WeatherCondition.symbol(code: current.code, isDay: current.isDay))
                         .symbolRenderingMode(.multicolor)

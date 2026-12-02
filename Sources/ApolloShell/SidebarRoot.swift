@@ -27,40 +27,51 @@ struct SidebarRoot: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let side = edges.side
+            let flat = side.isHorizontal
+            let map = BarStage(side: side, size: geometry.size)
             let full = sizes[popout.shown] ?? CGSize(width: StatusPopoutContent.width(popout.shown), height: 200)
             let open = popout.isOpen
             let lead = edges.left
-            let h = max(0, geometry.size.height - edges.bottom)
-            let size = CGSize(width: full.width, height: h > 0 ? min(full.height, h) : full.height)
+            let thick = Sidebar.width
+            // Laenge entlang der Leiste und Platz quer dazu fuer das Popout.
+            let length = max(0, map.local.height - edges.bottom)
+            let room = max(0, map.local.width - lead - thick - 24)
+            let size = flat
+                ? CGSize(width: min(full.width, length), height: room > 0 ? min(full.height, room) : full.height)
+                : CGSize(width: full.width, height: length > 0 ? min(full.height, length) : full.height)
+            let alongSize = flat ? size.width : size.height
+            let acrossSize = flat ? size.height : size.width
             let top = StatusPopoutPlacement.top(
-                anchorY: popout.anchorY, height: size.height, containerHeight: h
+                anchorY: popout.anchorY, height: alongSize, containerHeight: length
             )
-            // Geschlossen: Breite 0 auf Hoehe des Symbols, also nur Leiste.
+            // Geschlossen: quer 0 an der Stelle des Symbols, also nur Leiste.
             let bulge = CGRect(
-                x: lead + Sidebar.width,
+                x: lead + thick,
                 y: open ? top : popout.anchorY - StatusPopoutLayout.seedHeight / 2,
-                width: open ? size.width : 0,
-                height: open ? size.height : StatusPopoutLayout.seedHeight
+                width: open ? acrossSize : 0,
+                height: open ? alongSize : StatusPopoutLayout.seedHeight
             )
-            // Rechts: dieselbe Buehne, an der Mitte des Fensters gespiegelt.
-            let right = edges.side == .right
-            let width = geometry.size.width
+            let bar = map.view(CGRect(x: lead, y: 0, width: thick, height: length))
+            let box = map.view(bulge)
             ZStack(alignment: .topLeading) {
                 Color.clear
-                    .modifier(SidebarGlass(shape: SidebarGlassShape(barWidth: lead + Sidebar.width, bulge: bulge,
-                                                                    mirrored: right,
+                    .modifier(SidebarGlass(shape: SidebarGlassShape(barWidth: lead + thick, bulge: bulge,
+                                                                    side: side,
                                                                     radius: style.barRadius(0), inset: edges.bottom)))
                 SidebarContent(settings: settings, context: context)
-                    .frame(width: Sidebar.width, height: h)
-                    .offset(x: right ? width - lead - Sidebar.width : lead)
-                popoutContent(size: size, top: top, bulge: bulge, open: open,
-                              x: right ? width - bulge.maxX : bulge.minX)
+                    .frame(width: bar.width, height: bar.height)
+                    .offset(x: bar.minX, y: bar.minY)
+                popoutContent(size: size, box: box, open: open,
+                              hover: map.view(CGRect(x: bulge.minX - 8, y: bulge.minY,
+                                                     width: bulge.width + 8, height: bulge.height)))
             }
-            .environment(\.barSide, edges.side)
+            .environment(\.barSide, side)
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             .animation(StatusPopoutMotion.spatial, value: size)
-            // Sichtbarer Teil der Beule ab der rechten Leistenkante, fuer den
-            // Klicktest "ausserhalb" in `StatusPopout`.
+            // Sichtbarer Teil der Beule ab der Innenkante der Leiste, quer
+            // (x) und entlang (y), fuer den Klicktest "ausserhalb" in
+            // `StatusPopout`.
             .onGeometryChange(for: CGRect.self) { _ in
                 CGRect(x: 0, y: bulge.minY, width: bulge.width, height: bulge.height)
             } action: { popout.panelFrame = $0 }
@@ -69,12 +80,17 @@ struct SidebarRoot: View {
         .environment(popout)
     }
 
-    /// Alle drei Inhalte sind immer aufgebaut (nur unsichtbar): so ist die
+    /// Alle Inhalte sind immer aufgebaut (nur unsichtbar): so ist die
     /// Groesse des naechsten schon gemessen, bevor man wechselt. Sichtbar ist
     /// nur, was die Beule freigibt.
-    /// `x`: linke Kante der Beule im Fenster (rechts gespiegelt).
-    private func popoutContent(size: CGSize, top: CGFloat, bulge: CGRect, open: Bool, x: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
+    /// `box`: Beule im Fenster, oben links = 0. Der Inhalt haengt an der
+    /// Innenkante der Leiste: links oben an der Beule, rechts rechts, unten
+    /// unten.
+    private func popoutContent(size: CGSize, box: CGRect, open: Bool, hover: CGRect) -> some View {
+        let side = edges.side
+        let x = side == .right ? box.maxX - size.width : box.minX
+        let y = side == .bottom ? box.maxY - size.height : box.minY
+        return ZStack(alignment: .topLeading) {
             ForEach(StatusPopoutKind.allCases, id: \.self) { kind in
                 let active = open && popout.shown == kind
                 ScrollView(.vertical) {
@@ -86,7 +102,7 @@ struct SidebarRoot: View {
                 .scrollDisabled((sizes[kind]?.height ?? 0) <= size.height)
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
-                .offset(x: x, y: top)
+                .offset(x: x, y: y)
                 .opacity(active ? 1 : 0)
                 .animation(active ? StatusPopoutMotion.fadeIn : StatusPopoutMotion.fadeOut, value: active)
                 .allowsHitTesting(active)
@@ -96,15 +112,43 @@ struct SidebarRoot: View {
         .background(alignment: .topLeading) {
             if open {
                 HoverTracker { popout.onPanelHover($0) }
-                    .frame(width: bulge.width + 8, height: bulge.height)
-                    .offset(x: edges.side == .right ? x : x - 8, y: bulge.minY)
+                    .frame(width: hover.width, height: hover.height)
+                    .offset(x: hover.minX, y: hover.minY)
             }
         }
         .mask(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: StatusPopoutLayout.cornerRadius)
-                .frame(width: bulge.width, height: bulge.height)
-                .offset(x: x, y: bulge.minY)
+                .frame(width: box.width, height: box.height)
+                .offset(x: box.minX, y: box.minY)
         }
+    }
+}
+
+/// Buehne der Leiste: gerechnet wird immer wie fuer eine Leiste links (x
+/// quer zur Leiste ab der Bildschirmkante, y entlang ab oben), gezeichnet
+/// an der echten Kante. Rechts gespiegelt, oben mit vertauschten Achsen,
+/// unten vertauscht und gespiegelt.
+struct BarStage {
+    let side: BarSide
+    let size: CGSize
+
+    /// Groesse der Buehne in diesen Koordinaten.
+    var local: CGSize {
+        side.isHorizontal ? CGSize(width: size.height, height: size.width) : size
+    }
+
+    /// Von der Buehne ins Fenster (oben links = 0).
+    var transform: CGAffineTransform {
+        switch side {
+        case .left: .identity
+        case .right: CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: size.width, ty: 0)
+        case .top: CGAffineTransform(a: 0, b: 1, c: 1, d: 0, tx: 0, ty: 0)
+        case .bottom: CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: size.height)
+        }
+    }
+
+    func view(_ r: CGRect) -> CGRect {
+        r.applying(transform).standardized
     }
 }
 
@@ -149,8 +193,8 @@ private struct SidebarGlass<S: Shape>: ViewModifier {
 struct SidebarGlassShape: Shape {
     var barWidth: CGFloat
     var bulge: CGRect
-    /// Leiste rechts: der Umriss an der Mitte gespiegelt.
-    var mirrored = false
+    /// Gerechnet wie links, dann an die echte Kante gebracht (`BarStage`).
+    var side: BarSide = .left
     var radius: CGFloat = 0
     var inset: CGFloat = 0
 
@@ -168,9 +212,10 @@ struct SidebarGlassShape: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let path = leftPath(in: rect)
-        guard mirrored else { return path }
-        return path.applying(CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: rect.minX + rect.maxX, ty: 0))
+        let stage = BarStage(side: side, size: rect.size)
+        let local = CGRect(origin: .zero, size: stage.local)
+        let t = stage.transform.concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY))
+        return leftPath(in: local).applying(t)
     }
 
     private func leftPath(in rect: CGRect) -> Path {

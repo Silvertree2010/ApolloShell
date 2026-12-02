@@ -67,7 +67,22 @@ enum NativeAppMenu {
         // an ganz anderer Stelle ab.
         guard view.window != nil else { return }
         let top = view.isFlipped ? view.bounds.minY : view.bounds.maxY
-        menu.popUp(positioning: nil, at: NSPoint(x: besideX(menu, view, gap: 6), y: top), in: view)
+        menu.popUp(positioning: nil, at: beside(menu, view, gap: 6, top: top), in: view)
+    }
+
+    /// Linke obere Ecke des Menues neben `view`, weg von der Leiste: bei
+    /// senkrechter Leiste daneben (`top` = Hoehe der Oberkante), bei Leiste
+    /// oben darunter, bei Leiste unten darueber.
+    static func beside(_ menu: NSMenu, _ view: NSView, gap: CGFloat = 0, top: CGFloat) -> NSPoint {
+        guard view.window is SidebarPanel, Sidebar.side.isHorizontal else {
+            return NSPoint(x: besideX(menu, view, gap: gap), y: top)
+        }
+        let b = view.bounds
+        let up: CGFloat = view.isFlipped ? -1 : 1
+        let y = Sidebar.side == .top
+            ? (view.isFlipped ? b.maxY : b.minY) - up * gap
+            : (view.isFlipped ? b.minY : b.maxY) + up * (gap + menu.size.height)
+        return NSPoint(x: b.minX, y: y)
     }
 
     /// Linke Kante des Menues neben `view`, auf der Seite weg von der Leiste.

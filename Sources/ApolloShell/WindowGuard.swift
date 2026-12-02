@@ -38,6 +38,7 @@ final class WindowGuard {
     /// breiter oder schmaler machen; der Verwalter meldet es mit.
     private var barWidth: CGFloat = 0
     private var side: BarSide = .left
+    private var overMenuBar = false
     /// Nexus > Leiste > "Keep Windows Clear". Aus: kein Streifen, Fenster
     /// bleiben, wo sie sind.
     private var enabled = true
@@ -97,12 +98,15 @@ final class WindowGuard {
     /// Auf welchen Bildschirmen eine Leiste steht und wie breit sie ist.
     /// Danach richtet sich, wo und wie breit der Streifen freigehalten wird;
     /// der Verwalter der Leisten meldet jede Aenderung.
-    func setBarScreens(_ keys: Set<String>, barWidth: CGFloat, side: BarSide, enabled: Bool) {
+    func setBarScreens(_ keys: Set<String>, barWidth: CGFloat, side: BarSide, overMenuBar: Bool = false,
+                       enabled: Bool) {
         guard keys != barScreenKeys || barWidth != self.barWidth || side != self.side || enabled != self.enabled
+            || overMenuBar != self.overMenuBar
         else { return }
         barScreenKeys = keys
         self.barWidth = barWidth
         self.side = side
+        self.overMenuBar = overMenuBar
         self.enabled = enabled
         log.notice("Streifen (\(Int(barWidth), privacy: .public) pt, \(side.rawValue, privacy: .public)) freihalten auf \(enabled ? keys.count : 0, privacy: .public) Bildschirm(en)")
         guard let screens = screensForWorker() else { return }
@@ -120,10 +124,12 @@ final class WindowGuard {
         // Hauptbildschirms, in AppKit dessen maxY.
         let primaryHeight = primary.frame.maxY
         return screens.map { screen in
-            GuardScreen(
+            // Oben unter der Menueleiste: der Streifen beginnt erst unter ihr.
+            let menu = side == .top && !overMenuBar ? screen.frame.maxY - screen.visibleFrame.maxY : 0
+            return GuardScreen(
                 key: screen.info.key,
                 frame: WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight),
-                reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth : 0,
+                reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth + menu : 0,
                 side: side
             )
         }
@@ -493,9 +499,11 @@ final class WindowGuardWorker: @unchecked Sendable {
         // sie die Verkleinerung abgelehnt, ist das ihre Mindestbreite - dann
         // beim naechsten Mal gar nicht erst schmaler machen, nur schieben.
         let result = AX.frame(of: window) ?? target
-        if target.width < frame.width - WindowClamp.tolerance,
-           result.width > target.width + WindowClamp.tolerance {
-            minWidths[window] = result.width
+        // Waagrechte Leiste: es geht um die Hoehe.
+        let flat = screens[index].side.isHorizontal
+        let (t, f, r) = flat ? (target.height, frame.height, result.height) : (target.width, frame.width, result.width)
+        if t < f - WindowClamp.tolerance, r > t + WindowClamp.tolerance {
+            minWidths[window] = r
         }
         ledger.record(window, result: result, now: now)
         log.debug("pid \(pid, privacy: .public): \(String(describing: frame), privacy: .public) -> \(String(describing: result), privacy: .public)")

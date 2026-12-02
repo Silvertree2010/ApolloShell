@@ -641,22 +641,24 @@ struct SidebarDock: View {
     }
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
+        let flat = side.isHorizontal
+        let axis: Axis.Set = flat ? .horizontal : .vertical
+        ViewThatFits(in: axis) {
             column
-            ScrollView(.vertical, showsIndicators: false) {
-                column.padding(.vertical, 8)
+            ScrollView(axis, showsIndicators: false) {
+                column.padding(flat ? .horizontal : .vertical, 8)
             }
-            // Oben und unten weich ausblenden statt hart abschneiden
+            // An beiden Enden weich ausblenden statt hart abschneiden
             // (Apple: Scroll-Kante statt Trennlinie).
             .mask {
                 LinearGradient(
                     stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.04),
                             .init(color: .black, location: 0.96), .init(color: .clear, location: 1)],
-                    startPoint: .top, endPoint: .bottom
+                    startPoint: flat ? .leading : .top, endPoint: flat ? .trailing : .bottom
                 )
             }
         }
-        .frame(maxHeight: .infinity)
+        .frame(maxWidth: flat ? .infinity : nil, maxHeight: flat ? nil : .infinity)
         .animation(SidebarMotion.spatial, value: entries.map(\.id))
     }
 
@@ -670,7 +672,7 @@ struct SidebarDock: View {
             }
         }
         let size = dockStyle.dockIconSize(CGFloat(options.iconSize.points))
-        return VStack(spacing: dockStyle.dockSpacing(4)) {
+        return BarAxisStack(spacing: dockStyle.dockSpacing(4)) {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index == split, index > 0 { divider }
                 switch item {
@@ -688,7 +690,7 @@ struct SidebarDock: View {
         }
         .background { if !preview { DockDropZone { model.pinFiles($0) } } }
         .onAppear { if let popout { model.wire(popout) } }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: side.isHorizontal ? nil : .infinity, maxHeight: side.isHorizontal ? .infinity : nil)
     }
 
     @Environment(StatusPopoutModel.self) private var popout: StatusPopoutModel?
@@ -696,8 +698,8 @@ struct SidebarDock: View {
     private var divider: some View {
         Capsule()
             .fill(Color.primary.opacity(0.18))
-            .frame(width: 20, height: 2)
-            .padding(.vertical, 3)
+            .frame(width: side.isHorizontal ? 2 : 20, height: side.isHorizontal ? 20 : 2)
+            .padding(side.isHorizontal ? .horizontal : .vertical, 3)
     }
 
     private func appItem(_ entry: SidebarDockModel.Entry, size: CGFloat) -> some View {
@@ -736,10 +738,10 @@ struct SidebarDock: View {
                                make: { model.stack(g) }) {
             DockGroupFace(icons: icons, size: size)
         }
-        .overlay(alignment: side == .right ? .trailing : .leading) {
+        .overlay(alignment: side.outer) {
             if running {
                 Circle().fill(dockStyle.paint(.dockIndicator, or: Color.primary.opacity(0.65))).frame(width: 4, height: 4)
-                    .offset(x: side == .right ? 5 : -5)
+                    .offset(side.outward(5))
             }
         }
         .allowsHitTesting(!preview)
@@ -780,7 +782,7 @@ private struct SidebarDockItem: View {
             .frame(width: iconSize, height: iconSize)
             .brightness(pressed || dropTarget ? -0.25 : 0)
             .opacity(entry.hidden ? 0.5 : 1)
-            .modifier(DockBounce(active: launching))
+            .modifier(DockBounce(active: launching, side: side))
             .frame(width: 32, height: 32)
             .background(Color.primary.opacity(hovering || dropTarget ? 0.14 : active ? 0.10 : 0), in: .rect(cornerRadius: 9))
             // Zaehler wie in Apples Dock: rote Kapsel oben rechts.
@@ -800,13 +802,13 @@ private struct SidebarDockItem: View {
                 }
             }
             .animation(.easeOut(duration: 0.18), value: badge)
-            .overlay(alignment: side == .right ? .trailing : .leading) {
+            .overlay(alignment: side.outer) {
                 if entry.running {
                     Circle()
                         // Mit Theme: `--apollo-dock-indicator-color`.
                         .fill(style.paint(.dockIndicator, or: Color.primary.opacity(0.65)))
                         .frame(width: 4, height: 4)
-                        .offset(x: side == .right ? 5 : -5)
+                        .offset(side.outward(5))
                 }
             }
             .overlay {
@@ -843,16 +845,39 @@ private struct SidebarDockItem: View {
 /// sonst dauernd und kostet Rechenzeit. Hoch abbremsend, runter wie fallend.
 private struct DockBounce: ViewModifier {
     let active: Bool
+    let side: BarSide
 
     func body(content: Content) -> some View {
         if active {
             content.phaseAnimator([0.0, 10.0]) { view, offset in
-                view.offset(x: offset)
+                view.offset(side.outward(-offset))
             } animation: { offset in
                 offset > 0 ? .easeOut(duration: 0.22) : .easeIn(duration: 0.22)
             }
         } else {
             content
+        }
+    }
+}
+
+extension BarSide {
+    /// Kante einer Ansicht, die zum Bildschirmrand zeigt.
+    var outer: Alignment {
+        switch self {
+        case .left: .leading
+        case .right: .trailing
+        case .top: .top
+        case .bottom: .bottom
+        }
+    }
+
+    /// Versatz um `d` zum Bildschirmrand hin (negativ: weg davon).
+    func outward(_ d: CGFloat) -> CGSize {
+        switch self {
+        case .left: CGSize(width: -d, height: 0)
+        case .right: CGSize(width: d, height: 0)
+        case .top: CGSize(width: 0, height: -d)
+        case .bottom: CGSize(width: 0, height: d)
         }
     }
 }

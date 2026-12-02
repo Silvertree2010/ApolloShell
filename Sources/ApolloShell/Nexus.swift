@@ -128,8 +128,14 @@ final class Nexus: NSObject, NSWindowDelegate {
         let hasBar = ShellScreens.targets(for: st.bar.screens, among: all).contains { $0.screen == screen }
         guard hasBar else { return r }
         let w = Sidebar.width + Self.gap
-        if st.bar.side == .left { r.origin.x += w }
-        r.size.width -= w
+        switch st.bar.side {
+        case .left: r.origin.x += w; r.size.width -= w
+        case .right: r.size.width -= w
+        case .top:
+            let m = st.bar.overMenuBar ? screen.frame.maxY - r.maxY : 0
+            r.size.height -= max(0, w - m)
+        case .bottom: r.origin.y += w; r.size.height -= w
+        }
         return r
     }
 

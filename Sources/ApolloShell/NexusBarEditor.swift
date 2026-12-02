@@ -99,6 +99,9 @@ private struct NexusBarPlacementSection: View {
     var body: some View {
         Section("Placement") {
             NexusSettingRow("bar.side", store)
+            if store.settings.bar.side == .top {
+                NexusSettingRow("bar.overMenu", store)
+            }
             NexusSettingRow("bar.clear", store)
         }
         Section("Behavior") {
@@ -463,7 +466,7 @@ struct NexusBarPreview: View {
                                    cornerRadius: 9 / scale, accessibilityLabel: String(localized: "Preview of the Bar")) {
                     SidebarContent(settings: store, context: context)
                         .environment(\.barPreview, true)
-                        .environment(\.barSide, store.settings.bar.side)
+                        .environment(\.barSide, store.settings.bar.side.isHorizontal ? .left : store.settings.bar.side)
                         .frame(width: Sidebar.width, height: barHeight)
                 }
                 Text("Sample Data")

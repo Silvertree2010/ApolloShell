@@ -39,6 +39,21 @@ final class Sidebar {
     /// rechts saessen (Utilities, OSD, Sitzungsmenue, Kurzmeldungen), gehen
     /// auf die linke Seite.
     static private(set) var rightScreens: Set<CGDirectDisplayID> = []
+    /// Streifen der Leiste je Bildschirm (Bildschirmkoordinaten, ohne Popout
+    /// und ohne Glas ueber dem Rand). Kantenfenster an derselben Kante
+    /// kommen dort aus der Leiste statt aus dem Bildschirmrand.
+    static private(set) var strips: [CGDirectDisplayID: NSRect] = [:]
+
+    /// Innere Kante der Leiste, wenn sie auf `screen` an `edge` steht.
+    static func innerEdge(_ edge: BarSide, on screen: CGDirectDisplayID) -> CGFloat? {
+        guard side == edge, let r = strips[screen] else { return nil }
+        switch edge {
+        case .left: return r.maxX
+        case .right: return r.minX
+        case .top: return r.minY
+        case .bottom: return r.maxY
+        }
+    }
 
     private let settings: ShellSettingsStore
     private let log = Logger(category: "sidebar")
@@ -112,7 +127,8 @@ final class Sidebar {
         // Andere Kante oder Fensterwache an/aus: Popouts zu (ihre Buehne
         // haengt an der Kante), neu vermessen und die Wache benachrichtigen.
         placementObservation = Task { [weak self, settings] in
-            for await _ in Observations({ (settings.settings.bar.side, settings.settings.bar.keepWindowsClear) }) {
+            for await _ in Observations({ (settings.settings.bar.side, settings.settings.bar.keepWindowsClear,
+                                                   settings.settings.bar.overMenuBar) }) {
                 guard let self else { return }
                 if Sidebar.side != settings.settings.bar.side {
                     for bar in self.bars.values { bar.closePopout() }
@@ -163,7 +179,12 @@ final class Sidebar {
         for (id, bar) in bars {
             bar.setHiddenForFullscreen(ids.contains(id))
         }
+        refreshStrips()
         updateModelDemand()
+    }
+
+    private func refreshStrips() {
+        Sidebar.strips = bars.filter { !$0.value.isHiddenForFullscreen }.mapValues(\.strip)
     }
 
     /// Unsichtbar braucht niemand CPU-Werte oder Wetter: die geteilten
@@ -199,6 +220,7 @@ final class Sidebar {
             slots.removeAll { $0.tearDown() }
             updateModelDemand()
             Sidebar.rightScreens = []
+            Sidebar.strips = [:]
             log.notice("Leiste aus")
             onScreensChange([])
             return
@@ -227,6 +249,7 @@ final class Sidebar {
         laidOutWidth = Sidebar.width
         Sidebar.side = settings.settings.bar.side
         Sidebar.rightScreens = Sidebar.side == .right ? Set(bars.keys) : []
+        refreshStrips()
         log.notice("Leisten auf \(placed.count, privacy: .public) Bildschirm(en)")
         onScreensChange(placed.map(\.info))
     }
