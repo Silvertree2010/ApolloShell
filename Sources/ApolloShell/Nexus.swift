@@ -115,6 +115,15 @@ final class Nexus: NSObject, NSWindowDelegate {
         window.setFrameAutosaveName(Self.frameName)
         fit(window)
         self.window = window
+        // Leiste an eine andere Kante gestellt (meist hier in Nexus): das
+        // offene Fenster rueckt aus ihrem Streifen, die Fensterwache fasst
+        // eigene Fenster nicht an.
+        NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.window, w.isVisible else { return }
+                self.fit(w)
+            }
+        }
         return window
     }
 
