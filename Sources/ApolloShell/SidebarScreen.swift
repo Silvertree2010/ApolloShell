@@ -17,6 +17,7 @@ final class SidebarScreen {
     private(set) var info: ScreenInfo
     private var frame: NSRect
     private var visibleTop: CGFloat
+    private weak var screen: NSScreen?
     /// Letzter gueltiger Rahmen. Ohne ihn zeigt sich die Leiste nicht.
     private var lastFrame: NSRect?
     private var expanded = false
@@ -30,6 +31,7 @@ final class SidebarScreen {
         info = screen.info
         frame = screen.frame
         visibleTop = screen.visibleFrame.maxY
+        self.screen = screen.screen
         self.settings = settings
 
         // Glas zeichnet SwiftUI (`SidebarRoot`), nicht NSGlassEffectView:
@@ -73,6 +75,7 @@ final class SidebarScreen {
         info = screen.info
         frame = screen.frame
         visibleTop = screen.visibleFrame.maxY
+        self.screen = screen.screen
         layout()
         showIfNeeded()
     }
@@ -156,6 +159,17 @@ final class SidebarScreen {
         layout()
     }
 
+    /// Bereich der Kamera-Notch im Fenster (x ab linker Bildschirmkante),
+    /// mit etwas Luft zu beiden Seiten. Ohne Notch `nil`.
+    private func notch() -> ClosedRange<CGFloat>? {
+        guard let screen, let l = screen.auxiliaryTopLeftArea, let r = screen.auxiliaryTopRightArea,
+              r.minX > l.maxX
+        else { return nil }
+        // Je nach System in Bildschirm- oder in globalen Koordinaten.
+        let off = abs(l.minX - frame.minX) < 1 ? frame.minX : 0
+        return (l.maxX - off - 6)...(r.minX - off + 6)
+    }
+
     /// Streifen der Leiste ohne Popout und ohne Glas ueber dem Rand.
     private(set) var strip: NSRect = .zero
 
@@ -197,6 +211,8 @@ final class SidebarScreen {
             rect = NSRect(x: frame.minX, y: frame.minY - e.left, width: frame.width, height: h)
             strip = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: t)
         }
+        let n = over ? notch() : nil
+        if edges.notch != n { edges.notch = n }
         let level: NSWindow.Level = over ? SidebarPanel.overMenuBar : .floating
         if panel.level != level { panel.level = level }
         lastFrame = rect
@@ -213,6 +229,8 @@ final class SidebarEdges {
     var side: BarSide = .left
     /// Ueberstand ueber die Bildschirmkante auf der Seite der Leiste.
     var left: CGFloat = 0
+    /// Leiste oben ueber der Menueleiste: Bereich der Notch (x im Fenster).
+    var notch: ClosedRange<CGFloat>?
     /// Ueberstand am Ende der Leiste (senkrecht: unten, waagrecht: keiner).
     var bottom: CGFloat = 0
 }

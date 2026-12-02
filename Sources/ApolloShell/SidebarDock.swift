@@ -635,6 +635,9 @@ struct SidebarDock: View {
     @Environment(\.barPreview) private var preview
     @Environment(\.shellStyle) private var dockStyle
     @Environment(\.barSide) private var side
+    @Environment(\.barNotch) private var notch
+    /// Linke Kante der Reihe in der Leiste, fuer die Lage der Notch darin.
+    @State private var rowX: CGFloat = 0
 
     private var entries: [SidebarDockModel.Entry] {
         options.showRunning ? model.entries : model.entries.filter(\.pinned)
@@ -672,7 +675,12 @@ struct SidebarDock: View {
             }
         }
         let size = dockStyle.dockIconSize(CGFloat(options.iconSize.points))
-        return BarAxisStack(spacing: dockStyle.dockSpacing(4)) {
+        let gap = notch.map { ($0.lowerBound - rowX)...($0.upperBound - rowX) }
+        let layout = gap != nil && side.isHorizontal
+            ? AnyLayout(NotchRow(spacing: dockStyle.dockSpacing(4), gap: gap))
+            : side.isHorizontal ? AnyLayout(HStackLayout(spacing: dockStyle.dockSpacing(4)))
+            : AnyLayout(VStackLayout(spacing: dockStyle.dockSpacing(4)))
+        return layout {
             ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                 if index == split, index > 0 { divider }
                 switch item {
@@ -690,7 +698,9 @@ struct SidebarDock: View {
         }
         .background { if !preview { DockDropZone { model.pinFiles($0) } } }
         .onAppear { if let popout { model.wire(popout) } }
-        .frame(maxWidth: side.isHorizontal ? nil : .infinity, maxHeight: side.isHorizontal ? .infinity : nil)
+        .frame(maxWidth: side.isHorizontal && notch == nil ? nil : .infinity,
+               maxHeight: side.isHorizontal ? .infinity : nil)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { rowX = $0 }
     }
 
     @Environment(StatusPopoutModel.self) private var popout: StatusPopoutModel?
@@ -878,6 +888,31 @@ extension BarSide {
         case .right: CGSize(width: d, height: 0)
         case .top: CGSize(width: 0, height: -d)
         case .bottom: CGSize(width: 0, height: d)
+        }
+    }
+}
+
+/// Reihe des Docks bei Leiste oben ueber der Menueleiste: mittig, aber nie
+/// unter der Notch (`gap`, x ab Anfang der Reihe). Rechnung in `NotchGap.row`.
+struct NotchRow: Layout {
+    var spacing: CGFloat
+    var gap: ClosedRange<CGFloat>?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let total = sizes.map(\.width).reduce(0, +) + CGFloat(max(sizes.count - 1, 0)) * spacing
+            + (gap.map { $0.upperBound - $0.lowerBound } ?? 0)
+        return CGSize(width: proposal.width ?? total, height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let xs = NotchGap.row(widths: sizes.map { Double($0.width) }, spacing: Double(spacing),
+                              lo: Double(bounds.minX), hi: Double(bounds.maxX),
+                              gap: gap.map { Double(bounds.minX + $0.lowerBound)...Double(bounds.minX + $0.upperBound) })
+        for (i, subview) in subviews.enumerated() {
+            subview.place(at: CGPoint(x: CGFloat(xs[i]), y: bounds.midY), anchor: .leading,
+                          proposal: ProposedViewSize(sizes[i]))
         }
     }
 }

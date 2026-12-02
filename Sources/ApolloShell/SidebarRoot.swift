@@ -67,6 +67,7 @@ struct SidebarRoot: View {
                                                      width: bulge.width + 8, height: bulge.height)))
             }
             .environment(\.barSide, side)
+            .environment(\.barNotch, flat ? edges.notch.map { ($0.lowerBound - bar.minX)...($0.upperBound - bar.minX) } : nil)
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
             .animation(StatusPopoutMotion.spatial, value: size)
             // Sichtbarer Teil der Beule ab der Innenkante der Leiste, quer

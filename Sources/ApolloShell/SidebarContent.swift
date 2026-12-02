@@ -20,12 +20,15 @@ struct SidebarContent: View {
 
     @Environment(\.shellStyle) private var style
     @Environment(\.barSide) private var side
+    @Environment(\.barNotch) private var notch
 
     var body: some View {
         let entries = settings.settings.bar.layout.visibleEntries(settings.settings.features)
+        let pad = style.barPadding(10)
         // Mit Theme bestimmen `--apollo-bar-item-spacing` und
         // `--apollo-bar-padding` den Abstand der Bausteine und den Rand.
-        BarStack(spacing: style.barItemSpacing(8), horizontal: side.isHorizontal) {
+        BarStack(spacing: style.barItemSpacing(8), horizontal: side.isHorizontal,
+                 notch: notch.map { ($0.lowerBound - pad)...($0.upperBound - pad) }) {
             ForEach(entries) { entry in
                 BarModuleView(entry: entry, context: context)
             }
@@ -33,7 +36,7 @@ struct SidebarContent: View {
         // An beiden Enden 10: vor dem Baukasten sass dieser Rand am
         // Dashboard- und am Ausschalt-Symbol - als Rand der Leiste gilt er
         // fuer jede Anordnung.
-        .padding(side.isHorizontal ? .horizontal : .vertical, style.barPadding(10))
+        .padding(side.isHorizontal ? .horizontal : .vertical, pad)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Umsortieren in Nexus gleitet sichtbar, statt zu springen.
         .animation(SidebarMotion.spatial, value: entries.map(\.id))
@@ -51,6 +54,8 @@ struct BarStack: Layout {
     var spacing: CGFloat = 8
     /// Leiste oben oder unten: nebeneinander statt untereinander.
     var horizontal = false
+    /// Waagrecht: Bereich der Notch, x ab Anfang des Stapels.
+    var notch: ClosedRange<CGFloat>?
 
     private func length(_ s: CGSize) -> CGFloat { horizontal ? s.width : s.height }
     private func depth(_ s: CGSize) -> CGFloat { horizontal ? s.height : s.width }
@@ -81,8 +86,15 @@ struct BarStack: Layout {
                 ? nil
                 : Double(length(subview.sizeThatFits(proposal(depth: d, length: nil))))
         }
-        let slots = BarFlex.slots(available: Double(horizontal ? bounds.width : bounds.height), heights: lengths,
-                                  spacing: Double(spacing))
+        let full = Double(horizontal ? bounds.width : bounds.height)
+        var slots = BarFlex.slots(available: full, heights: lengths, spacing: Double(spacing))
+        if horizontal, let notch, notch.lowerBound > 0, Double(notch.upperBound) < full {
+            let gap = Double(notch.lowerBound)...Double(notch.upperBound)
+            slots = NotchGap.spread(
+                BarFlex.slots(available: full - (gap.upperBound - gap.lowerBound), heights: lengths,
+                              spacing: Double(spacing)),
+                flexible: lengths.map { $0 == nil }, gap: gap)
+        }
         for (subview, slot) in zip(subviews, slots) {
             if horizontal {
                 subview.place(at: CGPoint(x: bounds.minX + slot.y, y: bounds.midY), anchor: .leading,

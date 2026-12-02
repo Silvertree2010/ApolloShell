@@ -20,7 +20,18 @@ private struct BarSideKey: EnvironmentKey {
     static let defaultValue = BarSide.left
 }
 
+private struct BarNotchKey: EnvironmentKey {
+    static let defaultValue: ClosedRange<CGFloat>? = nil
+}
+
 extension EnvironmentValues {
+    /// Leiste oben ueber der Menueleiste: Bereich der Kamera-Notch, x ab
+    /// linkem Rand der Leiste. Dort liegt nichts.
+    var barNotch: ClosedRange<CGFloat>? {
+        get { self[BarNotchKey.self] }
+        set { self[BarNotchKey.self] = newValue }
+    }
+
     /// Kante der Leiste: der Laufpunkt im Dock sitzt auf der Aussenseite.
     var barSide: BarSide {
         get { self[BarSideKey.self] }
