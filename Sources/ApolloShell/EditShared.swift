@@ -1,10 +1,6 @@
 import AppKit
 import SwiftUI
 
-enum EditBadge {
-    static let background = Color(nsColor: .windowBackgroundColor).opacity(0.85)
-}
-
 extension View {
     @ViewBuilder
     func editWobble(phase: Double, active: Bool) -> some View {

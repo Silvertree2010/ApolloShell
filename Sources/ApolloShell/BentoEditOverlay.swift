@@ -190,8 +190,10 @@ struct EditableWidgetView: View {
         } label: {
             Image(systemName: "minus")
                 .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(EditBadge.background, in: .circle)
+                .background(Color.red, in: .circle)
+                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
