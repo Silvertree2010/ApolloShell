@@ -9,6 +9,7 @@ final class CommandCenter: NSObject, NSMenuDelegate {
     private let updates: UpdateController
     private let autostart: OnboardingAutostartModel
     private let themes: ThemeStore?
+    private var panel: MenuBarPanel?
 
     init(nexus: Nexus, updates: UpdateController, autostart: OnboardingAutostartModel, themes: ThemeStore?) {
         self.nexus = nexus
@@ -20,11 +21,32 @@ final class CommandCenter: NSObject, NSMenuDelegate {
         item.button?.toolTip = "ApolloShell"
         menu.delegate = self
         menu.autoenablesItems = false
-        item.menu = menu
+        panel = MenuBarPanel(acts: .init(
+            about: { [nexus] in nexus.show(page: .about) },
+            settings: { [nexus] in nexus.show() },
+            themes: { [nexus] in nexus.show(page: .themes) },
+            market: themes.map { t in { MarketplaceWindow.shared.show(themes: t) } }
+        ), themes: themes)
+        item.button?.target = self
+        item.button?.action = #selector(click(_:))
+        item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
     }
 
     func setVisible(_ v: Bool) {
+        if !v { panel?.hide() }
         item.isVisible = v
+    }
+
+    @objc private func click(_ b: NSStatusBarButton) {
+        let ev = NSApp.currentEvent
+        if ev?.type == .rightMouseDown || ev?.modifierFlags.contains(.control) == true {
+            panel?.hide()
+            item.menu = menu
+            b.performClick(nil)
+            item.menu = nil
+        } else {
+            panel?.toggle(from: b)
+        }
     }
 
     func menuNeedsUpdate(_ m: NSMenu) {

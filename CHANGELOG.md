@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Clicking the menu bar icon opens a panel with Settings, About, Restart and Quit, switches for the bar, dashboard and Quick Actions, and a theme picker. Right-click still shows the full menu.
+
 ### Fixed
 
 - The bar disappeared while dragging anything, such as an image in a browser.
