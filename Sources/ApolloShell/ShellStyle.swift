@@ -73,9 +73,14 @@ struct ShellStyle: Equatable {
     /// eigene, oder die Vorgabe lesbar gemacht auf seinem Akzent. Sonst `nil`.
     var themeOnAccent: Color? { theme.readableColor(.onAccent, dark: dark).map(Color.init) }
 
-    /// Schrift auf Akzentflaechen; ohne Angabe im Theme wie macOS
-    /// (`Color.onAccent`, passend zum Akzent des Systems).
-    var onAccent: Color { themeOnAccent ?? .onAccent }
+    /// Schrift auf Akzentflaechen; ohne Angabe im Theme passend zum Akzent
+    /// des Themes, ohne Theme-Akzent wie macOS (`Color.onAccent`).
+    var onAccent: Color {
+        if let c = themeOnAccent { return c }
+        guard color(.accent) != nil, let rgb = NSColor(accent).usingColorSpace(.sRGB) else { return .onAccent }
+        let d = AccentContrast.prefersDarkForeground(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
+        return d ? Color.black.opacity(0.85) : .white
+    }
 
     // MARK: - Flaechen
 

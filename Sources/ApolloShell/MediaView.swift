@@ -40,8 +40,8 @@ enum MediaMotion {
 /// for that reason, pure in dark mode.
 /// Filled shapes (button, arc, bar) stay pure, `onAccent` sits on top of them.
 enum MediaColor {
-    static func accentText(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? .accentColor : Color.accentColor.mix(with: .black, by: 0.4)
+    static func accentText(_ scheme: ColorScheme, _ a: Color) -> Color {
+        scheme == .dark ? a : a.mix(with: .black, by: 0.4)
     }
 }
 
@@ -123,7 +123,7 @@ struct MediaDashCard: View {
             if let playing = model.nowPlaying {
                 Text(playing.title)
                     .font(style.font(size: 14, weight: .semibold))
-                    .foregroundStyle(MediaColor.accentText(colorScheme))
+                    .foregroundStyle(MediaColor.accentText(colorScheme, style.accent))
                     .lineLimit(model.kind == .video ? 3 : 1)
                 if options.showAlbum, let album = playing.album {
                     Text(album).font(style.font(size: 12)).foregroundStyle(.tertiary)
@@ -200,7 +200,7 @@ struct MediaStripCard: View {
         if let playing = model.nowPlaying {
             Text(playing.title)
                 .font(style.font(size: 14, weight: .semibold))
-                .foregroundStyle(MediaColor.accentText(colorScheme))
+                .foregroundStyle(MediaColor.accentText(colorScheme, style.accent))
                 .lineLimit(model.kind == .video && height >= 200 ? 2 : 1)
             // Artist and album in one line: there is no room for two.
             Text([playing.artist ?? String(localized: "Unknown Artist"), options.showAlbum ? playing.album : nil]
@@ -256,7 +256,7 @@ struct MediaCompactCard: View {
                     if let playing = model.nowPlaying {
                         Text(playing.title)
                             .font(style.font(size: 13, weight: .semibold))
-                            .foregroundStyle(MediaColor.accentText(colorScheme))
+                            .foregroundStyle(MediaColor.accentText(colorScheme, style.accent))
                         Text(playing.artist ?? String(localized: "Unknown Artist"))
                             .font(style.font(size: 11))
                             .foregroundStyle(.secondary)
@@ -443,7 +443,7 @@ private struct MediaDetails: View {
             if !video, let album = playing.album {
                 Text(album)
                     .font(style.font(size: compact ? 14 : 16, weight: .medium))
-                    .foregroundStyle(MediaColor.accentText(colorScheme))
+                    .foregroundStyle(MediaColor.accentText(colorScheme, style.accent))
             }
 
             MediaClock(model: model) { now in
@@ -541,7 +541,7 @@ private struct MediaNothingPlaying: View {
         VStack(spacing: 8) {
             Image(systemName: isUnavailable ? "exclamationmark.triangle" : "music.note.list")
                 .font(style.font(size: 40, weight: .medium))
-                .foregroundStyle(MediaColor.accentText(colorScheme))
+                .foregroundStyle(MediaColor.accentText(colorScheme, style.accent))
                 .frame(width: 96, height: 96)
                 .background(style.accent.opacity(0.16), in: .rect(cornerRadius: style.cardRadius(30), style: .continuous))
                 .padding(.bottom, 8)
@@ -706,7 +706,7 @@ struct MediaControls: View {
                 Image(systemName: playing ? "pause.fill" : "play.fill")
                     .font(.system(size: symbolSize + 2, weight: .semibold))
                     .contentTransition(.symbolEffect(.replace))
-                    .foregroundStyle(playing ? style.onAccent : MediaColor.accentText(colorScheme))
+                    .foregroundStyle(playing ? style.onAccent : MediaColor.accentText(colorScheme, style.accent))
                     .frame(maxWidth: .infinity)
                     .frame(height: height)
                     .background(playing ? style.accent : style.accent.opacity(0.16),

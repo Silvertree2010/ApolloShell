@@ -57,6 +57,12 @@ All notable changes to this project are documented here. The format follows
   bar and panel.
 - The bar's Utilities button is now called Quick Actions, like its panel.
 
+### Fixed
+
+- The CPU ring in the bar, the logo in the session menu, the Media card and
+  a few check marks used the macOS accent color instead of the theme's.
+  They now follow the theme, like the rest of the shell.
+
 ## [0.1.9.2] - 2026-11-29
 
 Switches for the parts people asked to turn off, plus ten more that were

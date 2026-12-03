@@ -192,7 +192,7 @@ struct WeatherFavoriteRow: View {
             } label: {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 16))
-                    .foregroundStyle(selected ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             }
             .buttonStyle(.plain)
             .help(selected ? "Selected Place" : "Set as Weather Location")
@@ -245,7 +245,7 @@ struct WeatherSearchRow: View {
             } label: {
                 Image(systemName: model.isFavorite(place) ? "checkmark.circle.fill" : "plus.circle.fill")
                     .font(.system(size: 15))
-                    .foregroundStyle(model.isFavorite(place) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(Color.accentColor))
+                    .foregroundStyle(model.isFavorite(place) ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
             }
             .buttonStyle(.borderless)
             .disabled(model.isFavorite(place))

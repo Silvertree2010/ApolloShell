@@ -41,6 +41,7 @@ struct SessionEmblem: View {
 private struct EmblemCanvas: View {
     let pose: EmblemPose
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.shellStyle) private var style
 
     /// How much of the button the mark fills.
     private static let fill = 0.92
@@ -57,7 +58,7 @@ private struct EmblemCanvas: View {
 
     var body: some View {
         // Read once per drawing, see `Color.onAccent`.
-        let onAccent = Color.onAccent
+        let onAccent = style.onAccent
         // The moon and the ring are neutral; pulled back a little in the
         // light, otherwise they look heavy next to the A.
         let neutral = Color.primary.opacity(scheme == .dark ? 0.9 : 0.62)
@@ -152,8 +153,8 @@ private struct EmblemCanvas: View {
         //    part carries the accent.
         if pose.glow > 0.01 {
             mark.drawLayer { layer in
-                layer.addFilter(.shadow(color: Color.accentColor.opacity(pose.glow), radius: 9 * k / scale))
-                layer.fill(lit, with: .color(.accentColor))
+                layer.addFilter(.shadow(color: style.accent.opacity(pose.glow), radius: 9 * k / scale))
+                layer.fill(lit, with: .color(style.accent))
             }
         }
         if pose.night > 0.001 {
@@ -162,9 +163,9 @@ private struct EmblemCanvas: View {
         let bounds = letter.boundingRect
         mark.fill(lit, with: .linearGradient(
             Gradient(colors: [
-                Color.accentColor.mix(with: .white, by: 0.28),
-                Color.accentColor,
-                Color.accentColor.mix(with: .black, by: 0.18),
+                style.accent.mix(with: .white, by: 0.28),
+                style.accent,
+                style.accent.mix(with: .black, by: 0.18),
             ]),
             startPoint: CGPoint(x: bounds.minX + bounds.width * 0.2, y: bounds.minY),
             endPoint: CGPoint(x: bounds.maxX - bounds.width * 0.2, y: bounds.maxY)

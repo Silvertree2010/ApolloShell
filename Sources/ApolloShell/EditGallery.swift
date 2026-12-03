@@ -207,7 +207,7 @@ private struct GalleryCheckbox: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 Text(title)
                     .font(.callout)
                     .foregroundStyle(.primary)

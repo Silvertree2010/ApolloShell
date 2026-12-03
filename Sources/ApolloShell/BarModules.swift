@@ -346,6 +346,7 @@ struct BarCPUModule: View {
     let model: BarCPUModel
     let options: BarCPUOptions
     let onOpen: () -> Void
+    @Environment(\.shellStyle) private var style
 
     var body: some View {
         let percent = model.usage.map { Int(($0 * 100).rounded()) }
@@ -357,7 +358,7 @@ struct BarCPUModule: View {
                         .stroke(Color.primary.opacity(0.15), lineWidth: 3)
                     Circle()
                         .trim(from: 0, to: model.usage ?? 0)
-                        .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                        .stroke(style.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     Text(percent.map(String.init) ?? "–")
                         .font(.system(size: 9, weight: .bold, design: .rounded))
