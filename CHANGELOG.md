@@ -34,6 +34,7 @@ All notable changes to this project are documented here. The format follows
 - How long the **OSD** and **toasts** stay.
 - **Dashboard size** in Nexus, and **Launcher size** from Compact to Extra
   Large.
+- **Temperature unit** for weather: like macOS, Celsius or Fahrenheit.
 - Right-click the bar, Quick Actions or the Dashboard for "Edit…" and
   "Settings…", which opens Nexus at the right page.
 
