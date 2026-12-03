@@ -18,7 +18,8 @@ import os
 final class ThemeStore {
     /// Das gewaehlte Theme, fertig geprueft. Ohne Wahl: die Vorgaben.
     private(set) var theme: Theme = .standard
-    @ObservationIgnored private var base: Theme = .standard
+    private var base: Theme = .standard
+    var baseTheme: Theme { base }
     @ObservationIgnored private var appearanceTask: Task<Void, Never>?
     /// Alles, was im Ordner liegt - fuer die Liste in Nexus.
     private(set) var available: [Theme] = []

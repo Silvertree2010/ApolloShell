@@ -20,9 +20,11 @@ final class BarEdit {
     @ObservationIgnored private var esc: GlobalHotKey?
     @ObservationIgnored private var up: Any?
     @ObservationIgnored private var obs: [any NSObjectProtocol] = []
+    @ObservationIgnored private var watch: Task<Void, Never>?
 
     func begin(_ st: ShellSettingsStore) {
         guard !isOn, st.settings.features.bar else { return }
+        QAEdit.shared.done()
         store = st
         before = st.settings.bar.layout
         selected = nil
@@ -31,7 +33,10 @@ final class BarEdit {
             BarEditToolbar(store: st, edit: self)
         }
         bar = p
-        place(show: true)
+        guard place(show: true) else {
+            done()
+            return
+        }
         if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
             esc = k
         }
@@ -48,6 +53,11 @@ final class BarEdit {
                 MainActor.assumeIsolated { self?.done() }
             },
         ]
+        watch = Task { [weak self, st] in
+            for await on in Observations({ st.settings.features.bar }) where !on {
+                self?.done()
+            }
+        }
     }
 
     func done() {
@@ -64,6 +74,9 @@ final class BarEdit {
         up = nil
         for o in obs { NotificationCenter.default.removeObserver(o); NSWorkspace.shared.notificationCenter.removeObserver(o) }
         obs = []
+        watch?.cancel()
+        watch = nil
+        frames = [:]
         before = nil
     }
 
@@ -81,11 +94,12 @@ final class BarEdit {
         if selected != nil { selected = nil } else { done() }
     }
 
-    private func place(show: Bool) {
-        guard let p = bar else { return }
+    @discardableResult
+    private func place(show: Bool) -> Bool {
+        guard let p = bar else { return false }
         let all = [NSScreen.main].compactMap { $0 } + NSScreen.screens
         guard let scr = all.first(where: { s in ShellScreens.displayID(of: s).map { Sidebar.strips[$0] != nil } ?? false }),
-              let id = ShellScreens.displayID(of: scr), let r = Sidebar.strips[id] else { return }
+              let id = ShellScreens.displayID(of: scr), let r = Sidebar.strips[id] else { return false }
         let s = p.size
         let g: CGFloat = 18
         let pt: NSPoint = switch Sidebar.side {
@@ -95,6 +109,7 @@ final class BarEdit {
         case .bottom: NSPoint(x: r.midX, y: r.maxY + g + s.height / 2)
         }
         if show { p.show(on: scr, centeredAt: pt) } else { p.reposition(on: scr, centeredAt: pt) }
+        return true
     }
 
     func relayout() { place(show: false) }

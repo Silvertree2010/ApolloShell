@@ -37,6 +37,7 @@ final class LauncherController {
                             motion: .grow, rootView: LauncherView(model: model))
         drawer.onOpen = { [weak self] in
             guard let self else { return }
+            self.fit()
             self.model.reload(self.catalog.scan(), usage: self.usage.stats, pinned: PinnedApps.load())
         }
         model.onActivate = { [weak self] item in self?.activate(item) }

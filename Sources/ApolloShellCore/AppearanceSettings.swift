@@ -40,7 +40,7 @@ public struct AppearanceSettings: Codable, Equatable, Sendable {
     public static func hex(_ s: String) -> UInt32? {
         var t = s.trimmingCharacters(in: .whitespaces)
         if t.hasPrefix("#") { t.removeFirst() }
-        guard t.count == 6, let v = UInt32(t, radix: 16) else { return nil }
+        guard t.count == 6, t.allSatisfy(\.isHexDigit), let v = UInt32(t, radix: 16) else { return nil }
         return v
     }
 

@@ -27,14 +27,18 @@ struct NexusAppearanceSections: View {
         }
         .nexusGroup("Look")
         Section("Size") {
-            slider("Bar Thickness", id: "look.bar", value: a.barWidth, range: AppearanceSettings.barWidths, std: 44, step: 2, unit: "pt")
-            slider("Text Size", id: "look.text", value: a.textSize, range: AppearanceSettings.textSizes, std: 13, step: 1, unit: "pt")
-            slider("Card Corners", id: "look.corners", value: a.cardRadius, range: AppearanceSettings.cardRadii, std: 22, step: 2, unit: "pt")
+            slider("Bar Thickness", id: "look.bar", value: a.barWidth, range: AppearanceSettings.barWidths,
+                   std: base(.barWidth, 44), step: 2, unit: "pt")
+            slider("Text Size", id: "look.text", value: a.textSize, range: AppearanceSettings.textSizes,
+                   std: base(.fontSize, 13), step: 1, unit: "pt")
+            slider("Card Corners", id: "look.corners", value: a.cardRadius, range: AppearanceSettings.cardRadii,
+                   std: base(.cardRadius, 22), step: 2, unit: "pt")
         }
         .nexusGroup("Size")
         Section("Motion") {
             NexusSettingRow("look.animations", store)
-            slider("Animation Speed", id: "look.speed", value: a.animationSpeed, range: AppearanceSettings.speeds, std: 1, step: 0.25, unit: "×")
+            slider("Animation Speed", id: "look.speed", value: a.animationSpeed, range: AppearanceSettings.speeds,
+                   std: base(.animationSpeed, 1), step: 0.25, unit: "×")
                 .disabled(!store.settings.appearance.animations)
         }
         .nexusGroup("Motion")
@@ -45,6 +49,10 @@ struct NexusAppearanceSections: View {
         }
     }
 
+    private func base(_ t: ThemeNumberToken, _ d: Double) -> Double {
+        ThemeStore.shared?.baseTheme.value(t) ?? d
+    }
+
     private var accent: Binding<Color> {
         Binding(get: {
             if let h = store.settings.appearance.accent.flatMap(AppearanceSettings.hex) {
@@ -53,7 +61,8 @@ struct NexusAppearanceSections: View {
             return Color.accentColor
         }, set: { c in
             guard let n = NSColor(c).usingColorSpace(.sRGB) else { return }
-            let v = (UInt32(n.redComponent * 255) << 16) | (UInt32(n.greenComponent * 255) << 8) | UInt32(n.blueComponent * 255)
+            let ch = { (x: CGFloat) in UInt32((min(max(x, 0), 1) * 255).rounded()) }
+            let v = (ch(n.redComponent) << 16) | (ch(n.greenComponent) << 8) | ch(n.blueComponent)
             store.settings.appearance.accent = String(format: "#%06X", v)
         })
     }

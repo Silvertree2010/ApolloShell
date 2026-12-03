@@ -21,6 +21,8 @@ final class QAEdit {
     @ObservationIgnored private var before: UtilitiesLayout?
     @ObservationIgnored private var bar: FloatingGlassPanel<QAEditToolbar>?
     @ObservationIgnored private var esc: GlobalHotKey?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private var space: (any NSObjectProtocol)?
     @ObservationIgnored private var up: Any?
 
     func begin(_ st: ShellSettingsStore) {
@@ -42,6 +44,14 @@ final class QAEdit {
         if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
             esc = k
         }
+        watch = Task { [weak self, st] in
+            for await on in Observations({ st.settings.features.utilities }) where !on {
+                self?.done()
+            }
+        }
+        space = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.done() }
+        }
         up = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] e in
             DispatchQueue.main.async { self?.drop() }
             return e
@@ -61,6 +71,12 @@ final class QAEdit {
         if let u = up { NSEvent.removeMonitor(u) }
         up = nil
         before = nil
+        watch?.cancel()
+        watch = nil
+        if let s = space { NSWorkspace.shared.notificationCenter.removeObserver(s) }
+        space = nil
+        frames = [:]
+        cardFrames = [:]
         setPanel(false)
     }
 
@@ -96,7 +112,7 @@ final class QAEdit {
         if o { return }
         let all = st.settings.utilities.layout.cards
         guard let from = all.firstIndex(where: { $0.kind == k }) else { return }
-        let vis = all.enumerated().filter { $0.element.kind != k && cardFrames[$0.element.kind] != nil }
+        let vis = all.enumerated().filter { $0.element.kind != k && $0.element.enabled && cardFrames[$0.element.kind] != nil }
         guard !vis.isEmpty else { return }
         let n = vis.filter { cardFrames[$0.element.kind]!.midY < p.y }.count
         let dest = n < vis.count ? vis[n].offset : vis[vis.count - 1].offset + 1
@@ -219,6 +235,7 @@ struct QACardFrame: ViewModifier {
                 .opacity(d && edit.outside ? 0.5 : 1)
                 .contentShape(.rect)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(QAEdit.space)) } action: { edit.cardFrames[kind] = $0 }
+                .onDisappear { edit.cardFrames[kind] = nil }
                 .gesture(
                     DragGesture(minimumDistance: 3, coordinateSpace: .named(QAEdit.space))
                         .onChanged { edit.drag(card: kind, at: $0.location) }
