@@ -68,6 +68,7 @@ public struct ToastEntry: Identifiable, Equatable, Sendable {
 public struct ToastQueue: Sendable {
     public static let maxVisible = 4
     public static let timeout: TimeInterval = 5
+    public var lifetime: TimeInterval = ToastQueue.timeout
 
     /// Neueste zuerst.
     public private(set) var entries: [ToastEntry] = []
@@ -83,7 +84,7 @@ public struct ToastQueue: Sendable {
             message: message,
             symbol: symbol ?? kind.defaultSymbol,
             kind: kind,
-            deadline: now.addingTimeInterval(Self.timeout)
+            deadline: now.addingTimeInterval(lifetime)
         )
         nextID += 1
         entries.insert(entry, at: 0)

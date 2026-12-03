@@ -183,6 +183,11 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var batteryWarnings = true
         public var audioOutputChanged = true
         public var audioInputChanged = true
+        public var duration = 5.0
+        public var osdDuration = 2.0
+
+        public static let durations = 2.0...15.0
+        public static let osdDurations = 1.0...6.0
 
         public init(chargingChanged: Bool = true, batteryWarnings: Bool = true,
                     audioOutputChanged: Bool = true, audioInputChanged: Bool = true) {
@@ -199,6 +204,10 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.batteryWarnings, into: &batteryWarnings)
             c.lenient(.audioOutputChanged, into: &audioOutputChanged)
             c.lenient(.audioInputChanged, into: &audioInputChanged)
+            c.lenient(.duration, into: &duration)
+            duration = min(max(duration, Self.durations.lowerBound), Self.durations.upperBound)
+            c.lenient(.osdDuration, into: &osdDuration)
+            osdDuration = min(max(osdDuration, Self.osdDurations.lowerBound), Self.osdDurations.upperBound)
         }
 
         /// Ob ein Akku-Ereignis gemeldet wird.
@@ -316,6 +325,11 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     /// Schreibtisch (Caelestia: background).
     public struct Background: Codable, Equatable, Sendable {
         public var desktopClock = true
+        public var clockCorner = ClockCorner.auto
+        public var clockSize = 1.0
+        public var clockDate = true
+
+        public static let clockSizes = 0.6...1.6
 
         public init(desktopClock: Bool = true) {
             self.desktopClock = desktopClock
@@ -325,7 +339,15 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             self.init()
             let c = try decoder.container(keyedBy: CodingKeys.self)
             c.lenient(.desktopClock, into: &desktopClock)
+            c.lenient(.clockCorner, into: &clockCorner)
+            c.lenient(.clockSize, into: &clockSize)
+            clockSize = min(max(clockSize, Self.clockSizes.lowerBound), Self.clockSizes.upperBound)
+            c.lenient(.clockDate, into: &clockDate)
         }
+    }
+
+    public enum ClockCorner: String, Codable, Sendable, CaseIterable {
+        case auto, bottomLeft, bottomRight, topLeft, topRight
     }
 
     /// Woher Daten kommen und welche App was uebernimmt (Nexus > Anbieter).

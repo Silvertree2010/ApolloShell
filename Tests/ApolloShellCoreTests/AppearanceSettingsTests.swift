@@ -49,3 +49,37 @@ struct AppearanceSettingsTests {
         #expect(r.appearance == s.appearance)
     }
 }
+
+@Suite("New desktop and timing settings")
+struct DesktopTimingSettingsTests {
+    @Test("Clock and durations clamp on decode")
+    func clamps() throws {
+        let j = #"{"background":{"clockSize":9,"clockCorner":"topLeft","clockDate":false},"toasts":{"duration":99,"osdDuration":0}}"#
+        let s = try JSONDecoder().decode(ShellSettings.self, from: Data(j.utf8))
+        #expect(s.background.clockSize == 1.6)
+        #expect(s.background.clockCorner == .topLeft)
+        #expect(s.background.clockDate == false)
+        #expect(s.toasts.duration == 15)
+        #expect(s.toasts.osdDuration == 1)
+    }
+
+    @Test("Number choices snap to the nearest option")
+    func snap() {
+        var s = ShellSettings.firstLaunch
+        s.dashboardScale = 1.27
+        let d = SettingsIndex.find("dash.size")!
+        #expect(d.value(in: s) == "1.2")
+        d.write("1.4", to: &s)
+        #expect(s.dashboardScale == 1.4)
+        #expect(SettingsIndex.find("toast.duration")!.label(in: .firstLaunch) == "5 s")
+    }
+
+    @Test("Toast lifetime follows the queue setting")
+    func lifetime() {
+        var q = ToastQueue()
+        q.lifetime = 12
+        let now = Date()
+        let e = q.push(title: "a", message: "", symbol: nil, kind: .info, now: now)
+        #expect(e.deadline == now.addingTimeInterval(12))
+    }
+}

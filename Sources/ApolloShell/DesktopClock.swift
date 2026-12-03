@@ -27,6 +27,7 @@ final class DesktopClock {
     private var enabled = false
     private var observation: Task<Void, Never>?
     private var choiceObservation: Task<Void, Never>?
+    private var styleObservation: Task<Void, Never>?
 
     init(settings: ShellSettingsStore) {
         self.settings = settings
@@ -44,6 +45,14 @@ final class DesktopClock {
         choiceObservation = Task { [weak self, settings] in
             for await _ in Observations({ (settings.settings.bar.screens, settings.settings.bar.side) }) {
                 self?.rebuild()
+            }
+        }
+        styleObservation = Task { [weak self, settings] in
+            for await b in Observations({ settings.settings.background }) {
+                guard let self else { return }
+                self.model.scale = b.clockSize
+                self.model.date = b.clockDate
+                self.relayout()
             }
         }
         NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
@@ -74,7 +83,8 @@ final class DesktopClock {
             on: settings.settings.bar.screens,
             make: { _ in DesktopClockWindow(model: model) },
             update: { window, screen in
-                window.layout(on: screen, margin: Self.margin, side: settings.settings.bar.side, model: model)
+                window.layout(on: screen, margin: Self.margin, side: settings.settings.bar.side,
+                              corner: settings.settings.background.clockCorner, model: model)
                 window.show()
             },
             remove: { $0.tearDown() }
@@ -88,7 +98,8 @@ final class DesktopClock {
         let all = ShellScreens.current()
         guard !all.isEmpty else { return }
         for screen in ShellScreens.targets(for: settings.settings.bar.screens, among: all) {
-            slots.items[screen.displayID]?.layout(on: screen, margin: Self.margin, side: settings.settings.bar.side, model: model)
+            slots.items[screen.displayID]?.layout(on: screen, margin: Self.margin, side: settings.settings.bar.side,
+                                                  corner: settings.settings.background.clockCorner, model: model)
         }
     }
 
@@ -142,7 +153,8 @@ private final class DesktopClockWindow {
     }
 
     /// Unten in der Ecke gegenueber der Leiste.
-    func layout(on screen: ShellScreen, margin: CGFloat, side: BarSide, model: DesktopClockModel) {
+    func layout(on screen: ShellScreen, margin: CGFloat, side: BarSide, corner: ShellSettings.ClockCorner,
+                model: DesktopClockModel) {
         // An einer frischen Ansicht messen: `hosting` hat sizingOptions = []
         // und meldet deshalb keine eigene Groesse (fittingSize war 0 x 0,
         // die Uhr unsichtbar - gemessen 14.09.).
@@ -150,12 +162,21 @@ private final class DesktopClockWindow {
         let visible = screen.visibleFrame
         // Der View bringt 24 pt Schatten-Rand mit; die 32 pt gelten fuer die Schrift.
         let inset = margin - 24
-        window.setFrame(NSRect(
-            x: side == .right ? visible.minX + inset : visible.maxX - size.width - inset,
-            y: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? visible.minY) + inset,
-            width: size.width,
-            height: size.height
-        ), display: true)
+        let left: Bool
+        let top: Bool
+        switch corner {
+        case .auto: left = side == .right; top = false
+        case .bottomLeft: left = true; top = false
+        case .bottomRight: left = false; top = false
+        case .topLeft: left = true; top = true
+        case .topRight: left = false; top = true
+        }
+        let lo = (Sidebar.innerEdge(.left, on: screen.displayID) ?? visible.minX) + inset
+        let hi = (Sidebar.innerEdge(.right, on: screen.displayID) ?? visible.maxX) - size.width - inset
+        let bottom = (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? visible.minY) + inset
+        let up = (Sidebar.innerEdge(.top, on: screen.displayID) ?? visible.maxY) - size.height - inset
+        window.setFrame(NSRect(x: left ? lo : hi, y: top ? up : bottom, width: size.width, height: size.height),
+                        display: true)
     }
 
     func show() {

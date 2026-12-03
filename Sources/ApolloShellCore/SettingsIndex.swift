@@ -238,6 +238,20 @@ public enum SettingsIndex {
                    rd: { _ in "" }, wr: { _, _ in })
     }
 
+    static func near(_ v: Double, _ o: [Double]) -> String {
+        let n = o.min { abs($0 - v) < abs($1 - v) } ?? v
+        return String(n)
+    }
+
+    static func num(_ id: String, _ page: String, _ group: String, _ title: String, _ help: String = "",
+                    _ keys: [String] = [], parent: String? = nil, _ opts: [(Double, String)],
+                    _ get: @escaping @Sendable (ShellSettings) -> Double,
+                    _ set: @escaping @Sendable (inout ShellSettings, Double) -> Void) -> SettingDef {
+        let vals = opts.map(\.0)
+        return ch(id, page, group, title, help, keys, parent: parent, opts.map { (String($0.0), $0.1) },
+                  { near(get($0), vals) }, { s, v in if let d = Double(v) { set(&s, d) } })
+    }
+
     public static let all: [SettingDef] = [
         ln("start.login", "general", "Start", "Start at Login", "", ["autostart", "login item", "boot"]),
         tg("dock.hide", "general", "Dock", "Hide Apple's Dock",
@@ -320,6 +334,25 @@ public enum SettingsIndex {
 
         tg("desk.clock", "desktop", "Clock", "Desktop Clock", "",
            ["time", "date", "wallpaper"], { $0.background.desktopClock }, { $0.background.desktopClock = $1 }),
+        ch("desk.corner", "desktop", "Clock", "Position", "", ["corner", "place", "clock"], parent: "desk.clock",
+           [("auto", "Opposite the Bar"), ("bottomRight", "Bottom Right"), ("bottomLeft", "Bottom Left"),
+            ("topRight", "Top Right"), ("topLeft", "Top Left")],
+           { $0.background.clockCorner.rawValue },
+           { $0.background.clockCorner = ShellSettings.ClockCorner(rawValue: $1) ?? .auto }),
+        num("desk.size", "desktop", "Clock", "Size", "", ["big", "small", "clock size"], parent: "desk.clock",
+            [(0.7, "Small"), (1.0, "Medium"), (1.3, "Large"), (1.6, "Huge")],
+            { $0.background.clockSize }, { $0.background.clockSize = $1 }),
+        tg("desk.date", "desktop", "Clock", "Show Date", "", ["month", "weekday", "day"], parent: "desk.clock",
+           { $0.background.clockDate }, { $0.background.clockDate = $1 }),
+        num("osd.duration", "desktop", "OSD", "OSD Stays For", "", ["duration", "hide", "seconds"], parent: "osd.on",
+            [(1, "1 s"), (2, "2 s"), (3, "3 s"), (5, "5 s")],
+            { $0.toasts.osdDuration }, { $0.toasts.osdDuration = $1 }),
+        num("toast.duration", "desktop", "Toasts", "Toasts Stay For", "", ["duration", "notification", "seconds"],
+            [(3, "3 s"), (5, "5 s"), (8, "8 s"), (12, "12 s")],
+            { $0.toasts.duration }, { $0.toasts.duration = $1 }),
+        num("dash.size", "dashboard", "Dashboard", "Size", "", ["scale", "zoom", "bigger", "smaller"], parent: "shell.dash",
+            [(0.8, "Small"), (1.0, "Medium"), (1.2, "Large"), (1.4, "Extra Large")],
+            { $0.dashboardScale }, { $0.dashboardScale = BentoGeometry.clampedUserScale($1) }),
         tg("osd.on", "desktop", "OSD", "Show OSD", "",
            ["volume", "brightness", "caps lock", "hud"], { $0.features.osd }, { $0.features.osd = $1 }),
         tg("osd.replace", "desktop", "OSD", "Replace macOS OSD",

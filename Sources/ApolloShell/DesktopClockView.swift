@@ -5,6 +5,8 @@ import SwiftUI
 @Observable
 final class DesktopClockModel {
     var now = Date()
+    var scale = 1.0
+    var date = true
 }
 
 /// Schreibtisch-Uhr wie Caelestia (modules/background/DesktopClock.qml):
@@ -25,24 +27,26 @@ struct DesktopClockView: View {
                 Text(":").fontWeight(.regular).opacity(0.8)
                 Text(model.now, format: .dateTime.minute(.twoDigits).locale(Self.locale))
             }
-            .font(.system(size: 84, weight: .bold, design: .rounded))
+            .font(.system(size: 84 * model.scale, weight: .bold, design: .rounded))
             .monospacedDigit()
 
+            if model.date {
             Capsule()
                 .fill(Color.white.opacity(0.55))
-                .frame(width: 3, height: 86)
+                .frame(width: 3, height: 86 * model.scale)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.now.formatted(.dateTime.month(.wide).locale(Self.locale)).uppercased())
-                    .font(.system(size: 16, weight: .bold))
+                    .font(.system(size: 16 * model.scale, weight: .bold))
                     .tracking(4)
                 Text(model.now, format: .dateTime.day(.twoDigits).locale(Self.locale))
-                    .font(.system(size: 28, weight: .medium, design: .rounded))
+                    .font(.system(size: 28 * model.scale, weight: .medium, design: .rounded))
                     .tracking(2)
                 Text(model.now.formatted(.dateTime.weekday(.wide).locale(Self.locale)))
-                    .font(.system(size: 16))
+                    .font(.system(size: 16 * model.scale))
                     .tracking(2)
                     .opacity(0.85)
+            }
             }
         }
         .foregroundStyle(.white)

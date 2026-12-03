@@ -27,6 +27,7 @@ final class Toaster {
 
     /// `symbol == nil`: das Symbol der Art (Caelestia: info, warning, ...).
     func toast(title: String, message: String, symbol: String? = nil, kind: ToastKind = .info) {
+        queue.lifetime = LauncherActions.store?.settings.toasts.duration ?? ToastQueue.timeout
         queue.push(title: title, message: message, symbol: symbol, kind: kind, now: Date())
         changed()
     }

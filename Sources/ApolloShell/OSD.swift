@@ -117,7 +117,7 @@ final class OSD {
 
     private func scheduleHide() {
         hideTimer?.invalidate()
-        hideTimer = .once(after: Self.hideDelay, owner: self) { osd in
+        hideTimer = .once(after: LauncherActions.store?.settings.toasts.osdDuration ?? Self.hideDelay, owner: self) { osd in
             guard !osd.model.hovered else { return }
             osd.drawer.close()
         }

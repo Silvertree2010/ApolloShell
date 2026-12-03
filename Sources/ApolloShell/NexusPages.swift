@@ -16,10 +16,14 @@ struct NexusDesktopPage: View {
         NexusPageForm(page: .desktop) {
             Section("Clock") {
                 NexusSettingRow("desk.clock", store)
+                NexusSettingRow("desk.corner", store)
+                NexusSettingRow("desk.size", store)
+                NexusSettingRow("desk.date", store)
             }
             Section("OSD") {
                 NexusSettingRow("osd.on", store)
                 NexusSettingRow("osd.replace", store)
+                NexusSettingRow("osd.duration", store)
             }
             NexusToastsPage(store: store)
             NexusRestoreSection(title: "Restore Desktop Defaults",
@@ -72,6 +76,7 @@ struct NexusToastsPage: View {
                 NexusSettingRow("toast.battery", store)
                 NexusSettingRow("toast.out", store)
                 NexusSettingRow("toast.in", store)
+                NexusSettingRow("toast.duration", store)
             }
             NexusSaveWarning(failed: store.saveFailed)
         }

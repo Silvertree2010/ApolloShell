@@ -181,6 +181,7 @@ struct NexusDashboardPage: View {
             Section {
                 NexusSettingRow("shell.dash", store)
                 NexusSettingRow("hover.dash", store)
+                NexusSettingRow("dash.size", store)
             }
             .nexusGroup("Dashboard")
             Section {
