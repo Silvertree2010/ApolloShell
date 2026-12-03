@@ -20,13 +20,18 @@ All notable changes to this project are documented here. The format follows
   the bar at the bottom. Toasts and the desktop clock move up above a bottom
   bar.
 - Keep Windows Clear works for the top and bottom edge as well.
-- **Edit the bar in place**: Edit Bar (Nexus > Bar, or right-click the bar)
-  frames every building block with a dashed outline. Drag to move, drag off
-  the bar to remove, click for options. A small toolbar adds blocks, loads
-  presets, and Cancel puts the bar back the way it was.
+- **Edit the bar in place**: Edit Bar (Nexus > Bar, right-click the bar, or
+  the menu bar icon) frames every building block with a dashed outline. Drag
+  to move, − or drag off the bar to remove, click for options. Fixed spacers
+  have a handle to drag them longer or shorter right in the bar.
 - **Edit Quick Actions in place**: the panel opens and stays open with dashed
-  frames on its cards and buttons. Drag to reorder, drag out to hide a card or
-  remove a button, click a button for its options.
+  frames on its cards and buttons. Drag to reorder, also from one row to the
+  next, − or drag out to hide a card or remove a button, click a button for
+  its options.
+- **One way to edit**: the bar, Quick Actions and the Dashboard share the same
+  toolbar (+, presets, Cancel, Done), the same red − on every block, and the
+  same Esc: it closes an open popover first and asks before throwing away
+  changes. A dragged block follows the pointer while the others make room.
 - **Appearance** (was Themes): light or dark, accent color, Liquid Glass on or
   off, bar thickness, text size, card corners and animation speed. They sit on
   top of the chosen theme.
@@ -56,6 +61,10 @@ All notable changes to this project are documented here. The format follows
 - The previews and block lists in Nexus are gone; editing happens on the real
   bar and panel.
 - The bar's Utilities button is now called Quick Actions, like its panel.
+- The Dashboard no longer wobbles while editing; its widgets get the same
+  dashed frames as the bar and Quick Actions.
+- Settings are written to disk a quarter second after the last change instead
+  of on every step of a slider or drag.
 
 ### Fixed
 
