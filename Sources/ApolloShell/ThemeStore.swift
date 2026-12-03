@@ -18,6 +18,8 @@ import os
 final class ThemeStore {
     /// Das gewaehlte Theme, fertig geprueft. Ohne Wahl: die Vorgaben.
     private(set) var theme: Theme = .standard
+    @ObservationIgnored private var base: Theme = .standard
+    @ObservationIgnored private var appearanceTask: Task<Void, Never>?
     /// Alles, was im Ordner liegt - fuer die Liste in Nexus.
     private(set) var available: [Theme] = []
 
@@ -52,6 +54,11 @@ final class ThemeStore {
         reload()
         watch()
         ThemeStore.shared = self
+        appearanceTask = Task { [weak self, settings] in
+            for await _ in Observations({ settings.settings.appearance }) {
+                self?.applyOverrides()
+            }
+        }
     }
 
     deinit {
@@ -75,10 +82,10 @@ final class ThemeStore {
 
     /// Liest den Ordner und das gewaehlte Theme neu.
     func reload() {
-        defer { applyAppearance() }
+        defer { applyOverrides() }
         available = ThemeLoader.themes(in: folder)
         guard let name = settings.settings.theme.name else {
-            theme = .standard
+            base = .standard
             stopWatchingFile()
             return
         }
@@ -87,11 +94,11 @@ final class ThemeStore {
         // durch Zusammensetzen eines Pfades.
         guard let found = available.first(where: { $0.identifier == name }) else {
             log.notice("Theme \(name, privacy: .public) nicht im Ordner - ohne Theme")
-            theme = .standard
+            base = .standard
             stopWatchingFile()
             return
         }
-        theme = found
+        base = found
         watchSelectedFile()
         if !found.issues.isEmpty {
             log.notice("Theme \(name, privacy: .public): \(found.issues.count) Hinweis(e)")
@@ -105,6 +112,11 @@ final class ThemeStore {
     /// dunklen Mac war die auf den hellen Flaechen von Latte, Dawn oder Paper
     /// weiss und unlesbar. Glas und Systemfarben folgen dem Erscheinungsbild
     /// von selbst. `auto` laesst es beim System.
+    func applyOverrides() {
+        theme = base.overlaid(settings.settings.appearance)
+        applyAppearance()
+    }
+
     private func applyAppearance() {
         let wanted: NSAppearance? = switch ThemeAppearance(theme: theme) {
         case .light: NSAppearance(named: .aqua)

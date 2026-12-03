@@ -15,6 +15,7 @@ struct NexusThemesPage: View {
 
     var body: some View {
         NexusPageForm(page: .themes) {
+            NexusAppearanceSections(store: store)
             if let themes {
                 content(themes)
             } else {

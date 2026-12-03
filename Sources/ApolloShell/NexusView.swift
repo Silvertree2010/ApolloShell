@@ -17,7 +17,7 @@ enum NexusSection: CaseIterable, Identifiable {
 }
 
 enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case general, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, themes, advanced, about
+    case general, themes, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, advanced, about
 
     var id: Self { self }
 
@@ -31,7 +31,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .dashboard: String(localized: "Dashboard")
         case .lyrics: String(localized: "Lyrics")
         case .desktop: String(localized: "Desktop")
-        case .themes: String(localized: "Themes")
+        case .themes: String(localized: "Appearance")
         case .advanced: String(localized: "Advanced")
         case .about: String(localized: "About")
         }
@@ -71,8 +71,8 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var section: NexusSection {
         switch self {
-        case .general, .hotKeys: .general
-        case .bar, .utilities, .launcher, .dashboard, .lyrics, .desktop, .themes: .panels
+        case .general, .themes, .hotKeys: .general
+        case .bar, .utilities, .launcher, .dashboard, .lyrics, .desktop: .panels
         case .advanced, .about: .about
         }
     }
@@ -87,7 +87,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .dashboard: ["widgets", "weather", "bento"]
         case .lyrics: ["songtext", "karaoke", "music"]
         case .desktop: ["clock", "osd", "toasts", "notifications", "volume", "brightness"]
-        case .themes: ["css", "colors", "appearance", "look"]
+        case .themes: ["themes", "css", "colors", "look", "dark", "accent", "size"]
         case .advanced: ["reset", "uninstall", "backup", "export", "import", "launcher only"]
         case .about: ["version", "update", "crash"]
         }

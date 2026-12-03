@@ -43,6 +43,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     public var features = Features()
     public var lyrics = Lyrics()
     public var nexus = Nexus()
+    public var appearance = AppearanceSettings()
     public var version = ShellSettings.currentVersion
 
     public static let currentVersion = 1
@@ -391,6 +392,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         features = c.lenient(.features) ?? Features()
         lyrics = c.lenient(.lyrics) ?? Lyrics()
         nexus = c.lenient(.nexus) ?? Nexus()
+        appearance = c.lenient(.appearance) ?? AppearanceSettings()
         let v: Int = c.lenient(.version) ?? 0
         version = v
         Self.migrate(&self, from: v)
