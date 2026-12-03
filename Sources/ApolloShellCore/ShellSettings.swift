@@ -371,6 +371,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     /// im Dock ForkLift, wenn installiert, sonst Finder.
     public struct Providers: Codable, Equatable, Sendable {
         public var weather = WeatherProviderID.standard
+        public var temperature = "system"
         /// Bundle-ID des Dateimanagers oben im Dock; `nil` = automatisch
         /// (`ProviderFileManager.automatic`).
         public var fileManager: String?
@@ -378,7 +379,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         /// Von Hand: mit eigenem `encode(to:)` legt Swift keine an, und ohne
         /// sie griffe der Name auf die Schluessel von ShellSettings.
         enum CodingKeys: String, CodingKey {
-            case weather, fileManager
+            case weather, fileManager, temperature
         }
 
         public init(weather: WeatherProviderID = .standard, fileManager: String? = nil) {
@@ -391,6 +392,8 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             weather = c.lenient(.weather) ?? .standard
+            let t: String = c.lenient(.temperature) ?? "system"
+            temperature = ["system", "Celsius", "Fahrenheit"].contains(t) ? t : "system"
             let id: String? = c.lenient(.fileManager)
             let trimmed = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             fileManager = trimmed.isEmpty ? nil : trimmed
@@ -402,6 +405,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(weather, forKey: .weather)
             try c.encode(fileManager, forKey: .fileManager)
+            try c.encode(temperature, forKey: .temperature)
         }
     }
 

@@ -709,8 +709,11 @@ public enum WeatherRefresh {
 public enum TemperatureUnit: Sendable {
     case celsius, fahrenheit
 
+    public static let overrideKey = "ApolloTemperatureUnit"
+
     public static var system: TemperatureUnit {
-        resolve(preference: UserDefaults.standard.string(forKey: "AppleTemperatureUnit"),
+        resolve(preference: UserDefaults.standard.string(forKey: overrideKey)
+                    ?? UserDefaults.standard.string(forKey: "AppleTemperatureUnit"),
                 measurementSystem: Locale.current.measurementSystem)
     }
 

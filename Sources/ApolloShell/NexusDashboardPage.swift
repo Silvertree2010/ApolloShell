@@ -195,6 +195,9 @@ struct NexusDashboardPage: View {
                 Text("Layout")
             }
             if let providers { NexusWeatherSourceSection(store: store, model: providers) }
+            Section {
+                NexusSettingRow("dash.unit", store)
+            }
             Section("Timer") {
                 NexusSettingRow("timer.sound", store)
             }

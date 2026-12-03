@@ -83,3 +83,15 @@ struct DesktopTimingSettingsTests {
         #expect(e.deadline == now.addingTimeInterval(12))
     }
 }
+
+@Suite("Temperature unit setting")
+struct TemperatureUnitSettingTests {
+    @Test("Unknown values fall back to system")
+    func decode() throws {
+        let j = #"{"providers":{"temperature":"Kelvin"}}"#
+        let s = try JSONDecoder().decode(ShellSettings.self, from: Data(j.utf8))
+        #expect(s.providers.temperature == "system")
+        let k = #"{"providers":{"temperature":"Fahrenheit"}}"#
+        #expect(try JSONDecoder().decode(ShellSettings.self, from: Data(k.utf8)).providers.temperature == "Fahrenheit")
+    }
+}

@@ -302,6 +302,9 @@ public enum SettingsIndex {
            ["calculator", "math", "numbers"], { $0.features.inlineCalc }, { $0.features.inlineCalc = $1 }),
 
         ln("dash.edit", "dashboard", "Pages", "Edit Dashboard", "", ["widgets", "bento", "pages", "layout"]),
+        ch("dash.unit", "dashboard", "Weather Source", "Temperature Unit", "", ["celsius", "fahrenheit", "degrees"],
+           [("system", "Like macOS"), ("Celsius", "Celsius"), ("Fahrenheit", "Fahrenheit")],
+           { $0.providers.temperature }, { $0.providers.temperature = $1 }),
         ln("dash.weather", "dashboard", "Weather Source", "Weather Source", "", ["open-meteo", "met norway", "yr", "wttr", "forecast"]),
 
         tg("lyrics.on", "lyrics", "Lyrics", "Lyrics",

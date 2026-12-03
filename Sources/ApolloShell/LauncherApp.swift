@@ -28,6 +28,7 @@ enum LauncherApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let log = Logger(category: "app")
     private var controller: LauncherController?
+    private var unitObservation: Task<Void, Never>?
     private var sidebar: Sidebar?
     private var windowGuard: WindowGuard?
     private var fullscreenMonitor: FullscreenMonitor?
@@ -150,6 +151,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if case .some(let t) = SingleInstance.settingsTarget(arguments: CommandLine.arguments) { nexus.show(target: t) }
         LauncherActions.openSettings = { [weak nexus] in nexus?.show() }
         LauncherActions.store = settings
+        unitObservation = Task { [settings] in
+            for await t in Observations({ settings.settings.providers.temperature }) {
+                if t == "system" {
+                    UserDefaults.standard.removeObject(forKey: TemperatureUnit.overrideKey)
+                } else {
+                    UserDefaults.standard.set(t, forKey: TemperatureUnit.overrideKey)
+                }
+            }
+        }
         LauncherActions.openSetting = { [weak nexus] i in nexus?.show(target: i) }
         commandCenter = CommandCenter(nexus: nexus, updates: updates, autostart: autostart, themes: themes)
         commandCenter?.setVisible(settings.settings.features.menuBarIcon)
