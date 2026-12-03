@@ -100,7 +100,14 @@ private struct PanelGlass: ViewModifier {
             let f = st.paintsPanel
                 ? AnyShapeStyle(st.panelFill.opacity(st.panelOpacity))
                 : AnyShapeStyle(Color(nsColor: .windowBackgroundColor).opacity(GlassLook.fill))
-            let b = content.background(f, in: sh)
+            let bl = st.value(.panelBlur) ?? 24
+            let b = content
+                .background(f, in: sh)
+                .background {
+                    if st.paintsPanel, st.panelOpacity < 1, bl > 0 {
+                        BackdropBlur(radius: bl).clipShape(sh)
+                    }
+                }
             if st.glass {
                 b.glassEffect(.regular, in: sh)
             } else {
