@@ -21,6 +21,7 @@ final class QAEdit {
     @ObservationIgnored private var before: UtilitiesLayout?
     @ObservationIgnored private var bar: FloatingGlassPanel<QAEditToolbar>?
     @ObservationIgnored private var esc: GlobalHotKey?
+    @ObservationIgnored private var up: Any?
 
     func begin(_ st: ShellSettingsStore) {
         guard !isOn, st.settings.features.utilities else { return }
@@ -41,6 +42,10 @@ final class QAEdit {
         if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
             esc = k
         }
+        up = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] e in
+            DispatchQueue.main.async { self?.drop() }
+            return e
+        }
     }
 
     func done() {
@@ -53,6 +58,8 @@ final class QAEdit {
         bar = nil
         esc?.unregister()
         esc = nil
+        if let u = up { NSEvent.removeMonitor(u) }
+        up = nil
         before = nil
         setPanel(false)
     }

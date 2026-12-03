@@ -18,6 +18,7 @@ final class BarEdit {
     @ObservationIgnored private var before: BarLayout?
     @ObservationIgnored private var bar: FloatingGlassPanel<BarEditToolbar>?
     @ObservationIgnored private var esc: GlobalHotKey?
+    @ObservationIgnored private var up: Any?
     @ObservationIgnored private var obs: [any NSObjectProtocol] = []
 
     func begin(_ st: ShellSettingsStore) {
@@ -33,6 +34,10 @@ final class BarEdit {
         place(show: true)
         if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
             esc = k
+        }
+        up = NSEvent.addLocalMonitorForEvents(matching: .leftMouseUp) { [weak self] e in
+            DispatchQueue.main.async { self?.drop() }
+            return e
         }
         let c = NotificationCenter.default
         obs = [
@@ -55,6 +60,8 @@ final class BarEdit {
         bar = nil
         esc?.unregister()
         esc = nil
+        if let u = up { NSEvent.removeMonitor(u) }
+        up = nil
         for o in obs { NotificationCenter.default.removeObserver(o); NSWorkspace.shared.notificationCenter.removeObserver(o) }
         obs = []
         before = nil
