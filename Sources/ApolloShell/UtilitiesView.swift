@@ -23,6 +23,7 @@ struct UtilitiesView: View {
 
     @Bindable var model: UtilitiesModel
     let layout: UtilitiesLayout
+    var edit = QAEdit.shared
 
     var body: some View {
         let rows = layout.toggleRows
@@ -35,8 +36,17 @@ struct UtilitiesView: View {
             ForEach(cards) { kind in
                 card(kind, rows: rows)
                     .environment(\.utilitiesCardHeight, CGFloat(UtilitiesMetrics.cardHeight(kind, toggleRows: rows.count)))
+                    .modifier(QACardFrame(kind: kind, edit: edit))
             }
         }
+        .coordinateSpace(.named(QAEdit.space))
+        .contextMenu {
+            if !edit.isOn, let st = LauncherActions.store {
+                Button("Edit Quick Actions…") { edit.begin(st) }
+                Button("Quick Actions Settings…") { LauncherActions.openSetting("utilities") }
+            }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { edit.size = $0 }
         .padding(Self.padding)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
@@ -234,6 +244,7 @@ private struct QuickTogglesCard: View {
                             ForEach(row) { entry in
                                 let item = UtilitiesToggleItem(entry: entry, model: model)
                                 QuickToggleButton(icon: item.icon, look: item.look, action: item.action)
+                                    .modifier(QAToggleFrame(entry: entry, edit: QAEdit.shared))
                             }
                             // Kurze letzte Reihe: leere Plaetze, damit jede
                             // Spalte so breit bleibt wie in den vollen Reihen.

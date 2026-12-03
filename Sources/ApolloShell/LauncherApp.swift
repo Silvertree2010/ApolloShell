@@ -188,6 +188,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dashboard.onSetLocation { [weak self] in self?.beginEditing() }
         let utilities = UtilitiesPanel(settings: settings)
         self.utilities = utilities
+        QAEdit.shared.setPanel = { [weak utilities] on in utilities?.setEditing(on) }
         sidebar.onUtilities = { [weak utilities] in utilities?.toggle() }
         StatusPopoutSound.model = utilities.model
         // Caelestia: der Einstellungs-Knopf der Utilities oeffnet Nexus.

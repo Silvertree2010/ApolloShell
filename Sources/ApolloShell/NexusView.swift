@@ -876,28 +876,6 @@ struct NexusToggle: View {
     }
 }
 
-struct NexusAside<Main: View, Side: View>: View {
-    let width: CGFloat
-    var minMain: CGFloat = 520
-    @ViewBuilder let main: Main
-    @ViewBuilder let side: Side
-
-    @Environment(\.nexusSkin) private var skin
-
-    var body: some View {
-        GeometryReader { g in
-            let show = g.size.width >= minMain + width + 1
-            HStack(spacing: 0) {
-                main
-                if show {
-                    Rectangle().fill(skin.line).frame(width: 1)
-                    side.frame(width: width)
-                }
-            }
-        }
-    }
-}
-
 struct NexusSplit<L: View, T: View>: View {
     var wide = true
     @ViewBuilder let label: L

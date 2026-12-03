@@ -120,6 +120,11 @@ final class UtilitiesPanel {
     }
 
     /// Beim Beenden der App: Wach halten (auch zugeklappt) sauber loesen.
+    func setEditing(_ on: Bool) {
+        if on, !drawer.isOpen { drawer.open() }
+        drawer.isPinned = on
+    }
+
     func shutdown() {
         model.shutdown()
     }
