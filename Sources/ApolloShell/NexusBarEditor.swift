@@ -11,85 +11,36 @@ import SwiftUI
 /// Aenderung gilt sofort in der Leiste und landet in settings.json.
 struct NexusBarPage: View {
     @Bindable var store: ShellSettingsStore
-    @State private var showsGallery = false
-    @State private var pending: LayoutPresetReplacement<BarPreset>?
-    /// Aufgeklappte Zeilen nach Kennung: bleiben beim Umsortieren offen.
-    @State private var expanded: Set<String> = []
-
-    /// `expanded`: schon aufgeklappte Zeilen (Bildprobe).
-    init(store: ShellSettingsStore, expanded: Set<String> = []) {
-        _store = Bindable(store)
-        _expanded = State(initialValue: expanded)
-    }
-
-    private var layout: BarLayout { store.settings.bar.layout }
+    private let edit = BarEdit.shared
 
     var body: some View {
-        NexusAside(width: 124) {
-            NexusPageForm(page: .bar) {
-                Section {
-                    NexusSettingRow("shell.bar", store)
-                }
-                .nexusGroup("Bar")
-                NexusBarPlacementSection(store: store)
-                entriesSection
-                NexusBarBehaviorSection(store: store)
-                NexusBarScreensSection(store: store)
-                NexusSaveWarning(failed: store.saveFailed)
+        NexusPageForm(page: .bar) {
+            Section {
+                NexusSettingRow("shell.bar", store)
             }
-        } side: {
-            NexusBarPreview(store: store)
-        }
-        .sheet(isPresented: $showsGallery) {
-            NexusBarGallery(layout: layout, onAdd: add, onCancel: { showsGallery = false })
-        }
-        .nexusPresetAlert($pending, title: NexusBarText.replacementTitle, message: NexusBarText.replacementMessage) { layout in
-            store.settings.bar.layout = layout
-            expanded = []
-        }
-    }
-
-    private var entriesSection: some View {
-        Section {
-            if layout.entries.isEmpty {
-                Text("The bar is empty. Use “Add” to get building blocks or load a preset.")
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(Array(layout.entries.enumerated()), id: \.element.id) { index, entry in
-                NexusBarRow(store: store, entry: entry, isFirst: index == 0,
-                            isLast: index == layout.entries.count - 1, isExpanded: expandedBinding(entry.id))
-                    .nexusReorder("bar", index: index, count: layout.entries.count) {
-                        store.settings.bar.layout.move(fromOffsets: $0, toOffset: $1)
+            .nexusGroup("Bar")
+            NexusBarPlacementSection(store: store)
+            Section {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Edit the bar itself")
+                        Text("Every building block gets a dashed frame. Drag to move, drag out to remove, click for options.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-            }
-            HStack(spacing: 8) {
-                Button {
-                    showsGallery = true
-                } label: {
-                    Label("Add…", systemImage: "plus")
+                    Spacer(minLength: 8)
+                    Button(edit.isOn ? "Done" : "Edit Bar…") {
+                        if edit.isOn { edit.done() } else { edit.begin(store) }
+                    }
+                    .disabled(!store.settings.features.bar)
                 }
-                Spacer(minLength: 8)
-                NexusPresetMenu<BarPreset> { pending = .preset($0) }
-                NexusPresetResetButton<BarPreset>(layout: layout) { pending = .reset }
+            } header: {
+                Text("Building Blocks")
             }
-        } header: {
-            Text("Building Blocks")
-        }
-        .nexusGroup("Building Blocks")
-    }
-
-    private func expandedBinding(_ id: String) -> Binding<Bool> {
-        Binding(get: { expanded.contains(id) }, set: { open in
-            if open { expanded.insert(id) } else { expanded.remove(id) }
-        })
-    }
-
-    /// Aus der Galerie: an die uebliche Stelle, mit Optionen gleich
-    /// aufgeklappt - beim App-Knopf muss man ja noch die App waehlen.
-    private func add(_ kind: BarModuleKind) {
-        showsGallery = false
-        if let id = store.settings.bar.layout.add(kind), BarModule(kind).hasOptions {
-            expanded.insert(id)
+            .nexusGroup("Building Blocks")
+            NexusBarBehaviorSection(store: store)
+            NexusBarScreensSection(store: store)
+            NexusSaveWarning(failed: store.saveFailed)
         }
     }
 }
@@ -182,94 +133,7 @@ private struct NexusBarScreensSection: View {
 
 // MARK: - Hintergrund
 
-// MARK: - Zeile
-
-/// Kachel, Name, eine Zeile Zusammenfassung, Entfernen, Griff. Mit Optionen
-/// als aufklappbare Gruppe. Kontextmenue "Nach oben/unten" fuer alle, die
-/// nicht ziehen wollen oder koennen; dasselbe als Bedienungshilfen-Aktion.
-private struct NexusBarRow: View {
-    @Bindable var store: ShellSettingsStore
-    let entry: BarEntry
-    let isFirst: Bool
-    let isLast: Bool
-    @Binding var isExpanded: Bool
-
-    var body: some View {
-        Group {
-            if entry.module.hasOptions {
-                DisclosureGroup(isExpanded: $isExpanded) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        NexusBarOptions(store: store, entry: entry)
-                    }
-                    .padding(.top, 10)
-                    .padding(.bottom, 2)
-                    .padding(.leading, 34)
-                } label: {
-                    label
-                }
-            } else {
-                // So weit eingerueckt, wie die Gruppe fuer ihren Pfeil
-                // einrueckt (Bildprobe 14.09., macOS 26: links 11,5 pt,
-                // rechts 4 pt) - sonst stuenden Kacheln und Entfernen-Knoepfe
-                // der Zeilen mit und ohne Optionen versetzt.
-                label
-                    .padding(.leading, 11.5)
-                    .padding(.trailing, 4)
-            }
-        }
-        .contextMenu {
-            Button("Move Up") { move(-1) }
-                .disabled(isFirst)
-            Button("Move Down") { move(1) }
-                .disabled(isLast)
-            Divider()
-            Button("Remove", role: .destructive) { remove() }
-        }
-        .accessibilityAction(named: "Move Up") { move(-1) }
-        .accessibilityAction(named: "Move Down") { move(1) }
-    }
-
-    private var label: some View {
-        HStack(spacing: 10) {
-            NexusTile(symbol: entry.kind.symbol, tint: entry.kind.tint, size: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.kind.title)
-                let d = NexusBarText.detail(entry.module)
-                if !d.isEmpty {
-                    Text(d)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
-            Button(action: remove) {
-                Image(systemName: "minus.circle.fill")
-                    .font(.system(size: 15))
-                    .foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .help("Remove")
-            .accessibilityLabel("Remove \(entry.kind.title)")
-            Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .contentShape(.rect)
-    }
-
-    private func move(_ step: Int) {
-        store.settings.bar.layout.move(id: entry.id, by: step)
-    }
-
-    private func remove() {
-        store.settings.bar.layout.remove(id: entry.id)
-    }
-}
-
-/// Die Optionen eines Bausteins. Jede Aenderung ersetzt die Optionen dieses
-/// einen Eintrags (`BarLayout.update`) - die Art bleibt dabei dieselbe.
-private struct NexusBarOptions: View {
+struct NexusBarOptions: View {
     @Bindable var store: ShellSettingsStore
     let entry: BarEntry
 
@@ -424,111 +288,5 @@ enum NexusBarText {
                      o.showBattery ? String(localized: "Battery") : nil]
             .compactMap { $0 }
         return parts.isEmpty ? String(localized: "None chosen – invisible") : parts.joined(separator: " · ")
-    }
-}
-
-// MARK: - Galerie
-
-/// Hinter "Hinzufuegen": jede Art mit Symbol, Name und einer Zeile. Ein
-/// Klick fuegt sie ein; was es nur einmal gibt und schon da ist, bleibt grau.
-struct NexusBarGallery: View {
-    let layout: BarLayout
-    let onAdd: (BarModuleKind) -> Void
-    let onCancel: () -> Void
-
-    var body: some View {
-        NexusGallerySheet(title: String(localized: "Add Building Block"),
-                          subtitle: String(localized: "It's added below the Dock, or after the last flexible spacer – drag it to the right place afterwards."),
-                          size: CGSize(width: 560, height: 520), onCancel: onCancel) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
-                ForEach(BarModuleKind.allCases) { kind in
-                    let available = layout.canAdd(kind)
-                    NexusGalleryTile(title: kind.title, summary: kind.summary,
-                                     badge: available ? nil : String(localized: "Already Added"), minHeight: 118,
-                                     available: available,
-                                     help: available ? String(localized: "Add \(kind.title)")
-                                         : String(localized: "Only exists once, and it's already in the bar"),
-                                     action: { onAdd(kind) }) {
-                        NexusTile(symbol: kind.symbol, tint: kind.tint, size: 30)
-                    }
-                }
-            }
-        }
-    }
-}
-
-// MARK: - Vorschau
-
-/// Die echte Leiste mit Vorschau-Modellen, so hoch wie die Leiste auf dem
-/// Hauptbildschirm und auf die Hoehe der Seite verkleinert. Ohne Maus
-/// (`barPreview`): ein Klick hier soll nichts ausloesen.
-struct NexusBarPreview: View {
-    let store: ShellSettingsStore
-    var context = NexusBarPreviewModels.context
-    var barHeight = NexusBarPreviewModels.barHeight
-
-    var body: some View {
-        GeometryReader { geometry in
-            let scale = min(1, max(geometry.size.height - 62, 80) / barHeight)
-            VStack(spacing: 8) {
-                Text("Preview")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                NexusScaledPreview(scale: scale, frameSize: CGSize(width: Sidebar.width * scale, height: barHeight * scale),
-                                   cornerRadius: 9 / scale, accessibilityLabel: String(localized: "Preview of the Bar")) {
-                    SidebarContent(settings: store, context: context)
-                        .environment(\.barPreview, true)
-                        .environment(\.barSide, store.settings.bar.side.isHorizontal ? .left : store.settings.bar.side)
-                        .frame(width: Sidebar.width, height: barHeight)
-                }
-                Text("Sample Data")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.top, 14)
-        }
-    }
-}
-
-/// Feste Modelle fuer die Vorschau: messen, rufen und starten nichts. Die
-/// Apps im Dock sind mitgelieferte Apple-Apps (nur die vorhandenen), der
-/// Akku ist der echte (einmal gelesen), damit ein Mac ohne Akku auch in der
-/// Vorschau keinen zeigt.
-@MainActor
-enum NexusBarPreviewModels {
-    /// Hauptbildschirm bis unter die Menueleiste, wie `Sidebar.layout`.
-    static var barHeight: CGFloat {
-        guard let screen = NSScreen.screens.first else { return 900 }
-        return max(screen.visibleFrame.maxY - screen.frame.minY, 400)
-    }
-
-    static let context: BarModuleContext = {
-        let now = Date()
-        let report = WeatherReport(
-            current: CurrentWeather(time: now, temperature: 18, apparentTemperature: nil, humidity: nil,
-                                    code: 2, windSpeed: nil, isDay: true),
-            hours: [], days: [], timeZone: .current
-        )
-        return BarModuleContext(
-            status: StatusModel(previewWifiRSSI: -55, battery: StatusModel.readBattery(), bluetoothOn: true),
-            spaces: SpacesModel(preview: SpaceSnapshot(desktops: [1, 2, 3], activeIndex: 0)),
-            dock: SidebarDockModel(preview: dockEntries(), frontmost: "com.apple.Safari"),
-            clock: SidebarClockModel(preview: now),
-            cpu: BarCPUModel(preview: 0.18),
-            weather: BarWeatherFeed(preview: WeatherModel.preview(report: report, fetchedAt: now, now: now))
-        )
-    }()
-
-    private static func dockEntries() -> [SidebarDockModel.Entry] {
-        let ids = ["com.apple.finder", "com.apple.Safari", "com.apple.mail", "com.apple.Notes", "com.apple.iCal",
-                   "com.apple.Music", "com.apple.systempreferences"]
-        let running: Set<String> = ["com.apple.finder", "com.apple.Safari"]
-        return ids.compactMap { id in
-            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-            return SidebarDockModel.Entry(bundleID: id, name: FileManager.default.displayName(atPath: url.path),
-                                          icon: NSWorkspace.shared.icon(forFile: url.path), pinned: true,
-                                          running: running.contains(id))
-        }
     }
 }

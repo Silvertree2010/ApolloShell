@@ -1,0 +1,304 @@
+import AppKit
+import ApolloShellCore
+import SwiftUI
+
+@MainActor
+@Observable
+final class BarEdit {
+    static let shared = BarEdit()
+
+    private(set) var isOn = false
+    var selected: String?
+    private(set) var dragging: String?
+    private(set) var outside = false
+    @ObservationIgnored var frames: [String: CGRect] = [:]
+    @ObservationIgnored var depth: CGFloat = 44
+
+    @ObservationIgnored private weak var store: ShellSettingsStore?
+    @ObservationIgnored private var before: BarLayout?
+    @ObservationIgnored private var bar: FloatingGlassPanel<BarEditToolbar>?
+    @ObservationIgnored private var esc: GlobalHotKey?
+    @ObservationIgnored private var obs: [any NSObjectProtocol] = []
+
+    func begin(_ st: ShellSettingsStore) {
+        guard !isOn, st.settings.features.bar else { return }
+        store = st
+        before = st.settings.bar.layout
+        selected = nil
+        isOn = true
+        let p = FloatingGlassPanel(cornerRadius: 22, takesKeyboard: false, level: EditModeLevel.controls) {
+            BarEditToolbar(store: st, edit: self)
+        }
+        bar = p
+        place(show: true)
+        if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
+            esc = k
+        }
+        let c = NotificationCenter.default
+        obs = [
+            c.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.place(show: false) }
+            },
+            NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.done() }
+            },
+        ]
+    }
+
+    func done() {
+        guard isOn else { return }
+        isOn = false
+        selected = nil
+        dragging = nil
+        outside = false
+        bar?.hide()
+        bar = nil
+        esc?.unregister()
+        esc = nil
+        for o in obs { NotificationCenter.default.removeObserver(o); NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        obs = []
+        before = nil
+    }
+
+    func cancel() {
+        if let b = before, let st = store { st.settings.bar.layout = b }
+        done()
+    }
+
+    var changed: Bool {
+        guard let b = before, let st = store else { return false }
+        return st.settings.bar.layout != b
+    }
+
+    private func escape() {
+        if selected != nil { selected = nil } else { done() }
+    }
+
+    private func place(show: Bool) {
+        guard let p = bar else { return }
+        let all = [NSScreen.main].compactMap { $0 } + NSScreen.screens
+        guard let scr = all.first(where: { s in ShellScreens.displayID(of: s).map { Sidebar.strips[$0] != nil } ?? false }),
+              let id = ShellScreens.displayID(of: scr), let r = Sidebar.strips[id] else { return }
+        let s = p.size
+        let g: CGFloat = 18
+        let pt: NSPoint = switch Sidebar.side {
+        case .left: NSPoint(x: r.maxX + g + s.width / 2, y: r.minY + g + s.height / 2)
+        case .right: NSPoint(x: r.minX - g - s.width / 2, y: r.minY + g + s.height / 2)
+        case .top: NSPoint(x: r.midX, y: r.minY - g - s.height / 2)
+        case .bottom: NSPoint(x: r.midX, y: r.maxY + g + s.height / 2)
+        }
+        if show { p.show(on: scr, centeredAt: pt) } else { p.reposition(on: scr, centeredAt: pt) }
+    }
+
+    func relayout() { place(show: false) }
+
+    func drag(_ id: String, at loc: CGPoint, horizontal h: Bool) {
+        guard let st = store else { return }
+        if dragging != id {
+            dragging = id
+            selected = nil
+        }
+        let cross = h ? loc.y : loc.x
+        let out = cross < -50 || cross > depth + 50
+        if out != outside { outside = out }
+        if out { return }
+        let along = h ? loc.x : loc.y
+        let all = st.settings.bar.layout.entries
+        guard let from = all.firstIndex(where: { $0.id == id }) else { return }
+        let vis = all.enumerated().filter { $0.element.id != id && frames[$0.element.id] != nil }
+        guard !vis.isEmpty else { return }
+        let k = vis.filter { e in
+            let f = frames[e.element.id]!
+            return (h ? f.midX : f.midY) < along
+        }.count
+        let dest = k < vis.count ? vis[k].offset : vis[vis.count - 1].offset + 1
+        guard dest != from, dest != from + 1 else { return }
+        withAnimation(SidebarMotion.spatial) {
+            st.settings.bar.layout.move(fromOffsets: IndexSet(integer: from), toOffset: dest)
+        }
+    }
+
+    func drop() {
+        if outside, let id = dragging, let st = store {
+            withAnimation(SidebarMotion.spatial) { st.settings.bar.layout.remove(id: id) }
+        }
+        dragging = nil
+        outside = false
+    }
+
+    func add(_ k: BarModuleKind) {
+        guard let st = store else { return }
+        withAnimation(SidebarMotion.spatial) {
+            if let id = st.settings.bar.layout.add(k), BarModule(k).hasOptions { selected = id }
+        }
+    }
+
+    func remove(_ id: String) {
+        guard let st = store else { return }
+        if selected == id { selected = nil }
+        withAnimation(SidebarMotion.spatial) { st.settings.bar.layout.remove(id: id) }
+    }
+}
+
+struct BarEditToolbar: View {
+    @Bindable var store: ShellSettingsStore
+    let edit: BarEdit
+    @State private var pending: LayoutPresetReplacement<BarPreset>?
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Menu {
+                ForEach(BarModuleKind.allCases) { k in
+                    Button {
+                        edit.add(k)
+                    } label: {
+                        Label(k.title, systemImage: k.symbol)
+                    }
+                    .disabled(!store.settings.bar.layout.canAdd(k))
+                }
+            } label: {
+                Label("Add", systemImage: "plus")
+            }
+            .fixedSize()
+            Menu("Presets") {
+                ForEach(Array(BarPreset.allCases)) { p in
+                    Button(p.title) { pending = .preset(p) }
+                }
+                Divider()
+                Button("Reset") { pending = .reset }
+                    .disabled(store.settings.bar.layout == BarPreset.default.layout)
+            }
+            .fixedSize()
+            Divider().frame(height: 18)
+            Text("Drag to move, drag out to remove, click for options")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize()
+            Divider().frame(height: 18)
+            Button("Cancel") { edit.cancel() }
+            Button("Done") { edit.done() }
+                .buttonStyle(.borderedProminent)
+        }
+        .controlSize(.regular)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .nexusPresetAlert($pending, title: NexusBarText.replacementTitle, message: NexusBarText.replacementMessage) { l in
+            edit.selected = nil
+            store.settings.bar.layout = l
+        }
+    }
+}
+
+struct BarEditFrame: ViewModifier {
+    let entry: BarEntry
+    let store: ShellSettingsStore
+    let edit: BarEdit
+    @Environment(\.barSide) private var side
+    @Environment(\.shellStyle) private var style
+
+    func body(content: Content) -> some View {
+        if edit.isOn {
+            framed(content)
+        } else {
+            content
+        }
+    }
+
+    private func framed(_ content: Content) -> some View {
+        let h = side.isHorizontal
+        let drag = edit.dragging == entry.id
+        let sel = edit.selected == entry.id
+        let tint = drag && edit.outside ? Color.red : style.accent
+        return content
+            .allowsHitTesting(false)
+            .frame(minWidth: h ? 14 : nil, maxWidth: h ? nil : .infinity, minHeight: h ? nil : 14, maxHeight: h ? .infinity : nil)
+            .padding(h ? .vertical : .horizontal, 3)
+            .background {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(tint.opacity(drag || sel ? 0.22 : 0.06))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .strokeBorder(drag || sel ? tint : Color.primary.opacity(0.6),
+                                  style: StrokeStyle(lineWidth: 1.5, dash: drag || sel ? [] : [4, 3]))
+            }
+            .opacity(drag && edit.outside ? 0.5 : 1)
+            .contentShape(.rect)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BarEdit.space)) } action: { edit.frames[entry.id] = $0 }
+            .onDisappear { edit.frames[entry.id] = nil }
+            .gesture(
+                DragGesture(minimumDistance: 3, coordinateSpace: .named(BarEdit.space))
+                    .onChanged { edit.drag(entry.id, at: $0.location, horizontal: h) }
+                    .onEnded { _ in edit.drop() }
+            )
+            .onTapGesture { edit.selected = sel ? nil : entry.id }
+            .contextMenu {
+                if entry.module.hasOptions { Button("Options…") { edit.selected = entry.id } }
+                Button("Remove", role: .destructive) { edit.remove(entry.id) }
+            }
+            .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },
+                                          set: { if !$0, edit.selected == entry.id { edit.selected = nil } }),
+                     arrowEdge: side.arrow) {
+                BarEditOptions(store: store, entry: entry, edit: edit)
+            }
+    }
+}
+
+extension BarEdit {
+    static let space = "barEdit"
+}
+
+private extension BarSide {
+    var arrow: Edge {
+        switch self {
+        case .left: .trailing
+        case .right: .leading
+        case .top: .bottom
+        case .bottom: .top
+        }
+    }
+}
+
+struct BarEditOptions: View {
+    @Bindable var store: ShellSettingsStore
+    let entry: BarEntry
+    let edit: BarEdit
+
+    var body: some View {
+        let cur = store.settings.bar.layout.entries.first { $0.id == entry.id } ?? entry
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                NexusTile(symbol: cur.kind.symbol, tint: cur.kind.tint, size: 26)
+                Text(cur.kind.title).font(.headline)
+                Spacer(minLength: 12)
+                Button(role: .destructive) {
+                    edit.remove(cur.id)
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+                .help("Remove")
+            }
+            if cur.module.hasOptions {
+                Divider()
+                VStack(alignment: .leading, spacing: 10) {
+                    NexusBarOptions(store: store, entry: cur)
+                }
+            } else {
+                Text("This building block has no options.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(16)
+        .frame(width: 320)
+    }
+}
+
+extension BarEntry {
+    var flexible: Bool {
+        switch module {
+        case .dock, .spacer: true
+        default: false
+        }
+    }
+}

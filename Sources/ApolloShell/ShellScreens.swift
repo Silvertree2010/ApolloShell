@@ -104,7 +104,7 @@ enum ShellScreens {
     /// `NSScreenNumber` aus der Geraetebeschreibung ist die
     /// CGDirectDisplayID. Fehlt sie (kommt bei einem Bildschirm, der gerade
     /// verschwindet, vor), zaehlt der Bildschirm nicht mit.
-    private static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
+    static func displayID(of screen: NSScreen) -> CGDirectDisplayID? {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 }

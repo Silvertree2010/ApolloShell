@@ -21,6 +21,7 @@ struct SidebarContent: View {
     @Environment(\.shellStyle) private var style
     @Environment(\.barSide) private var side
     @Environment(\.barNotch) private var notch
+    private let edit = BarEdit.shared
 
     var body: some View {
         let entries = settings.settings.bar.layout.visibleEntries(settings.settings.features)
@@ -31,8 +32,19 @@ struct SidebarContent: View {
                  notch: notch.map { ($0.lowerBound - pad)...($0.upperBound - pad) }) {
             ForEach(entries) { entry in
                 BarModuleView(entry: entry, context: context)
+                    .modifier(BarEditFrame(entry: entry, store: settings, edit: edit))
+                    .layoutValue(key: BarFlexible.self, value: entry.flexible)
             }
         }
+        .coordinateSpace(.named(BarEdit.space))
+        .contentShape(.rect)
+        .contextMenu {
+            if !edit.isOn {
+                Button("Edit Bar…") { edit.begin(settings) }
+                Button("Bar Settings…") { LauncherActions.openSetting("bar") }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { side.isHorizontal ? $0.size.height : $0.size.width } action: { edit.depth = $0 }
         // An beiden Enden 10: vor dem Baukasten sass dieser Rand am
         // Dashboard- und am Ausschalt-Symbol - als Rand der Leiste gilt er
         // fuer jede Anordnung.
