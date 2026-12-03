@@ -235,9 +235,15 @@ private struct QuickTogglesCard: View {
     var body: some View {
         UtilitiesCard {
             VStack(alignment: .leading, spacing: 12) {
-                Text(UtilitiesToggleText.cardTitle)
-                    .font(style.font(size: 14, weight: .medium))
-                    .lineLimit(1)
+                HStack {
+                    Text(UtilitiesToggleText.cardTitle)
+                        .font(style.font(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    if QAEdit.shared.isOn {
+                        Spacer(minLength: 8)
+                        QAAddMenu(edit: QAEdit.shared)
+                    }
+                }
                 VStack(spacing: 8) {
                     ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                         HStack(spacing: 8) {

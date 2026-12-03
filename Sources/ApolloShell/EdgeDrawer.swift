@@ -257,6 +257,12 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         container.layer?.masksToBounds = attach != nil
         let v = visibleRectInWindow
         hosting?.frame = b
+        if attach != nil, edge != .right {
+            let rightEar = edge != .bottomRight
+            ins.ear = PanelEar(top: edge == .top, left: mirrored ? rightEar : true, right: mirrored ? true : rightEar)
+        } else {
+            ins.ear = nil
+        }
         ins.e = EdgeInsets(top: b.maxY - v.maxY, leading: v.minX - b.minX,
                            bottom: v.minY - b.minY, trailing: b.maxX - v.maxX)
     }
@@ -565,7 +571,9 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     private static func windowSize(for edge: DrawerEdge, size: NSSize, radius: CGFloat, topInset: CGFloat,
                                    attached: Bool) -> NSSize {
         if attached {
-            return edge == .bottomRight ? NSSize(width: size.width + radius, height: size.height) : size
+            let j = StatusPopoutLayout.join
+            return edge == .bottomRight ? NSSize(width: size.width + radius + j, height: size.height)
+                : NSSize(width: size.width + 2 * j, height: size.height)
         }
         return switch edge {
         case .top: NSSize(width: size.width, height: size.height + topInset + radius)
@@ -588,7 +596,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
 
     private var unmirroredVisibleRect: NSRect {
-        if attach != nil { return NSRect(origin: .zero, size: size) }
+        if attach != nil { return NSRect(origin: NSPoint(x: StatusPopoutLayout.join, y: 0), size: size) }
         return switch edge {
         case .top: NSRect(x: 0, y: 0, width: size.width, height: size.height)
         case .right: NSRect(x: 0, y: 0, width: size.width, height: size.height)
@@ -605,7 +613,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         let frame = screen.frame
         let windowSize = container.frame.size
         if let a = attach {
-            let x = edge == .bottomRight ? frame.maxX - size.width : frame.midX - size.width / 2
+            let x = (edge == .bottomRight ? frame.maxX - size.width : frame.midX - size.width / 2) - StatusPopoutLayout.join
             let y = edge == .top ? a - size.height : a
             return NSRect(x: x, y: y, width: windowSize.width, height: windowSize.height)
         }

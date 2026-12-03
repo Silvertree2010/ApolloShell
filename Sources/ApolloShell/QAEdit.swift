@@ -189,7 +189,7 @@ struct QAEditToolbar: View {
             }
             .fixedSize()
             Divider().frame(height: 18)
-            Text("Drag to move, drag out to remove, click a button for options")
+            Text("Drag to move, − to remove, click a button for options")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize()
@@ -242,13 +242,18 @@ struct QACardFrame: ViewModifier {
                         .onEnded { _ in edit.drop() }
                 )
                 .contextMenu {
-                    Button("Hide Card") {
-                        withAnimation(UtilitiesMotion.toggle) { edit.store?.settings.utilities.layout.setCard(kind, enabled: false) }
-                    }
+                    Button("Hide Card") { hide() }
+                }
+                .overlay(alignment: .topLeading) {
+                    QAMinus(help: "Hide Card") { hide() }.offset(x: -10, y: -10)
                 }
         } else {
             content
         }
+    }
+
+    private func hide() {
+        withAnimation(UtilitiesMotion.toggle) { edit.store?.settings.utilities.layout.setCard(kind, enabled: false) }
     }
 }
 
@@ -285,8 +290,53 @@ struct QAToggleFrame: ViewModifier {
                         QAEditOptions(store: st, id: entry.id, edit: edit)
                     }
                 }
+                .overlay(alignment: .topLeading) {
+                    QAMinus(help: "Remove") { edit.remove(entry.id) }.offset(x: -7, y: -7)
+                }
         } else {
             content
+        }
+    }
+}
+
+private struct QAMinus: View {
+    let help: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "minus.circle.fill")
+                .font(.system(size: 17))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .red)
+                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+}
+
+struct QAAddMenu: View {
+    let edit: QAEdit
+
+    var body: some View {
+        if let st = edit.store {
+            let l = st.settings.utilities.layout
+            Menu {
+                ForEach(UtilitiesToggleGroup.allCases) { g in
+                    Section(g.title) {
+                        ForEach(g.kinds) { k in
+                            Button(k.title) { edit.add(k) }
+                                .disabled(!l.canAdd(k))
+                        }
+                    }
+                }
+            } label: {
+                Label("Add", systemImage: "plus")
+            }
+            .menuStyle(.button)
+            .controlSize(.small)
+            .fixedSize()
         }
     }
 }

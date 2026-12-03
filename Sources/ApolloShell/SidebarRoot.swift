@@ -38,7 +38,7 @@ struct SidebarRoot: View {
             let length = max(0, map.local.height - edges.bottom)
             let room = max(0, map.local.width - lead - thick - 24)
             let size = flat
-                ? CGSize(width: min(full.width, length), height: room > 0 ? min(full.height, room) : full.height)
+                ? CGSize(width: min(full.width, length), height: min(full.height, max(0, room)))
                 : CGSize(width: full.width, height: length > 0 ? min(full.height, length) : full.height)
             let alongSize = flat ? size.width : size.height
             let acrossSize = flat ? size.height : size.width

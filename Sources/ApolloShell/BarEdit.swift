@@ -102,11 +102,12 @@ final class BarEdit {
               let id = ShellScreens.displayID(of: scr), let r = Sidebar.strips[id] else { return false }
         let s = p.size
         let g: CGFloat = 18
+        let v = scr.visibleFrame
         let pt: NSPoint = switch Sidebar.side {
-        case .left: NSPoint(x: r.maxX + g + s.width / 2, y: r.minY + g + s.height / 2)
-        case .right: NSPoint(x: r.minX - g - s.width / 2, y: r.minY + g + s.height / 2)
-        case .top: NSPoint(x: r.midX, y: r.minY - g - s.height / 2)
-        case .bottom: NSPoint(x: r.midX, y: r.maxY + g + s.height / 2)
+        case .left: NSPoint(x: v.maxX - g - s.width / 2, y: v.minY + g + s.height / 2)
+        case .right: NSPoint(x: v.minX + g + s.width / 2, y: v.minY + g + s.height / 2)
+        case .top: NSPoint(x: r.midX, y: v.minY + g + s.height / 2)
+        case .bottom: NSPoint(x: r.midX, y: v.maxY - g - s.height / 2)
         }
         if show { p.show(on: scr, centeredAt: pt) } else { p.reposition(on: scr, centeredAt: pt) }
         return true

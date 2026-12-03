@@ -40,6 +40,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The Marketplace no longer uses the keychain, so opening it never asks for
+  your login password. The sign-in session lives in a file in Application
+  Support that only your account can read. Existing sign-ins need one new
+  sign-in.
 - **Nexus is sorted by part**: every setting now sits on the page of the thing
   it changes. Turning the bar, Dashboard or Quick Actions on and off, and
   opening them on hover, moved from Desktop to their own pages. Timer Sound
