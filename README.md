@@ -37,8 +37,9 @@ If you like it, a star on GitHub helps other Mac users find it.
 
 ## What's inside
 
-- **Sidebar** on the left edge with Spaces, a clock, status icons and a power
-  button. Add, remove and reorder blocks, or start from a preset.
+- **Sidebar** on any edge of the screen with Spaces, a clock, status icons
+  and a power button. Add, remove and reorder blocks right in the bar, or
+  start from a preset.
 - **Dock** in the sidebar with your pinned and running apps. Clicks, menus,
   drag and drop and badges work like in Apple's Dock.
 - **Launcher.** Press ⌥Space, type, hit Return. Apps you use often come first.
@@ -49,7 +50,9 @@ If you like it, a star on GitHub helps other Mac users find it.
   mode, Night Shift, a colour picker and your own buttons.
 - **Themes** as one CSS file: colours, gradients, fonts and sizes for the
   whole shell, applied the moment you save the file.
-- **Nexus**, the settings app, where every panel can be rearranged.
+- **Nexus**, the settings app. Right-click the bar, the Dashboard or the
+  control centre to edit it in place: dashed frames, drag to move, a red
+  minus to remove.
 - Volume display, notifications for power and audio, a desktop clock and a
   session menu.
 - **Keeps itself up to date**, through Sparkle (the `.dmg` build) or
@@ -96,7 +99,7 @@ More about building and testing is in [CONTRIBUTING.md](CONTRIBUTING.md).
 A theme is a CSS file in
 `~/Library/Application Support/ApolloShell/themes`: colours, sizes, fonts and
 gradients as `--apollo-*` tokens, a dark-mode block, and nothing else - no
-scripting, no selectors of your own. Pick one in **Nexus > Themes**. Saving
+scripting, no selectors of your own. Pick one in **Nexus > Appearance**, where you can also change the accent colour, sizes and motion on top of any theme. Saving
 the file applies it at once, and anything that could not be read falls back
 to the built-in value and is listed on that page. The format and every token
 are in [docs/THEMES.md](docs/THEMES.md).
