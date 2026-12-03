@@ -58,6 +58,10 @@ struct NexusAppearanceSections: View {
             if let h = store.settings.appearance.accent.flatMap(AppearanceSettings.hex) {
                 return Color(nsColor: NSColor(ThemeColor(hex: h)))
             }
+            let dk = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            if let c = ThemeStore.shared?.baseTheme.value(ThemeColorToken.accent, dark: dk) {
+                return Color(nsColor: NSColor(c))
+            }
             return Color.accentColor
         }, set: { c in
             guard let n = NSColor(c).usingColorSpace(.sRGB) else { return }
@@ -75,7 +79,7 @@ struct NexusAppearanceSections: View {
                 Slider(value: Binding(get: { v }, set: { value.wrappedValue = abs($0 - std) < step / 2 ? nil : $0 }),
                        in: range, step: step)
                     .frame(width: 200)
-                Text(unit == "×" ? String(format: "%.2g×", v) : "\(Int(v)) \(unit)")
+                Text(unit == "×" ? String(format: "%g×", v) : "\(Int(v)) \(unit)")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .frame(width: 48, alignment: .trailing)

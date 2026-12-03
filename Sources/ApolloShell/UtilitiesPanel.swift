@@ -58,6 +58,7 @@ final class UtilitiesPanel {
         drawer.onClose = { [weak self] in
             self?.model.release()
             self?.onVisibilityChange(false)
+            if QAEdit.shared.isOn { QAEdit.shared.done() }
         }
         // Panel ausdruecklich zu, dann Nexus auf. Nicht darauf warten, dass
         // es sich beim Fokuswechsel selbst schliesst: das haengt an der

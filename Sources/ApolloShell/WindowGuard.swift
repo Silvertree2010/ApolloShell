@@ -126,10 +126,12 @@ final class WindowGuard {
         return screens.map { screen in
             // Oben unter der Menueleiste: der Streifen beginnt erst unter ihr.
             let menu = side == .top && !overMenuBar ? screen.frame.maxY - screen.visibleFrame.maxY : 0
+            let f = WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight)
             return GuardScreen(
                 key: screen.info.key,
-                frame: WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight),
-                reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth + menu : 0,
+                frame: f,
+                area: CGRect(x: f.minX, y: f.minY + menu, width: f.width, height: f.height - menu),
+                reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth : 0,
                 side: side
             )
         }
@@ -184,6 +186,10 @@ struct GuardScreen: Sendable, Equatable {
     /// Rahmen in Bedienungshilfen-Koordinaten (Ursprung oben links am
     /// Hauptbildschirm, y nach unten).
     let frame: CGRect
+    /// Davon der Teil, an dessen Rand die Leiste steht: oben unter der
+    /// Menueleiste ohne deren Streifen. Ein Fenster, das dort beginnt,
+    /// gilt als angedockt und wird gekuerzt statt verschoben.
+    let area: CGRect
     /// So breit ist der freizuhaltende Streifen am Rand der Leiste. 0: dort
     /// steht keine Leiste, Fenster werden in Ruhe gelassen.
     let reservedWidth: CGFloat
@@ -481,7 +487,7 @@ final class WindowGuardWorker: @unchecked Sendable {
               // ganzen Bildschirm, die Leiste tritt dort ab.
               !ScreenCover.covers(frame, screens[index].frame),
               let target = WindowClamp.clampedFrame(
-                  window: frame, screen: screens[index].frame,
+                  window: frame, screen: screens[index].area,
                   reservedWidth: screens[index].reservedWidth, side: screens[index].side, minWidth: minWidths[window] ?? 0
               )
         else { return }

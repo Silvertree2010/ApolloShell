@@ -562,6 +562,15 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
             self.builtScrim?.setFrame(same.frame, display: true)
         }
+        NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isOpen, let current = self.currentScreen,
+                      let same = ShellScreens.current().first(where: { $0.displayID == current.displayID })
+                else { return }
+                self.applyGeometry(on: same)
+                self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
+            }
+        }
     }
 
     // MARK: - Geometrie
