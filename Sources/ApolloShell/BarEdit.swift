@@ -300,6 +300,7 @@ struct BarEditOptions: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.borderless)
+                .focusEffectDisabled()
                 .help("Remove")
             }
             if cur.module.hasOptions {
