@@ -4,7 +4,11 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-03
+
+The bar can sit at the top or bottom of the screen, and the bar, Quick Actions
+and the Dashboard are now edited right where they are. Nexus is sorted by the
+part each setting changes.
 
 ### Added
 
