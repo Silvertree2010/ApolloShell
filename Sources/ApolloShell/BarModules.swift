@@ -391,7 +391,7 @@ struct BarWeatherModule: View {
     let options: BarWeatherOptions
     let onOpen: () -> Void
     @Environment(\.colorScheme) private var colorScheme
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
 
     var body: some View {
         let model = feed.model

@@ -11,7 +11,7 @@ import SwiftUI
 struct ThemePreview: View {
     let theme: Theme
     let dark: Bool
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
 
     var body: some View {
         let style = ShellStyle(theme: theme, dark: dark)

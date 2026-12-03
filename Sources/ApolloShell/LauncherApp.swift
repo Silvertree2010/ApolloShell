@@ -158,6 +158,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     UserDefaults.standard.set(t, forKey: TemperatureUnit.overrideKey)
                 }
+                UnitTick.shared.n += 1
             }
         }
         LauncherActions.openSetting = { [weak nexus] i in nexus?.show(target: i) }

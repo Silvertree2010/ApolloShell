@@ -18,7 +18,7 @@ import SwiftUI
 /// DashboardView.swift, and two types of one name in the module are a mistake.
 struct SmallWeatherCard: View {
     let model: WeatherModel
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
     /// Nexus > Dashboard; the default shows everything as in Caelestia.
     var options = DashboardWeatherOptions()
     var vertical = false
@@ -36,7 +36,7 @@ struct SmallWeatherCard: View {
                     layout {
                         WeatherSymbol(name: WeatherCondition.symbol(code: current.code, isDay: current.isDay),
                                       size: vertical ? 56 : 44)
-                        Text(WeatherText.temperature(current.temperature, unit: .system))
+                        Text(WeatherText.temperature(current.temperature, unit: .live))
                             .font(.system(size: vertical ? 64 : 52, weight: .semibold, design: .rounded))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
@@ -214,7 +214,7 @@ struct WeatherHero: View {
     let model: WeatherModel
     let now: Date
     let stand: String?
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
     var size = CGSize(width: 839, height: 116)
     /// Display "minimal": symbol, temperature and condition, nothing else.
     var minimal = false
@@ -237,7 +237,7 @@ struct WeatherHero: View {
             let layout = tall ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 18))
             layout {
                 WeatherSymbol(name: WeatherCondition.symbol(code: current.code, isDay: current.isDay), size: tall ? 72 : 52)
-                Text(WeatherText.temperature(current.temperature, unit: .system))
+                Text(WeatherText.temperature(current.temperature, unit: .live))
                     .font(.system(size: tall ? 80 : 56, weight: .medium, design: .rounded))
                     .fixedSize()
                 Text(WeatherCondition.description(code: current.code))
@@ -257,7 +257,7 @@ struct WeatherHero: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 12) {
                     WeatherSymbol(name: WeatherCondition.symbol(code: current.code, isDay: current.isDay), size: big ? 60 : 44)
-                    Text(WeatherText.temperature(current.temperature, unit: .system))
+                    Text(WeatherText.temperature(current.temperature, unit: .live))
                         .font(.system(size: big ? 76 : 52, weight: .medium, design: .rounded))
                         .fixedSize()
                     Spacer(minLength: 0)
@@ -406,7 +406,7 @@ private struct WeatherStat: View {
 struct WeatherHourly: View {
     let slots: [HourSlot]
     let calendar: Calendar
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
     var size = CGSize(width: 839, height: 108)
     /// Display "graph": the temperatures as a curve.
     var graph = false
@@ -457,7 +457,7 @@ struct WeatherDaily: View {
     let days: [DayForecast]
     let now: Date
     let calendar: Calendar
-    private var unit: TemperatureUnit { .system }
+    private var unit: TemperatureUnit { .live }
     var size = CGSize(width: 839, height: 144)
     /// Display "list": one row per day, Apple Weather's way.
     var list = false
@@ -527,7 +527,7 @@ private struct WeatherHourlyGraph: View {
                         .stroke(style.accent, style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
                         ForEach(slots.indices, id: \.self) { index in
                             Circle().fill(style.accent).frame(width: 6, height: 6).position(points[index])
-                            Text(WeatherText.temperature(slots[index].temperature, unit: .system))
+                            Text(WeatherText.temperature(slots[index].temperature, unit: .live))
                                 .font(.system(size: 13, weight: .semibold, design: .rounded))
                                 .position(x: points[index].x, y: points[index].y - 13)
                         }
@@ -607,11 +607,11 @@ private struct WeatherDailyList: View {
                             WeatherPrecipitation(percent: day.precipitationProbability)
                                 .frame(width: 34, alignment: .leading)
                         }
-                        Text(WeatherText.temperature(day.minTemperature, unit: .system))
+                        Text(WeatherText.temperature(day.minTemperature, unit: .live))
                             .foregroundStyle(.secondary)
                             .frame(width: 32, alignment: .trailing)
                         RangeBar(low: low, high: high, from: day.minTemperature, to: day.maxTemperature)
-                        Text(WeatherText.temperature(day.maxTemperature, unit: .system))
+                        Text(WeatherText.temperature(day.maxTemperature, unit: .live))
                             .frame(width: 32, alignment: .leading)
                     }
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
@@ -647,5 +647,19 @@ private struct RangeBar: View {
         }
         .frame(height: 5)
         .frame(minWidth: 40)
+    }
+}
+
+@MainActor
+@Observable
+final class UnitTick {
+    static let shared = UnitTick()
+    var n = 0
+}
+
+extension TemperatureUnit {
+    @MainActor static var live: TemperatureUnit {
+        _ = UnitTick.shared.n
+        return .system
     }
 }
