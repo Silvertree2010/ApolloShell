@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import ApolloShellCore
 import Observation
@@ -47,7 +48,7 @@ final class ShellSettingsStore {
         didSet {
             // Gleich geblieben (z. B. Schalter zurueck auf den alten Wert
             // in derselben Runde): nichts schreiben.
-            if settings != oldValue { save() }
+            if settings != oldValue { schedule() }
         }
     }
 
@@ -56,6 +57,8 @@ final class ShellSettingsStore {
 
     @ObservationIgnored private let url: URL?
     @ObservationIgnored private let log = Logger(category: "settings")
+    @ObservationIgnored private var pending: DispatchWorkItem?
+    @ObservationIgnored private var quit: (any NSObjectProtocol)?
 
     /// `url == nil`: nur im Speicher, schreibt nie.
     init(url: URL?) {
@@ -66,6 +69,24 @@ final class ShellSettingsStore {
             log.error("settings.json unlesbar, Kopie als settings.json.unreadable")
         }
         settings = ShellSettings.load(from: data)
+        quit = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
+    }
+
+    private func schedule() {
+        guard url != nil else { return }
+        pending?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.flush() }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+
+    func flush() {
+        guard let w = pending else { return }
+        w.cancel()
+        pending = nil
+        save()
     }
 
     /// Fuer Bildproben: fester Stand, keine Datei.

@@ -96,6 +96,7 @@ final class QAEdit {
     }
 
     private func escape() {
+        if NSApp.modalWindow != nil || RunLoop.current.currentMode == .eventTracking { return }
         if selected != nil { selected = nil }
         else if confirming { keep() }
         else if changed { confirm(true) }
@@ -105,6 +106,7 @@ final class QAEdit {
     func keep() { confirm(false) }
 
     private func confirm(_ on: Bool) {
+        if on { selected = nil }
         confirming = on
         DispatchQueue.main.async { self.place(show: false) }
     }
@@ -128,7 +130,7 @@ final class QAEdit {
     }
 
     func drag(toggle id: String, at p: CGPoint) {
-        guard let st = store else { return }
+        guard let st = store, !confirming else { return }
         if dragging != id {
             guard let f = frames[id] else { return }
             start(id, f, p)
@@ -144,7 +146,7 @@ final class QAEdit {
     }
 
     func drag(card k: UtilitiesCardKind, at p: CGPoint) {
-        guard let st = store else { return }
+        guard let st = store, !confirming else { return }
         let key = "card:" + k.rawValue
         if dragging != key {
             guard let f = cardFrames[k] else { return }
@@ -286,7 +288,7 @@ struct QACardFrame: ViewModifier {
                     Button("Hide Card") { hide() }
                 }
                 .overlay(alignment: .topLeading) {
-                    EditMinus(help: String(localized: "Hide Card")) { hide() }
+                    if !d { EditMinus(help: String(localized: "Hide Card")) { hide() } }
                 }
         } else {
             content
@@ -332,7 +334,7 @@ struct QAToggleFrame: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    EditMinus(help: String(localized: "Remove"), size: 16) { edit.remove(entry.id) }
+                    if !d { EditMinus(help: String(localized: "Remove"), size: 16) { edit.remove(entry.id) } }
                 }
         } else {
             content

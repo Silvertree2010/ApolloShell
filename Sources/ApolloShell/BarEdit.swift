@@ -100,6 +100,7 @@ final class BarEdit {
     }
 
     private func escape() {
+        if NSApp.modalWindow != nil || RunLoop.current.currentMode == .eventTracking { return }
         if selected != nil { selected = nil }
         else if confirming { keep() }
         else if changed { confirm(true) }
@@ -109,6 +110,7 @@ final class BarEdit {
     func keep() { confirm(false) }
 
     private func confirm(_ on: Bool) {
+        if on { selected = nil }
         confirming = on
         DispatchQueue.main.async { self.place(show: false) }
     }
@@ -135,7 +137,7 @@ final class BarEdit {
     func relayout() { place(show: false) }
 
     func drag(_ id: String, at loc: CGPoint, horizontal h: Bool) {
-        guard let st = store else { return }
+        guard let st = store, !confirming else { return }
         if dragging != id {
             guard let f = frames[id] else { return }
             grab = CGPoint(x: loc.x - f.minX, y: loc.y - f.minY)

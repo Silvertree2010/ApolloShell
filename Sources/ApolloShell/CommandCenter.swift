@@ -44,11 +44,13 @@ final class CommandCenter: NSObject, NSMenuDelegate {
         var r: [NSMenuItem] = []
         r.append(Self.item(String(localized: "Settings…"), key: ",") { [nexus] in nexus.show() })
         r.append(Self.item(String(localized: "Edit Bar…")) { [nexus] in
-            if let st = LauncherActions.store, st.settings.features.bar { BarEdit.shared.begin(st) } else { nexus.show(page: .bar) }
+            if let st = LauncherActions.store, st.settings.features.bar { BarEdit.shared.begin(st) }
+            if !BarEdit.shared.isOn { nexus.show(page: .bar) }
         })
         r.append(Self.item(String(localized: "Edit Dashboard…")) { LauncherActions.editDashboard() })
         r.append(Self.item(String(localized: "Edit Quick Actions…")) { [nexus] in
-            if let st = LauncherActions.store, st.settings.features.utilities { QAEdit.shared.begin(st) } else { nexus.show(page: .utilities) }
+            if let st = LauncherActions.store, st.settings.features.utilities { QAEdit.shared.begin(st) }
+            if !QAEdit.shared.isOn { nexus.show(page: .utilities) }
         })
         r.append(Self.item(String(localized: "Themes…")) { [nexus] in nexus.show(page: .themes) })
         if let themes {
