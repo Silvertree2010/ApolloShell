@@ -35,6 +35,11 @@ struct ScreenCoverTests {
         #expect(covered([window(50, main.frame, layer: 2_147_483_628)]) == [1])
     }
 
+    @Test func dragSessionWindowOfFrontAppDoesNot() {
+        #expect(ScreenCover.dragLayer == 500)
+        #expect(covered([window(50, main.frame, layer: ScreenCover.dragLayer)]).isEmpty)
+    }
+
     @Test func borderlessAtMenuLevelOfFrontApp() {
         #expect(covered([window(50, main.frame, layer: 25)]) == [1])
     }

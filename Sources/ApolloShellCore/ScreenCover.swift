@@ -41,6 +41,8 @@ public enum ScreenCover {
     /// screen.
     public static let tolerance: CGFloat = 1
 
+    public static let dragLayer = Int(CGWindowLevelForKey(.draggingWindow))
+
     /// Processes of the system whose windows may span a screen without it
     /// being full screen: Mission Control and Launchpad (Dock), Stage
     /// Manager, wallpaper, the menu bar, screenshots, the lock screen.
@@ -76,7 +78,7 @@ public enum ScreenCover {
             var blocked: Set<Int32> = []
             for window in windows {
                 guard window.pid != ownPID, !systemOwners.contains(window.owner),
-                      window.alpha > 0, window.layer >= 0
+                      window.alpha > 0, window.layer >= 0, window.layer != dragLayer
                 else { continue }
                 if window.layer == 0, !covers(window.bounds, screen.frame) {
                     let overlap = window.bounds.intersection(screen.frame)

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The bar disappeared while dragging anything, such as an image in a browser.
+  macOS puts a screen-sized window above everything during a drag, and the
+  bar took it for a full-screen game.
+
 ## [0.2.0] - 2026-12-03
 
 The bar can sit at the top or bottom of the screen, and the bar, Quick Actions
