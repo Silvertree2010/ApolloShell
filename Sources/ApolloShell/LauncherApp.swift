@@ -177,6 +177,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dashboardEditor = DashboardEditor(store: settings)
         let shellEditor = ShellEditor(store: settings, dashboard: dashboardEditor)
         self.shellEditor = shellEditor
+        BarEdit.endDashboard = { [weak shellEditor] in shellEditor?.done() }
         let media = MediaModel()
         self.media = media
         let lyrics = LyricsModel(media: media, settings: settings)

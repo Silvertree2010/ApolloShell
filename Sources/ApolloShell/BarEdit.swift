@@ -6,6 +6,7 @@ import SwiftUI
 @Observable
 final class BarEdit {
     static let shared = BarEdit()
+    static var endDashboard: () -> Void = {}
 
     private(set) var isOn = false
     var selected: String?
@@ -25,6 +26,7 @@ final class BarEdit {
     func begin(_ st: ShellSettingsStore) {
         guard !isOn, st.settings.features.bar else { return }
         QAEdit.shared.done()
+        Self.endDashboard()
         store = st
         before = st.settings.bar.layout
         selected = nil

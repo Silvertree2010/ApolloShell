@@ -28,6 +28,7 @@ final class QAEdit {
     func begin(_ st: ShellSettingsStore) {
         guard !isOn, st.settings.features.utilities else { return }
         BarEdit.shared.done()
+        BarEdit.endDashboard()
         store = st
         before = st.settings.utilities.layout
         selected = nil

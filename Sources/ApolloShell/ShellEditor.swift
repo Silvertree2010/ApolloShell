@@ -79,6 +79,8 @@ final class ShellEditor {
 
     func begin(screen: NSScreen) {
         guard !isEditing, let pages = store.settings.dashboardPages else { return }
+        BarEdit.shared.done()
+        QAEdit.shared.done()
         let pageID = dashboardStartPageID() ?? pages.pages[0].id
         galleryVisible = false
         galleryTab = .dashboard
