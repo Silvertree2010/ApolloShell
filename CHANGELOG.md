@@ -20,6 +20,22 @@ All notable changes to this project are documented here. The format follows
   the bar at the bottom. Toasts and the desktop clock move up above a bottom
   bar.
 - Keep Windows Clear works for the top and bottom edge as well.
+- **Edit the bar in place**: Edit Bar (Nexus > Bar, or right-click the bar)
+  frames every building block with a dashed outline. Drag to move, drag off
+  the bar to remove, click for options. A small toolbar adds blocks, loads
+  presets, and Cancel puts the bar back the way it was.
+- **Edit Quick Actions in place**: the panel opens and stays open with dashed
+  frames on its cards and buttons. Drag to reorder, drag out to hide a card or
+  remove a button, click a button for its options.
+- **Appearance** (was Themes): light or dark, accent color, Liquid Glass on or
+  off, bar thickness, text size, card corners and animation speed. They sit on
+  top of the chosen theme.
+- **Desktop clock**: corner, size and date on or off.
+- How long the **OSD** and **toasts** stay.
+- **Dashboard size** in Nexus, and **Launcher size** from Compact to Extra
+  Large.
+- Right-click the bar, Quick Actions or the Dashboard for "Edit…" and
+  "Settings…", which opens Nexus at the right page.
 
 ### Changed
 
@@ -30,7 +46,10 @@ All notable changes to this project are documented here. The format follows
   and toasts.
 - **New Advanced page** with Launcher Only, backup, reset and uninstall,
   which were hidden at the bottom of About.
-- On the Bar page, Position comes before the building blocks.
+- On the Bar page, Position comes before the building blocks. The Launcher
+  page leads with size and search.
+- The previews and block lists in Nexus are gone; editing happens on the real
+  bar and panel.
 - The bar's Utilities button is now called Quick Actions, like its panel.
 
 ## [0.1.9.2] - 2026-11-29
