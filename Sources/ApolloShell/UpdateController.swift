@@ -215,6 +215,7 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
     }
 
     private static func relaunch(_ path: String) {
+        LauncherActions.store?.flush()
         let plan = AppRestart.plan(environment: ProcessInfo.processInfo.environment, bundlePath: path)
         switch plan {
         case .launchd(let label):

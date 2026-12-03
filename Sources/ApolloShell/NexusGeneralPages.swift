@@ -58,6 +58,7 @@ final class AppRestartModel {
     /// einen gibt (sonst liefe die App danach doppelt), sonst durch einen
     /// Hilfsprozess, der kurz wartet und das Bundle neu oeffnet.
     func restart() {
+        LauncherActions.store?.flush()
         let plan = AppRestart.plan(environment: ProcessInfo.processInfo.environment, bundlePath: Bundle.main.bundlePath)
         switch plan {
         case .launchd(let label):
