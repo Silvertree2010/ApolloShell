@@ -10,6 +10,7 @@ final class BarEdit {
 
     private(set) var isOn = false
     var selected: String?
+    var confirming = false
     private(set) var dragging: String?
     private(set) var outside = false
     private(set) var pointer: CGPoint = .zero
@@ -31,6 +32,7 @@ final class BarEdit {
         store = st
         before = st.settings.bar.layout
         selected = nil
+        confirming = false
         isOn = true
         let p = FloatingGlassPanel(cornerRadius: 22, takesKeyboard: false, level: EditModeLevel.controls) {
             BarEditToolbar(store: st, edit: self)
@@ -67,6 +69,7 @@ final class BarEdit {
         guard isOn else { return }
         isOn = false
         selected = nil
+        confirming = false
         dragging = nil
         outside = false
         bar?.hide()
@@ -94,7 +97,17 @@ final class BarEdit {
     }
 
     private func escape() {
-        if selected != nil { selected = nil } else { done() }
+        if selected != nil { selected = nil }
+        else if confirming { keep() }
+        else if changed { confirm(true) }
+        else { cancel() }
+    }
+
+    func keep() { confirm(false) }
+
+    private func confirm(_ on: Bool) {
+        confirming = on
+        DispatchQueue.main.async { self.place(show: false) }
     }
 
     @discardableResult
@@ -173,8 +186,8 @@ struct BarEditToolbar: View {
     @State private var pending: LayoutPresetReplacement<BarPreset>?
 
     var body: some View {
-        HStack(spacing: 10) {
-            Menu {
+        EditToolbarShell(confirming: edit.confirming, cancel: { edit.cancel() }, done: { edit.done() }, keep: { edit.keep() }) {
+            EditAddMenu(help: String(localized: "Add Block")) {
                 ForEach(BarModuleKind.allCases) { k in
                     Button {
                         edit.add(k)
@@ -183,10 +196,7 @@ struct BarEditToolbar: View {
                     }
                     .disabled(!store.settings.bar.layout.canAdd(k))
                 }
-            } label: {
-                Label("Add", systemImage: "plus")
             }
-            .fixedSize()
             Menu("Presets") {
                 ForEach(Array(BarPreset.allCases)) { p in
                     Button(p.title) { pending = .preset(p) }
@@ -196,19 +206,7 @@ struct BarEditToolbar: View {
                     .disabled(store.settings.bar.layout == BarPreset.default.layout)
             }
             .fixedSize()
-            Divider().frame(height: 18)
-            Text("Drag to move, drag out to remove, click for options")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-            Divider().frame(height: 18)
-            Button("Cancel") { edit.cancel() }
-            Button("Done") { edit.done() }
-                .buttonStyle(.borderedProminent)
         }
-        .controlSize(.regular)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .nexusPresetAlert($pending, title: NexusBarText.replacementTitle, message: NexusBarText.replacementMessage) { l in
             edit.selected = nil
             store.settings.bar.layout = l
@@ -220,6 +218,7 @@ struct BarEditFrame: ViewModifier {
     let entry: BarEntry
     let store: ShellSettingsStore
     let edit: BarEdit
+    @State private var len: CGFloat = 0
     @Environment(\.barSide) private var side
     @Environment(\.shellStyle) private var style
 
@@ -252,6 +251,7 @@ struct BarEditFrame: ViewModifier {
             .opacity(drag && edit.outside ? 0.5 : 1)
             .contentShape(.rect)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BarEdit.space)) } action: { edit.frames[entry.id] = $0 }
+            .onGeometryChange(for: CGFloat.self) { h ? $0.size.width : $0.size.height } action: { len = $0 }
             .onDisappear { edit.frames[entry.id] = nil }
             .gesture(
                 DragGesture(minimumDistance: 3, coordinateSpace: .named(BarEdit.space))
@@ -267,6 +267,9 @@ struct BarEditFrame: ViewModifier {
             .contextMenu {
                 if entry.module.hasOptions { Button("Options…") { edit.selected = entry.id } }
                 Button("Remove", role: .destructive) { edit.remove(entry.id) }
+            }
+            .overlay(alignment: .topLeading) {
+                if !drag, len >= 20 { EditMinus(help: String(localized: "Remove"), size: 14, inset: true) { edit.remove(entry.id) } }
             }
             .offset(drag ? follow : .zero)
             .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },

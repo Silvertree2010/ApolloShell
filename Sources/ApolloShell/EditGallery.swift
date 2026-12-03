@@ -32,41 +32,20 @@ enum GalleryTab: String, CaseIterable, Identifiable {
 /// briefly takes its place.
 struct EditToolbarView: View {
     @Bindable var editor: ShellEditor
-    @Environment(\.shellStyle) private var style
 
     var body: some View {
-        Group {
-            if editor.pendingCancelConfirmation {
-                cancelConfirmation
-            } else {
-                controls
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .fixedSize()
-        .animation(.easeOut(duration: 0.15), value: editor.pendingCancelConfirmation)
-    }
-
-    private var controls: some View {
-        HStack(spacing: 14) {
+        EditToolbarShell(confirming: editor.pendingCancelConfirmation,
+                         cancel: { editor.confirmCancel() }, done: { editor.done() },
+                         keep: { editor.dismissCancelConfirmation() }) {
             Button {
                 editor.galleryVisible.toggle()
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    // The whole circle, not just the plus sign.
-                    .contentShape(Circle())
+                EditPlusLabel()
             }
             .buttonStyle(.plain)
-            .background(.thinMaterial, in: .circle)
-            .help("Add Element")
-            .accessibilityLabel("Add")
+            .help("Add Widget")
+            .accessibilityLabel("Add Widget")
 
-            // Size of the Dashboard (formerly Nexus > Dashboard): the
-            // pinned Dashboard grows and shrinks along with it right away,
-            // it is only saved with "Done".
             HStack(spacing: 8) {
                 Image(systemName: "square.resize")
                     .foregroundStyle(.secondary)
@@ -83,36 +62,6 @@ struct EditToolbarView: View {
             .help("Dashboard size")
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Dashboard size")
-
-            Button("Cancel") {
-                editor.cancel()
-            }
-            .buttonStyle(.bordered)
-
-            Button("Done") {
-                editor.done()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(style.accent)
-        }
-    }
-
-    /// "Discard changes?" - Esc with unsaved changes
-    /// (`ShellEditor.handleEscape`) shows this instead of the three
-    /// buttons above, until a decision is made.
-    private var cancelConfirmation: some View {
-        HStack(spacing: 14) {
-            Text("Discard changes?")
-                .font(.callout.weight(.medium))
-            Button("Keep Editing") {
-                editor.dismissCancelConfirmation()
-            }
-            .buttonStyle(.bordered)
-            Button("Discard", role: .destructive) {
-                editor.confirmCancel()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
         }
     }
 }

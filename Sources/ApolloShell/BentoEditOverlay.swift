@@ -54,20 +54,6 @@ extension WidgetKind {
     var hasEditOptions: Bool { displays.count > 1 || hasPlaces || [.apps, .photos, .timer, .networkInfo, .clipboard].contains(self) }
 }
 
-/// Overrides `accessibilityReduceMotion` (system-wide, not settable) for
-/// screenshots (`RenderMode --render-dashboard`, folder `edit/`); `nil`
-/// leaves the real system value in effect.
-private struct DashboardReduceMotionKey: EnvironmentKey {
-    static let defaultValue: Bool? = nil
-}
-
-extension EnvironmentValues {
-    var dashboardReducesMotionOverride: Bool? {
-        get { self[DashboardReduceMotionKey.self] }
-        set { self[DashboardReduceMotionKey.self] = newValue }
-    }
-}
-
 /// `true` only in `RenderMode --render-dashboard`'s `edit/` screenshots:
 /// `ImageRenderer` does not draw AppKit-backed building blocks offscreen
 /// (measured 09/18: `.onDrop` produced a red no-entry sign across the
@@ -86,16 +72,13 @@ extension EnvironmentValues {
 }
 
 /// A widget during editing: content disabled (no media buttons, no
-/// calendar arrows), wobbles, and can be selected, dragged, resized, and
+/// calendar arrows), dashed frame, and can be selected, dragged, resized, and
 /// removed.
 struct EditableWidgetView: View {
     let widget: WidgetInstance
     let context: WidgetContext
     var editor: DashboardEditor
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.dashboardReducesMotionOverride) private var reduceMotionOverride
     @Environment(\.shellStyle) private var style
-    private var reduceMotion: Bool { reduceMotionOverride ?? systemReduceMotion }
 
     @State private var dragFrame: WidgetFrame?
     @State private var dragValid = true
@@ -108,11 +91,6 @@ struct EditableWidgetView: View {
     private var showsOptions: Bool {
         isSelected && editor.optionsWidgetID == widget.id && widget.kind.hasEditOptions
             && !isTransforming && !isDeleting
-    }
-
-    /// Different phases so widgets do not wobble in lockstep.
-    private var phase: Double {
-        Double(abs(widget.id.hashValue) % 260) / 1000
     }
 
     private var frame: WidgetFrame { resizeFrame ?? dragFrame ?? widget.frame }
@@ -133,15 +111,13 @@ struct EditableWidgetView: View {
                 let shape = RoundedRectangle(cornerRadius: widget.kind.editSelectionRadius, style: .continuous)
                 if let outlineColor {
                     shape.strokeBorder(outlineColor, lineWidth: 2)
-                } else if reduceMotion {
-                    shape.strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])).foregroundStyle(.secondary)
+                } else {
+                    shape.strokeBorder(Color.primary.opacity(0.6), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
                 }
             }
             .contentShape(Rectangle())
             .overlay(alignment: .topLeading) { minusBadge }
             .overlay(alignment: .bottomTrailing) { resizeHandle }
-            // After the overlays: the minus and handle wobble with the widget.
-            .editWobble(phase: phase, active: !reduceMotion)
             .opacity(isDeleting ? 0 : 1)
             .scaleEffect(isDeleting ? 0.6 : 1)
             .gesture(dragGesture)
@@ -183,23 +159,11 @@ struct EditableWidgetView: View {
 
 
     private var minusBadge: some View {
-        Button {
+        EditMinus(help: String(localized: "Remove")) {
             withAnimation(.easeOut(duration: 0.18)) { isDeleting = true }
             if editor.optionsWidgetID == widget.id { editor.optionsWidgetID = nil }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { editor.remove(widget.id) }
-        } label: {
-            Image(systemName: "minus")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Color.red, in: .circle)
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .offset(x: -11, y: -11)
-        .help("Remove")
-        .accessibilityLabel("Remove \(widget.kind.title)")
     }
 
     private var resizeHandle: some View {

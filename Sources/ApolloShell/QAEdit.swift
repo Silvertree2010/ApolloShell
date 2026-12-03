@@ -10,6 +10,7 @@ final class QAEdit {
 
     private(set) var isOn = false
     var selected: String?
+    var confirming = false
     private(set) var dragging: String?
     private(set) var outside = false
     private(set) var pointer: CGPoint = .zero
@@ -33,16 +34,14 @@ final class QAEdit {
         store = st
         before = st.settings.utilities.layout
         selected = nil
+        confirming = false
         isOn = true
         setPanel(true)
         let p = FloatingGlassPanel(cornerRadius: 22, takesKeyboard: false, level: EditModeLevel.controls) {
             QAEditToolbar(store: st, edit: self)
         }
         bar = p
-        if let scr = NSScreen.main {
-            let v = scr.visibleFrame
-            p.show(on: scr, centeredAt: NSPoint(x: v.midX, y: v.maxY - 18 - p.size.height / 2))
-        }
+        place(show: true)
         if case .success(let k) = GlobalHotKey.register(HotKey(keyCode: HotKeyKey.escape), action: { [weak self] in self?.escape() }) {
             esc = k
         }
@@ -64,6 +63,7 @@ final class QAEdit {
         guard isOn else { return }
         isOn = false
         selected = nil
+        confirming = false
         dragging = nil
         outside = false
         bar?.hide()
@@ -87,8 +87,30 @@ final class QAEdit {
         done()
     }
 
+    var changed: Bool {
+        guard let b = before, let st = store else { return false }
+        return st.settings.utilities.layout != b
+    }
+
     private func escape() {
-        if selected != nil { selected = nil } else { done() }
+        if selected != nil { selected = nil }
+        else if confirming { keep() }
+        else if changed { confirm(true) }
+        else { cancel() }
+    }
+
+    func keep() { confirm(false) }
+
+    private func confirm(_ on: Bool) {
+        confirming = on
+        DispatchQueue.main.async { self.place(show: false) }
+    }
+
+    private func place(show: Bool) {
+        guard let p = bar, let scr = NSScreen.main else { return }
+        let v = scr.visibleFrame
+        let pt = NSPoint(x: v.midX, y: v.maxY - 18 - p.size.height / 2)
+        if show { p.show(on: scr, centeredAt: pt) } else { p.reposition(on: scr, centeredAt: pt) }
     }
 
     private func isOut(_ p: CGPoint) -> Bool {
@@ -161,20 +183,10 @@ struct QAEditToolbar: View {
 
     var body: some View {
         let l = store.settings.utilities.layout
-        HStack(spacing: 10) {
-            Menu {
-                ForEach(UtilitiesToggleGroup.allCases) { g in
-                    Section(g.title) {
-                        ForEach(g.kinds) { k in
-                            Button(k.title) { edit.add(k) }
-                                .disabled(!l.canAdd(k))
-                        }
-                    }
-                }
-            } label: {
-                Label("Add Button", systemImage: "plus")
+        EditToolbarShell(confirming: edit.confirming, cancel: { edit.cancel() }, done: { edit.done() }, keep: { edit.keep() }) {
+            EditAddMenu(help: String(localized: "Add Button")) {
+                QAAddItems(edit: edit, layout: l)
             }
-            .fixedSize()
             Menu("Cards") {
                 ForEach(l.cards) { c in
                     Toggle(c.kind.title, isOn: Binding(get: { c.enabled }, set: { v in
@@ -192,21 +204,26 @@ struct QAEditToolbar: View {
                     .disabled(l == UtilitiesPreset.default.layout)
             }
             .fixedSize()
-            Divider().frame(height: 18)
-            Text("Drag to move, − to remove, click a button for options")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize()
-            Divider().frame(height: 18)
-            Button("Cancel") { edit.cancel() }
-            Button("Done") { edit.done() }
-                .buttonStyle(.borderedProminent)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
         .nexusPresetAlert($pending, title: UtilitiesEditorText.replacementTitle, message: UtilitiesEditorText.replacementMessage) { n in
             edit.selected = nil
             store.settings.utilities.layout = n
+        }
+    }
+}
+
+private struct QAAddItems: View {
+    let edit: QAEdit
+    let layout: UtilitiesLayout
+
+    var body: some View {
+        ForEach(UtilitiesToggleGroup.allCases) { g in
+            Section(g.title) {
+                ForEach(g.kinds) { k in
+                    Button(k.title) { edit.add(k) }
+                        .disabled(!layout.canAdd(k))
+                }
+            }
         }
     }
 }
@@ -251,7 +268,7 @@ struct QACardFrame: ViewModifier {
                 .offset(d ? follow(edit.cardFrames[kind]) : .zero)
                 .zIndex(d ? 2 : 0)
                 .overlay(alignment: .topLeading) {
-                    QAMinus(help: "Hide Card") { hide() }.offset(x: -10, y: -10)
+                    EditMinus(help: String(localized: "Hide Card")) { hide() }
                 }
         } else {
             content
@@ -299,7 +316,7 @@ struct QAToggleFrame: ViewModifier {
                     }
                 }
                 .overlay(alignment: .topLeading) {
-                    QAMinus(help: "Remove") { edit.remove(entry.id) }.offset(x: -7, y: -7)
+                    EditMinus(help: String(localized: "Remove"), size: 16) { edit.remove(entry.id) }
                 }
         } else {
             content
@@ -314,23 +331,6 @@ private func follow(_ f: CGRect?) -> CGSize {
     return CGSize(width: p.x - f.midX, height: p.y - f.midY)
 }
 
-private struct QAMinus: View {
-    let help: String
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "minus.circle.fill")
-                .font(.system(size: 17))
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .red)
-                .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
-        }
-        .buttonStyle(.plain)
-        .help(help)
-    }
-}
-
 struct QAAddMenu: View {
     let edit: QAEdit
 
@@ -338,14 +338,7 @@ struct QAAddMenu: View {
         if let st = edit.store {
             let l = st.settings.utilities.layout
             Menu {
-                ForEach(UtilitiesToggleGroup.allCases) { g in
-                    Section(g.title) {
-                        ForEach(g.kinds) { k in
-                            Button(k.title) { edit.add(k) }
-                                .disabled(!l.canAdd(k))
-                        }
-                    }
-                }
+                QAAddItems(edit: edit, layout: l)
             } label: {
                 Label("Add", systemImage: "plus")
             }
