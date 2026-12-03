@@ -48,11 +48,19 @@ final class LauncherController {
     var isOpen: Bool { drawer.isOpen }
 
     func toggle() {
+        if !drawer.isOpen { fit() }
         drawer.toggle()
     }
 
     func open() {
+        fit()
         drawer.open()
+    }
+
+    private func fit() {
+        let f = LauncherActions.store?.settings.launcher.size ?? 1
+        let s = NSSize(width: (Self.size.width * f).rounded(), height: (Self.size.height * f).rounded())
+        if drawer.size != s { drawer.resize(to: s) }
     }
 
     func close() {

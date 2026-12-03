@@ -141,6 +141,14 @@ struct NexusLauncherPage: View {
 
     var body: some View {
         NexusPageForm(page: .launcher) {
+            Section("Window") {
+                NexusSettingRow("launcher.size", store)
+            }
+            Section("Search") {
+                NexusSettingRow("launcher.clip", store)
+                NexusSettingRow("launcher.files", store)
+                NexusSettingRow("launcher.calc", store)
+            }
             Section {
                 if model.list.ids.isEmpty {
                     Text("No apps pinned yet.")
@@ -177,11 +185,6 @@ struct NexusLauncherPage: View {
                 if model.list.isFull {
                     Text("\(PinnedList.limit) apps are pinned – remove one first.")
                 }
-            }
-            Section("Search") {
-                NexusSettingRow("launcher.clip", store)
-                NexusSettingRow("launcher.files", store)
-                NexusSettingRow("launcher.calc", store)
             }
             NexusSaveWarning(failed: model.saveFailed, file: "pinned.json")
         }

@@ -63,6 +63,12 @@ struct DashboardView: View {
         // Coordinate space of the whole view (top left, scaled) - only
         // for the self-test of edit mode (`debugPageRectInHost`).
         .coordinateSpace(name: Self.rootSpace)
+        .contextMenu {
+            if !editor.isEditing {
+                Button("Edit Dashboard…") { LauncherActions.editDashboard() }
+                Button("Dashboard Settings…") { LauncherActions.openSetting("dashboard") }
+            }
+        }
         // A change in the shown widgets (page change - also from
         // `Dashboard.show(tab:)` or during an edit -, or a widget dropped
         // on/removed from the same page) re-checks whether the

@@ -44,6 +44,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     public var lyrics = Lyrics()
     public var nexus = Nexus()
     public var appearance = AppearanceSettings()
+    public var launcher = Launcher()
     public var version = ShellSettings.currentVersion
 
     public static let currentVersion = 1
@@ -300,6 +301,21 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var showsDesktop: Bool { enabled && desktop }
     }
 
+    public struct Launcher: Codable, Equatable, Sendable {
+        public var size = 1.0
+
+        public static let sizes = 0.85...1.3
+
+        public init() {}
+
+        public init(from decoder: any Decoder) throws {
+            self.init()
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            c.lenient(.size, into: &size)
+            size = min(max(size, Self.sizes.lowerBound), Self.sizes.upperBound)
+        }
+    }
+
     public struct Nexus: Codable, Equatable, Sendable {
         public var look = NexusLook.graphite
 
@@ -415,6 +431,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         lyrics = c.lenient(.lyrics) ?? Lyrics()
         nexus = c.lenient(.nexus) ?? Nexus()
         appearance = c.lenient(.appearance) ?? AppearanceSettings()
+        launcher = c.lenient(.launcher) ?? Launcher()
         let v: Int = c.lenient(.version) ?? 0
         version = v
         Self.migrate(&self, from: v)

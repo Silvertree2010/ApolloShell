@@ -289,6 +289,9 @@ public enum SettingsIndex {
         tg("bar.badges", "bar", "Behavior", "App Badges", "",
            ["dock", "notifications", "unread", "count"], { $0.features.dockBadges }, { $0.features.dockBadges = $1 }),
 
+        num("launcher.size", "launcher", "Window", "Size", "", ["bigger", "smaller", "width", "height"],
+            [(0.85, "Compact"), (1.0, "Standard"), (1.15, "Large"), (1.3, "Extra Large")],
+            { $0.launcher.size }, { $0.launcher.size = $1 }),
         ln("launcher.pinned", "launcher", "Pinned Apps", "Pinned Apps", "", ["favorites", "pin", "order"]),
 
         tg("launcher.clip", "launcher", "Search", "Clipboard History",
