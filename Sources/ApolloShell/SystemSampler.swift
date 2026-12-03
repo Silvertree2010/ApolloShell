@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 import ApolloShellCore
 
 /// Liest CPU, Arbeitsspeicher und Festplatte fuer die Ressourcen-Ringe des
@@ -51,6 +52,16 @@ enum SystemSampler {
     /// Startvolume: belegt = gesamt - fuer Wichtiges verfuegbar (das zaehlt
     /// auch loeschbare Caches als frei, wie der Finder).
     static func storage() -> (used: UInt64, total: UInt64)? {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let c = cache.withLock({ $0 }), now - c.at < 30 { return c.v }
+        let v = readStorage()
+        cache.withLock { $0 = (now, v) }
+        return v
+    }
+
+    private static let cache = Mutex<(at: TimeInterval, v: (used: UInt64, total: UInt64)?)?>(nil)
+
+    private static func readStorage() -> (used: UInt64, total: UInt64)? {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]
         guard let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: keys),
               let total = values.volumeTotalCapacity,

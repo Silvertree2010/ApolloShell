@@ -49,6 +49,7 @@ final class AudioTap: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sen
             cfg.queueDepth = 3
             let s = SCStream(filter: f, configuration: cfg, delegate: self)
             try s.addStreamOutput(self, type: .audio, sampleHandlerQueue: q)
+            try s.addStreamOutput(self, type: .screen, sampleHandlerQueue: q)
             try await s.startCapture()
             guard state.withLock({ $0 }) else {
                 try? await s.stopCapture()
