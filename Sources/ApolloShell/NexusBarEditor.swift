@@ -24,7 +24,7 @@ struct NexusBarPage: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Edit the bar itself")
-                        Text("Every building block gets a dashed frame. Drag to move, drag out to remove, click for options.")
+                        Text("Move, add, resize and remove blocks right in the bar.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -177,13 +177,16 @@ struct NexusBarOptions: View {
             NexusToggle(title: "Sound", isOn: options.showSound)
         case .gap:
             let options = binding(\.gap, BarModule.gap, fallback: BarGapOptions())
-            // Stepper statt Schieber: jeder Schritt schreibt settings.json,
-            // ein Schieber taete das bei jeder Mausbewegung.
+            let flat = store.settings.bar.side.isHorizontal
             HStack(spacing: 12) {
-                NexusLabel(title: Text("Height"))
+                NexusLabel(title: Text(flat ? "Length" : "Height"))
                 Spacer(minLength: 12)
-                Text("\(Int(options.wrappedValue.height)) pt").foregroundStyle(.secondary).monospacedDigit()
-                Stepper("Height", value: options.height, in: BarGapOptions.range, step: 4).labelsHidden()
+                Slider(value: options.height, in: BarGapOptions.range, step: 4)
+                    .frame(width: 160)
+                Text("\(Int(options.wrappedValue.height)) pt")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(width: 44, alignment: .trailing)
             }
         case .appButton(let app):
             NexusAppChoiceRow(bundleID: app.bundleID) { id in

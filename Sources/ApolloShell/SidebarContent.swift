@@ -34,6 +34,7 @@ struct SidebarContent: View {
                 BarModuleView(entry: entry, context: context)
                     .modifier(BarEditFrame(entry: entry, store: settings, edit: edit))
                     .layoutValue(key: BarFlexible.self, value: entry.flexible)
+                    .zIndex(edit.dragging == entry.id ? 2 : entry.kind == .gap ? 1 : 0)
             }
         }
         .coordinateSpace(.named(BarEdit.space))

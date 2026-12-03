@@ -12,6 +12,7 @@ final class QAEdit {
     var selected: String?
     private(set) var dragging: String?
     private(set) var outside = false
+    private(set) var pointer: CGPoint = .zero
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored var cardFrames: [UtilitiesCardKind: CGRect] = [:]
     @ObservationIgnored var size: CGSize = .zero
@@ -97,6 +98,7 @@ final class QAEdit {
     func drag(toggle id: String, at p: CGPoint) {
         guard let st = store else { return }
         if dragging != id { dragging = id; selected = nil }
+        pointer = p
         let o = isOut(p)
         if o != outside { outside = o }
         if o { return }
@@ -108,6 +110,7 @@ final class QAEdit {
         guard let st = store else { return }
         let key = "card:" + k.rawValue
         if dragging != key { dragging = key; selected = nil }
+        pointer = p
         let o = isOut(p)
         if o != outside { outside = o }
         if o { return }
@@ -245,6 +248,8 @@ struct QACardFrame: ViewModifier {
                 .contextMenu {
                     Button("Hide Card") { hide() }
                 }
+                .offset(d ? follow(edit.cardFrames[kind]) : .zero)
+                .zIndex(d ? 2 : 0)
                 .overlay(alignment: .topLeading) {
                     QAMinus(help: "Hide Card") { hide() }.offset(x: -10, y: -10)
                 }
@@ -284,6 +289,8 @@ struct QAToggleFrame: ViewModifier {
                 .contextMenu {
                     Button("Remove", role: .destructive) { edit.remove(entry.id) }
                 }
+                .offset(d ? follow(edit.frames[entry.id]) : .zero)
+                .zIndex(d ? 2 : 0)
                 .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },
                                               set: { if !$0, edit.selected == entry.id { edit.selected = nil } }),
                          arrowEdge: .top) {
@@ -298,6 +305,13 @@ struct QAToggleFrame: ViewModifier {
             content
         }
     }
+}
+
+@MainActor
+private func follow(_ f: CGRect?) -> CGSize {
+    guard let f else { return .zero }
+    let p = QAEdit.shared.pointer
+    return CGSize(width: p.x - f.midX, height: p.y - f.midY)
 }
 
 private struct QAMinus: View {

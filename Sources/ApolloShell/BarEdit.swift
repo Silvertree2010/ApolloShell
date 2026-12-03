@@ -12,6 +12,7 @@ final class BarEdit {
     var selected: String?
     private(set) var dragging: String?
     private(set) var outside = false
+    private(set) var pointer: CGPoint = .zero
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored var depth: CGFloat = 44
 
@@ -123,6 +124,7 @@ final class BarEdit {
             dragging = id
             selected = nil
         }
+        pointer = loc
         let cross = h ? loc.y : loc.x
         let out = cross < -50 || cross > depth + 50
         if out != outside { outside = out }
@@ -177,7 +179,7 @@ struct BarEditToolbar: View {
                     Button {
                         edit.add(k)
                     } label: {
-                        Label(k.title, systemImage: k.symbol)
+                        Label(k.title, systemImage: k.symbol(for: store.settings.bar.side))
                     }
                     .disabled(!store.settings.bar.layout.canAdd(k))
                 }
@@ -257,15 +259,61 @@ struct BarEditFrame: ViewModifier {
                     .onEnded { _ in edit.drop() }
             )
             .onTapGesture { edit.selected = sel ? nil : entry.id }
+            .overlay(alignment: h ? .trailing : .bottom) {
+                if case .gap(let o) = entry.module, !drag {
+                    GapHandle(id: entry.id, value: o.height, horizontal: h, store: store, tint: style.accent)
+                }
+            }
             .contextMenu {
                 if entry.module.hasOptions { Button("Options…") { edit.selected = entry.id } }
                 Button("Remove", role: .destructive) { edit.remove(entry.id) }
             }
+            .offset(drag ? follow : .zero)
             .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },
                                           set: { if !$0, edit.selected == entry.id { edit.selected = nil } }),
                      arrowEdge: side.arrow) {
                 BarEditOptions(store: store, entry: entry, edit: edit)
             }
+    }
+}
+
+extension BarEditFrame {
+    private var follow: CGSize {
+        guard let f = edit.frames[entry.id] else { return .zero }
+        return CGSize(width: edit.pointer.x - f.midX, height: edit.pointer.y - f.midY)
+    }
+}
+
+private struct GapHandle: View {
+    let id: String
+    let value: Double
+    let horizontal: Bool
+    let store: ShellSettingsStore
+    let tint: Color
+    @State private var start: Double?
+
+    var body: some View {
+        Capsule()
+            .fill(tint)
+            .frame(width: horizontal ? 4 : 16, height: horizontal ? 16 : 4)
+            .frame(width: horizontal ? 12 : 24, height: horizontal ? 24 : 12)
+            .contentShape(.rect)
+            .offset(x: horizontal ? 6 : 0, y: horizontal ? 0 : 6)
+            .pointerStyle(horizontal ? .columnResize : .rowResize)
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                    .onChanged { g in
+                        let s = start ?? value
+                        if start == nil { start = s }
+                        let t = horizontal ? g.translation.width : g.translation.height
+                        let r = BarGapOptions.range
+                        let n = min(max(((s + t) / 4).rounded() * 4, r.lowerBound), r.upperBound)
+                        guard n != value else { return }
+                        store.settings.bar.layout.update(id: id, to: .gap(BarGapOptions(height: n)))
+                    }
+                    .onEnded { _ in start = nil }
+            )
+            .help("Drag to change the size")
     }
 }
 
@@ -293,7 +341,7 @@ struct BarEditOptions: View {
         let cur = store.settings.bar.layout.entries.first { $0.id == entry.id } ?? entry
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                NexusTile(symbol: cur.kind.symbol, tint: cur.kind.tint, size: 26)
+                NexusTile(symbol: cur.kind.symbol(for: store.settings.bar.side), tint: cur.kind.tint, size: 26)
                 Text(cur.kind.title).font(.headline)
                 Spacer(minLength: 12)
                 Button(role: .destructive) {
@@ -302,7 +350,7 @@ struct BarEditOptions: View {
                     Image(systemName: "trash")
                 }
                 .buttonStyle(.borderless)
-                .focusEffectDisabled()
+                .focusable(false)
                 .help("Remove")
             }
             if cur.module.hasOptions {
@@ -317,6 +365,17 @@ struct BarEditOptions: View {
         }
         .padding(16)
         .frame(width: 320)
+    }
+}
+
+extension BarModuleKind {
+    func symbol(for side: BarSide) -> String {
+        guard side.isHorizontal else { return symbol }
+        return switch self {
+        case .spacer: "arrow.left.and.right"
+        case .gap: "arrow.left.and.line.vertical.and.arrow.right"
+        default: symbol
+        }
     }
 }
 

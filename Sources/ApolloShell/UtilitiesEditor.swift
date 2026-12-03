@@ -26,7 +26,7 @@ struct UtilitiesEditorPage: View {
                 HStack(spacing: 10) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Edit the panel itself")
-                        Text("The panel opens with dashed frames. Drag cards and buttons to move them, press the red minus to remove one, use Add for new buttons and click a button for its options.")
+                        Text("Move, add and remove cards and buttons right in the panel.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
