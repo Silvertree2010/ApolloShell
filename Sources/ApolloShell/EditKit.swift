@@ -98,3 +98,44 @@ struct EditToolbarShell<Leading: View>: View {
         .animation(.easeOut(duration: 0.15), value: confirming)
     }
 }
+
+private struct EditGhostKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var editGhost: Bool {
+        get { self[EditGhostKey.self] }
+        set { self[EditGhostKey.self] = newValue }
+    }
+}
+
+struct EditGhost: ViewModifier {
+    let at: CGPoint
+    let size: CGSize
+    let out: Bool
+    var r: CGFloat = 7
+    var plain = false
+    @Environment(\.shellStyle) private var style
+
+    func body(content: Content) -> some View {
+        let rr = RoundedRectangle(cornerRadius: r, style: .continuous)
+        content
+            .environment(\.editGhost, true)
+            .allowsHitTesting(false)
+            .frame(width: size.width, height: size.height)
+            .background { if !plain { rr.fill(.regularMaterial) } }
+            .overlay { if !plain { rr.strokeBorder(out ? Color.red : style.accent, lineWidth: 1.5) } }
+            .shadow(color: .black.opacity(0.35), radius: 8, y: 3)
+            .opacity(out ? 0.5 : 1)
+            .offset(x: at.x, y: at.y)
+            .allowsHitTesting(false)
+            .transaction { $0.animation = nil }
+    }
+}
+
+struct EditHold {
+    private var until = Date.distantPast
+    var busy: Bool { Date() < until }
+    mutating func arm() { until = Date().addingTimeInterval(0.14) }
+}

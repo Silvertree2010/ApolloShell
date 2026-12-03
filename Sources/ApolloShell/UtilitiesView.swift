@@ -39,6 +39,7 @@ struct UtilitiesView: View {
                     .modifier(QACardFrame(kind: kind, edit: edit))
             }
         }
+        .overlay(alignment: .topLeading) { ghost(rows: rows) }
         .coordinateSpace(.named(QAEdit.space))
         .contextMenu {
             if !edit.isOn, let st = LauncherActions.store {
@@ -50,6 +51,23 @@ struct UtilitiesView: View {
         .padding(Self.padding)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func ghost(rows: [[UtilitiesToggleEntry]]) -> some View {
+        if let id = edit.dragging {
+            let at = CGPoint(x: edit.pointer.x - edit.grab.x, y: edit.pointer.y - edit.grab.y)
+            if let k = UtilitiesCardKind(rawValue: id.replacingOccurrences(of: "card:", with: "")), id.hasPrefix("card:") {
+                card(k, rows: rows)
+                    .environment(\.utilitiesCardHeight, CGFloat(UtilitiesMetrics.cardHeight(k, toggleRows: rows.count)))
+                    .modifier(EditGhost(at: at, size: edit.held, out: edit.outside, r: 18))
+            } else if let e = rows.joined().first(where: { $0.id == id }) {
+                let item = UtilitiesToggleItem(entry: e, model: model)
+                QuickToggleButton(icon: item.icon, look: item.look, action: {})
+                    .modifier(EditGhost(at: at, size: edit.held, out: edit.outside,
+                                        r: QuickToggles.cornerRadius(active: false, pressed: false, height: QuickToggleButton.height)))
+            }
+        }
     }
 
     @ViewBuilder
@@ -244,23 +262,11 @@ private struct QuickTogglesCard: View {
                         QAAddMenu(edit: QAEdit.shared)
                     }
                 }
-                VStack(spacing: 8) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        HStack(spacing: 8) {
-                            ForEach(row) { entry in
-                                let item = UtilitiesToggleItem(entry: entry, model: model)
-                                QuickToggleButton(icon: item.icon, look: item.look, action: item.action)
-                                    .modifier(QAToggleFrame(entry: entry, edit: QAEdit.shared))
-                            }
-                            // Kurze letzte Reihe: leere Plaetze, damit jede
-                            // Spalte so breit bleibt wie in den vollen Reihen.
-                            ForEach(row.count..<QuickToggles.columns, id: \.self) { _ in
-                                Color.clear
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: QuickToggleButton.height)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                ToggleGrid(columns: QuickToggles.columns, spacing: 8, height: QuickToggleButton.height) {
+                    ForEach(Array(rows.joined())) { entry in
+                        let item = UtilitiesToggleItem(entry: entry, model: model)
+                        QuickToggleButton(icon: item.icon, look: item.look, action: item.action)
+                            .modifier(QAToggleFrame(entry: entry, edit: QAEdit.shared))
                     }
                 }
             }
@@ -350,5 +356,30 @@ private struct QuickToggleStyle: ButtonStyle {
             .animation(UtilitiesMotion.toggle, value: radius)
             .animation(UtilitiesMotion.toggle, value: active)
             .animation(.easeOut(duration: 0.12), value: hovered)
+    }
+}
+
+private struct ToggleGrid: Layout {
+    let columns: Int
+    let spacing: CGFloat
+    let height: CGFloat
+
+    private func cell(_ w: CGFloat) -> CGFloat {
+        max(0, (w - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? CGFloat(columns) * 60
+        let rows = (subviews.count + columns - 1) / columns
+        return CGSize(width: w, height: rows == 0 ? 0 : CGFloat(rows) * height + CGFloat(rows - 1) * spacing)
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let c = cell(b.width)
+        for (i, v) in subviews.enumerated() {
+            let x = b.minX + CGFloat(i % columns) * (c + spacing)
+            let y = b.minY + CGFloat(i / columns) * (height + spacing)
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: c, height: height))
+        }
     }
 }

@@ -14,6 +14,9 @@ final class BarEdit {
     private(set) var dragging: String?
     private(set) var outside = false
     private(set) var pointer: CGPoint = .zero
+    private(set) var grab: CGPoint = .zero
+    private(set) var held: CGSize = .zero
+    @ObservationIgnored private var hold = EditHold()
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored var depth: CGFloat = 44
 
@@ -134,6 +137,9 @@ final class BarEdit {
     func drag(_ id: String, at loc: CGPoint, horizontal h: Bool) {
         guard let st = store else { return }
         if dragging != id {
+            guard let f = frames[id] else { return }
+            grab = CGPoint(x: loc.x - f.minX, y: loc.y - f.minY)
+            held = f.size
             dragging = id
             selected = nil
         }
@@ -141,7 +147,7 @@ final class BarEdit {
         let cross = h ? loc.y : loc.x
         let out = cross < -50 || cross > depth + 50
         if out != outside { outside = out }
-        if out { return }
+        if out || hold.busy { return }
         let along = h ? loc.x : loc.y
         let all = st.settings.bar.layout.entries
         guard let from = all.firstIndex(where: { $0.id == id }) else { return }
@@ -153,6 +159,7 @@ final class BarEdit {
         }.count
         let dest = k < vis.count ? vis[k].offset : vis[vis.count - 1].offset + 1
         guard dest != from, dest != from + 1 else { return }
+        hold.arm()
         withAnimation(SidebarMotion.spatial) {
             st.settings.bar.layout.move(fromOffsets: IndexSet(integer: from), toOffset: dest)
         }
@@ -237,6 +244,7 @@ struct BarEditFrame: ViewModifier {
         let tint = drag && edit.outside ? Color.red : style.accent
         return content
             .allowsHitTesting(false)
+            .opacity(drag ? 0 : 1)
             .frame(minWidth: h ? 14 : nil, maxWidth: h ? nil : .infinity, minHeight: h ? nil : 14, maxHeight: h ? .infinity : nil)
             .padding(h ? .vertical : .horizontal, 3)
             .background {
@@ -248,7 +256,6 @@ struct BarEditFrame: ViewModifier {
                     .strokeBorder(drag || sel ? tint : Color.primary.opacity(0.6),
                                   style: StrokeStyle(lineWidth: 1.5, dash: drag || sel ? [] : [4, 3]))
             }
-            .opacity(drag && edit.outside ? 0.5 : 1)
             .contentShape(.rect)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(BarEdit.space)) } action: { edit.frames[entry.id] = $0 }
             .onGeometryChange(for: CGFloat.self) { h ? $0.size.width : $0.size.height } action: { len = $0 }
@@ -271,19 +278,11 @@ struct BarEditFrame: ViewModifier {
             .overlay(alignment: .topLeading) {
                 if !drag, len >= 20 { EditMinus(help: String(localized: "Remove"), size: 14, inset: true) { edit.remove(entry.id) } }
             }
-            .offset(drag ? follow : .zero)
             .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },
                                           set: { if !$0, edit.selected == entry.id { edit.selected = nil } }),
                      arrowEdge: side.arrow) {
                 BarEditOptions(store: store, entry: entry, edit: edit)
             }
-    }
-}
-
-extension BarEditFrame {
-    private var follow: CGSize {
-        guard let f = edit.frames[entry.id] else { return .zero }
-        return CGSize(width: edit.pointer.x - f.midX, height: edit.pointer.y - f.midY)
     }
 }
 

@@ -14,6 +14,9 @@ final class QAEdit {
     private(set) var dragging: String?
     private(set) var outside = false
     private(set) var pointer: CGPoint = .zero
+    private(set) var grab: CGPoint = .zero
+    private(set) var held: CGSize = .zero
+    @ObservationIgnored private var hold = EditHold()
     @ObservationIgnored var frames: [String: CGRect] = [:]
     @ObservationIgnored var cardFrames: [UtilitiesCardKind: CGRect] = [:]
     @ObservationIgnored var size: CGSize = .zero
@@ -117,25 +120,40 @@ final class QAEdit {
         p.x < -40 || p.y < -40 || p.x > size.width + 40 || p.y > size.height + 40
     }
 
+    private func start(_ id: String, _ f: CGRect, _ p: CGPoint) {
+        grab = CGPoint(x: p.x - f.minX, y: p.y - f.minY)
+        held = f.size
+        dragging = id
+        selected = nil
+    }
+
     func drag(toggle id: String, at p: CGPoint) {
         guard let st = store else { return }
-        if dragging != id { dragging = id; selected = nil }
+        if dragging != id {
+            guard let f = frames[id] else { return }
+            start(id, f, p)
+        }
         pointer = p
         let o = isOut(p)
         if o != outside { outside = o }
-        if o { return }
-        guard let t = frames.first(where: { $0.key != id && $0.value.contains(p) })?.key else { return }
+        if o || hold.busy { return }
+        let l = st.settings.utilities.layout
+        guard let t = frames.first(where: { $0.key != id && $0.value.contains(p) && l[toggle: $0.key] != nil })?.key else { return }
+        hold.arm()
         withAnimation(UtilitiesMotion.toggle) { st.settings.utilities.layout.moveToggle(id, onto: t) }
     }
 
     func drag(card k: UtilitiesCardKind, at p: CGPoint) {
         guard let st = store else { return }
         let key = "card:" + k.rawValue
-        if dragging != key { dragging = key; selected = nil }
+        if dragging != key {
+            guard let f = cardFrames[k] else { return }
+            start(key, f, p)
+        }
         pointer = p
         let o = isOut(p)
         if o != outside { outside = o }
-        if o { return }
+        if o || hold.busy { return }
         let all = st.settings.utilities.layout.cards
         guard let from = all.firstIndex(where: { $0.kind == k }) else { return }
         let vis = all.enumerated().filter { $0.element.kind != k && $0.element.enabled && cardFrames[$0.element.kind] != nil }
@@ -143,6 +161,7 @@ final class QAEdit {
         let n = vis.filter { cardFrames[$0.element.kind]!.midY < p.y }.count
         let dest = n < vis.count ? vis[n].offset : vis[vis.count - 1].offset + 1
         guard dest != from, dest != from + 1 else { return }
+        hold.arm()
         withAnimation(UtilitiesMotion.toggle) {
             st.settings.utilities.layout.moveCards(fromOffsets: IndexSet(integer: from), toOffset: dest)
         }
@@ -244,16 +263,17 @@ struct QACardFrame: ViewModifier {
     let kind: UtilitiesCardKind
     let edit: QAEdit
     @Environment(\.shellStyle) private var style
+    @Environment(\.editGhost) private var ghost
 
     func body(content: Content) -> some View {
-        if edit.isOn {
+        if edit.isOn && !ghost {
             let key = "card:" + kind.rawValue
             let d = edit.dragging == key
             let tint = d && edit.outside ? Color.red : style.accent
             content
                 .allowsHitTesting(kind == .quickToggles)
+                .opacity(d ? 0 : 1)
                 .overlay { QADash(on: d, tint: tint, r: 22).padding(-4) }
-                .opacity(d && edit.outside ? 0.5 : 1)
                 .contentShape(.rect)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(QAEdit.space)) } action: { edit.cardFrames[kind] = $0 }
                 .onDisappear { edit.cardFrames[kind] = nil }
@@ -265,8 +285,6 @@ struct QACardFrame: ViewModifier {
                 .contextMenu {
                     Button("Hide Card") { hide() }
                 }
-                .offset(d ? follow(edit.cardFrames[kind]) : .zero)
-                .zIndex(d ? 2 : 0)
                 .overlay(alignment: .topLeading) {
                     EditMinus(help: String(localized: "Hide Card")) { hide() }
                 }
@@ -284,19 +302,19 @@ struct QAToggleFrame: ViewModifier {
     let entry: UtilitiesToggleEntry
     let edit: QAEdit
     @Environment(\.shellStyle) private var style
+    @Environment(\.editGhost) private var ghost
 
     func body(content: Content) -> some View {
-        if edit.isOn {
+        if edit.isOn && !ghost {
             let d = edit.dragging == entry.id
             let s = edit.selected == entry.id
             let tint = d && edit.outside ? Color.red : style.accent
             content
                 .allowsHitTesting(false)
+                .opacity(d ? 0 : 1)
                 .overlay { QADash(on: d || s, tint: tint) }
-                .opacity(d && edit.outside ? 0.5 : 1)
                 .contentShape(.rect)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(QAEdit.space)) } action: { edit.frames[entry.id] = $0 }
-                .onDisappear { edit.frames[entry.id] = nil }
                 .gesture(
                     DragGesture(minimumDistance: 3, coordinateSpace: .named(QAEdit.space))
                         .onChanged { edit.drag(toggle: entry.id, at: $0.location) }
@@ -306,8 +324,6 @@ struct QAToggleFrame: ViewModifier {
                 .contextMenu {
                     Button("Remove", role: .destructive) { edit.remove(entry.id) }
                 }
-                .offset(d ? follow(edit.frames[entry.id]) : .zero)
-                .zIndex(d ? 2 : 0)
                 .popover(isPresented: Binding(get: { edit.selected == entry.id && edit.dragging == nil },
                                               set: { if !$0, edit.selected == entry.id { edit.selected = nil } }),
                          arrowEdge: .top) {
@@ -322,13 +338,6 @@ struct QAToggleFrame: ViewModifier {
             content
         }
     }
-}
-
-@MainActor
-private func follow(_ f: CGRect?) -> CGSize {
-    guard let f else { return .zero }
-    let p = QAEdit.shared.pointer
-    return CGSize(width: p.x - f.midX, height: p.y - f.midY)
 }
 
 struct QAAddMenu: View {
@@ -365,3 +374,4 @@ struct QAEditOptions: View {
         }
     }
 }
+

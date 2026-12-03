@@ -34,7 +34,14 @@ struct SidebarContent: View {
                 BarModuleView(entry: entry, context: context)
                     .modifier(BarEditFrame(entry: entry, store: settings, edit: edit))
                     .layoutValue(key: BarFlexible.self, value: entry.flexible)
-                    .zIndex(edit.dragging == entry.id ? 2 : entry.kind == .gap ? 1 : 0)
+                    .zIndex(entry.kind == .gap ? 1 : 0)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let id = edit.dragging, let e = entries.first(where: { $0.id == id }) {
+                BarModuleView(entry: e, context: context)
+                    .modifier(EditGhost(at: CGPoint(x: edit.pointer.x - edit.grab.x, y: edit.pointer.y - edit.grab.y),
+                                        size: edit.held, out: edit.outside))
             }
         }
         .coordinateSpace(.named(BarEdit.space))
