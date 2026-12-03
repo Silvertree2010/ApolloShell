@@ -55,7 +55,7 @@ final class BarEdit {
         let c = NotificationCenter.default
         obs = [
             c.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.place(show: false) }
+                MainActor.assumeIsolated { _ = self?.place(show: false) }
             },
             NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.done() }
