@@ -420,22 +420,29 @@ final class SidebarDockModel {
         let viewer = UserDefaults.standard.string(forKey: "NSFileViewer")
         switch ProviderFileManager.reveal(fileManager: fileManagerID, systemFileViewer: viewer) {
         case .selectInFileViewer:
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            Self.offMain { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case .openFolder(let id):
             guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
                 // Eben deinstalliert: lieber im Systemviewer als gar nicht.
-                NSWorkspace.shared.activateFileViewerSelecting([url])
+                Self.offMain { NSWorkspace.shared.activateFileViewerSelecting([url]) }
                 return
             }
-            let configuration = NSWorkspace.OpenConfiguration()
-            configuration.activates = true
-            NSWorkspace.shared.open([url.deletingLastPathComponent()], withApplicationAt: app,
-                                    configuration: configuration) { [log] _, error in
-                if let error {
-                    log.error("Dock: Ordner nicht gezeigt: \((error as NSError).code, privacy: .public)")
+            let log = log
+            Self.offMain {
+                let configuration = NSWorkspace.OpenConfiguration()
+                configuration.activates = true
+                NSWorkspace.shared.open([url.deletingLastPathComponent()], withApplicationAt: app,
+                                        configuration: configuration) { _, error in
+                    if let error {
+                        log.error("Dock: Ordner nicht gezeigt: \((error as NSError).code, privacy: .public)")
+                    }
                 }
             }
         }
+    }
+
+    private nonisolated static func offMain(_ work: @escaping @Sendable () -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async(execute: work)
     }
 
     /// Fuer "In … zeigen" im Dock-Menue: der Dateimanager oben.
@@ -454,11 +461,14 @@ final class SidebarDockModel {
             let id = entry.bundleID
             Timer.once(after: 15, owner: self) { _ = $0.launching.remove(id) }
         }
-        let configuration = NSWorkspace.OpenConfiguration()
-        configuration.activates = true
-        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { [log] _, error in
-            if let error {
-                log.error("Dock: Start fehlgeschlagen: \((error as NSError).code, privacy: .public)")
+        let log = log
+        Self.offMain {
+            let configuration = NSWorkspace.OpenConfiguration()
+            configuration.activates = true
+            NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+                if let error {
+                    log.error("Dock: Start fehlgeschlagen: \((error as NSError).code, privacy: .public)")
+                }
             }
         }
     }
