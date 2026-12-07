@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-07
+
+### Fixed
+
+- Opening the launcher no longer freezes the shell when macOS hangs while
+  checking an app. The app list is now scanned off the main thread, and app
+  names come from the bundle's Info.plist and localization instead of a
+  file system name lookup.
+
 ## [0.2.2] - 2026-12-07
 
 ### Fixed
