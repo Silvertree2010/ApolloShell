@@ -52,7 +52,10 @@ final class NexusPinnedModel {
     /// pinned.json lesen.
     func reload() {
         guard live else { return }
-        setApps(AppCatalog().scan())
+        Task { [weak self] in
+            let apps = await AppCatalog().scanOffMain()
+            self?.setApps(apps)
+        }
         let data = ShellFiles.read(url)
         // Kaputt (von Hand bearbeitet): aufheben, bevor das naechste
         // Anheften die leere Liste darueber schreibt.

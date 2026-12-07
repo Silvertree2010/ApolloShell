@@ -48,7 +48,10 @@ final class NexusProvidersModel {
     /// Beim Oeffnen von Nexus: Apps suchen (einige ms, wie der Launcher).
     func reload() {
         guard live else { return }
-        setApps(AppCatalog().scan())
+        Task { [weak self] in
+            let apps = await AppCatalog().scanOffMain()
+            self?.setApps(apps)
+        }
     }
 
     private func setApps(_ scanned: [AppEntry]) {

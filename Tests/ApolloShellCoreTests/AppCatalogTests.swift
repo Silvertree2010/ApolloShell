@@ -72,4 +72,30 @@ struct AppCatalogTests {
         let missing = URL(fileURLWithPath: "/gibt/es/nicht-\(UUID().uuidString)")
         #expect(AppCatalog(roots: [missing]).scan().isEmpty)
     }
+
+    @Test("Name kommt aus dem Dateinamen, ohne Rueckfrage beim System")
+    func nameFromFile() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Visual Studio Code.app")
+        #expect(AppCatalog.name(of: app, info: ["CFBundleName": "Code"]) == "Visual Studio Code")
+        #expect(AppCatalog.name(of: app, info: nil) == "Visual Studio Code")
+    }
+
+    @Test("lokalisierter Name nur, wenn der Dateiname dem Bundle-Namen entspricht")
+    func localizedName() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Settings.app")
+        let res = app.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: res, withIntermediateDirectories: true)
+        let lang = Bundle.preferredLocalizations(from: ["en", "de", "fr"]).first ?? "en"
+        let table: [String: Any] = [lang: ["CFBundleDisplayName": "Localized Settings"]]
+        let data = try PropertyListSerialization.data(fromPropertyList: table, format: .binary, options: 0)
+        try data.write(to: res.appendingPathComponent("InfoPlist.loctable"))
+        #expect(AppCatalog.name(of: app, info: ["CFBundleDisplayName": "Settings"]) == "Localized Settings")
+        let renamed = root.appendingPathComponent("Mine.app")
+        try FileManager.default.moveItem(at: app, to: renamed)
+        #expect(AppCatalog.name(of: renamed, info: ["CFBundleDisplayName": "Settings"]) == "Mine")
+    }
 }

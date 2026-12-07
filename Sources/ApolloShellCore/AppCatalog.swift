@@ -35,6 +35,10 @@ public struct AppCatalog: Sendable {
         return unique.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    public func scanOffMain() async -> [AppEntry] {
+        await Task.detached(priority: .userInitiated) { self.scan() }.value
+    }
+
     private func collect(in directory: URL, depth: Int, into found: inout [AppEntry]) {
         let fm = FileManager.default
         guard let items = try? fm.contentsOfDirectory(
@@ -54,16 +58,38 @@ public struct AppCatalog: Sendable {
     }
 
     private static func entry(for app: URL) -> AppEntry {
-        var name = FileManager.default.displayName(atPath: app.path)
-        if name.hasSuffix(".app") { name.removeLast(4) }
-        return AppEntry(name: name, url: app, bundleID: bundleID(of: app))
+        let info = infoPlist(of: app)
+        return AppEntry(name: name(of: app, info: info), url: app, bundleID: info?["CFBundleIdentifier"] as? String)
     }
 
-    private static func bundleID(of app: URL) -> String? {
-        let plist = app.appendingPathComponent("Contents/Info.plist")
-        guard let data = try? Data(contentsOf: plist),
-              let dict = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
-        else { return nil }
-        return dict["CFBundleIdentifier"] as? String
+    static func name(of app: URL, info: [String: Any]?) -> String {
+        var file = app.lastPathComponent
+        if file.hasSuffix(".app") { file.removeLast(4) }
+        guard let info else { return file }
+        let key = info["CFBundleDisplayName"] is String ? "CFBundleDisplayName" : "CFBundleName"
+        guard let base = info[key] as? String, base == file else { return file }
+        let loc = localizedInfo(of: app)
+        return (loc?[key + "-macos"] ?? loc?[key]) as? String ?? base
+    }
+
+    private static func localizedInfo(of app: URL) -> [String: Any]? {
+        let res = app.appendingPathComponent("Contents/Resources")
+        if let d = plist(res.appendingPathComponent("InfoPlist.loctable")),
+           let lang = Bundle.preferredLocalizations(from: Array(d.keys)).first {
+            return d[lang] as? [String: Any]
+        }
+        guard let items = try? FileManager.default.contentsOfDirectory(atPath: res.path) else { return nil }
+        let langs = items.filter { $0.hasSuffix(".lproj") }.map { String($0.dropLast(6)) }
+        guard let lang = Bundle.preferredLocalizations(from: langs).first else { return nil }
+        return plist(res.appendingPathComponent("\(lang).lproj/InfoPlist.strings"))
+    }
+
+    private static func infoPlist(of app: URL) -> [String: Any]? {
+        plist(app.appendingPathComponent("Contents/Info.plist"))
+    }
+
+    private static func plist(_ url: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        return try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
     }
 }

@@ -99,7 +99,7 @@ struct NexusBarAppPicker: View {
         }
         .task {
             guard apps.isEmpty else { return }
-            apps = AppCatalog().scan()
+            apps = await AppCatalog().scanOffMain()
                 .filter { $0.bundleID != nil }
                 .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }

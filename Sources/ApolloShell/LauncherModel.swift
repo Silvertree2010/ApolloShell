@@ -48,6 +48,12 @@ final class LauncherModel {
         openCount += 1
     }
 
+    func update(_ apps: [AppEntry]) {
+        guard apps != all else { return }
+        all = apps
+        applyFilter()
+    }
+
     func moveSelection(by delta: Int) {
         guard !results.isEmpty else { return }
         var i = selectedIndex

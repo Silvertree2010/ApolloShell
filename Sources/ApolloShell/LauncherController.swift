@@ -31,6 +31,8 @@ final class LauncherController {
     /// dort wo der Zeiger steht.
     private let drawer: EdgeDrawer<LauncherView>
     private var ownLaunches: [String: Date] = [:]
+    private var apps: [AppEntry] = []
+    private var scanning = false
 
     init() {
         drawer = EdgeDrawer(edge: .bottom, size: Self.size, cornerRadius: Self.cornerRadius,
@@ -38,12 +40,27 @@ final class LauncherController {
         drawer.onOpen = { [weak self] in
             guard let self else { return }
             self.fit()
-            self.model.reload(self.catalog.scan(), usage: self.usage.stats, pinned: PinnedApps.load())
+            self.model.reload(self.apps, usage: self.usage.stats, pinned: PinnedApps.load())
+            self.rescan()
         }
         model.onActivate = { [weak self] item in self?.activate(item) }
         model.onClose = { [weak self] in self?.close() }
         model.onRightClick = { [weak self] app, view in self?.showMenu(for: app, at: view) }
         observeAppLaunches()
+        rescan()
+    }
+
+    private func rescan() {
+        guard !scanning else { return }
+        scanning = true
+        let catalog = catalog
+        Task { [weak self] in
+            let fresh = await catalog.scanOffMain()
+            guard let self else { return }
+            self.scanning = false
+            self.apps = fresh
+            self.model.update(fresh)
+        }
     }
 
     var isOpen: Bool { drawer.isOpen }
