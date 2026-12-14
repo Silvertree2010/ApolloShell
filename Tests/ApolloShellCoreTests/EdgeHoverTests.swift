@@ -48,11 +48,15 @@ struct EdgeHoverTests {
     @Test("Bereich unten rechts: Rand ja, Ecke fuer die Schnellnotiz frei")
     func bottomRightArea() {
         let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
-        let closed = EdgeHoverArea.bottomRight(screen: screen, width: 430, height: 217, margin: 25, open: false)
+        let closed = EdgeHoverArea.bottomRight(screen: screen, width: 430, height: 217, margin: 25, open: false,
+                                               corners: HotCorners([.bottomRight: 14]))
         #expect(closed.contains(CGPoint(x: 1500, y: 0)))
         #expect(closed.contains(CGPoint(x: 1274, y: 1)))
         #expect(!closed.contains(CGPoint(x: 1260, y: 0)))
         #expect(!closed.contains(CGPoint(x: 1720, y: 0)))
+        #expect(!closed.contains(CGPoint(x: 1700, y: 0)))
+        let free = EdgeHoverArea.bottomRight(screen: screen, width: 430, height: 217, margin: 25, open: false)
+        #expect(free.contains(CGPoint(x: 1727, y: 0)))
         #expect(!closed.contains(CGPoint(x: 1500, y: 10)))
 
         let open = EdgeHoverArea.bottomRight(screen: screen, width: 430, height: 217, margin: 25, open: true)

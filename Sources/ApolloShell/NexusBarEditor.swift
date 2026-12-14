@@ -59,6 +59,15 @@ private struct NexusBarPlacementSection: View {
                 NexusSettingRow("bar.overMenu", store)
             }
             NexusSettingRow("bar.clear", store)
+            if MacFeatureWatch.shared.windowManager.stripCovered(by: store.settings.bar.side) {
+                HStack {
+                    Label("Stage Manager shows recent apps on the left edge, under the bar.",
+                          systemImage: "rectangle.leadinghalf.inset.filled")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Move Bar Right") { store.settings.bar.side = .right }
+                }
+            }
         }
     }
 }

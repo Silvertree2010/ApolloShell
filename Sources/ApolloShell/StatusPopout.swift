@@ -99,7 +99,7 @@ final class StatusPopout {
             if model.isOpen, !byHover || (model.shown == .stack && model.stack?.id == st.id) { return }
             let fast = model.isOpen && model.shown == .stack
             let w = DispatchWorkItem { [weak self] in
-                guard let self, self.over == key else { return }
+                guard let self, self.over == key, !MacFeatureWatch.shared.cornerReserved(at: NSEvent.mouseLocation) else { return }
                 self.byHover = true
                 self.showStack(st, fr)
             }
@@ -119,7 +119,8 @@ final class StatusPopout {
         if model.isOpen, !byHover || model.shown == kind { return }
         let fast = model.isOpen
         let w = DispatchWorkItem { [weak self] in
-            guard let self, self.over == key, let r = self.model.iconFrames[kind] else { return }
+            guard let self, self.over == key, let r = self.model.iconFrames[kind],
+                  !MacFeatureWatch.shared.cornerReserved(at: NSEvent.mouseLocation) else { return }
             let anchor = self.along(r)
             if self.model.isOpen {
                 withAnimation(StatusPopoutMotion.spatial) { self.model.show(kind, anchorY: anchor) }
