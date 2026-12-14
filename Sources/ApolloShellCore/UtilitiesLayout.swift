@@ -17,14 +17,25 @@ import Foundation
 /// umbenennen, hoechstens neue dazu.
 public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case keepAwake, audio, quickToggles
+    case sensors, drives, mixer
 
     public var id: Self { self }
+
+    public var enabledByDefault: Bool {
+        switch self {
+        case .keepAwake, .audio, .quickToggles: true
+        case .sensors, .drives, .mixer: false
+        }
+    }
 
     public var title: String {
         switch self {
         case .keepAwake: KeepAwakeText.title
         case .audio: UtilitiesAudioText.title
         case .quickToggles: UtilitiesToggleText.cardTitle
+        case .sensors: String(localized: "Temperatures")
+        case .drives: String(localized: "Drives")
+        case .mixer: String(localized: "App Volume")
         }
     }
 
@@ -33,6 +44,9 @@ public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifi
         case .keepAwake: "Keep the Mac awake, even with the lid closed if you want."
         case .audio: "Volume, mute, output and input."
         case .quickToggles: "Switches and actions, five per row."
+        case .sensors: "Temperatures and fan speed, display only."
+        case .drives: "Space per volume, eject external ones."
+        case .mixer: "Apps playing sound, mute each one."
         }
     }
 
@@ -41,6 +55,9 @@ public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifi
         case .keepAwake: "cup.and.saucer.fill"
         case .audio: "speaker.wave.2.fill"
         case .quickToggles: "square.grid.3x3.fill"
+        case .sensors: "thermometer.medium"
+        case .drives: "externaldrive.fill"
+        case .mixer: "slider.vertical.3"
         }
     }
 }
@@ -53,7 +70,11 @@ public struct UtilitiesCardEntry: Codable, Equatable, Identifiable, Sendable {
 
     public var id: UtilitiesCardKind { kind }
 
-    public init(_ kind: UtilitiesCardKind, enabled: Bool = true) {
+    public init(_ kind: UtilitiesCardKind) {
+        self.init(kind, enabled: kind.enabledByDefault)
+    }
+
+    public init(_ kind: UtilitiesCardKind, enabled: Bool) {
         self.kind = kind
         self.enabled = enabled
     }
@@ -101,6 +122,7 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
     // Neu dazu.
     case displaySleep, hideApps
     case openApp, openLink, runShortcut
+    case muteOutput, ejectAll, sleepNow, screenSaver
 
     public var id: Self { self }
 
@@ -112,7 +134,9 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
     public var group: UtilitiesToggleGroup {
         switch self {
         case .wifi, .microphone, .bluetooth, .darkMode, .nightShift: .switches
+        case .muteOutput: .switches
         case .screenshot, .showDesktop, .colorPicker, .lockScreen, .settings, .displaySleep, .hideApps: .actions
+        case .ejectAll, .sleepNow, .screenSaver: .actions
         case .openApp, .openLink, .runShortcut: .custom
         }
     }
@@ -134,6 +158,10 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: "Open App"
         case .openLink: "Open Link"
         case .runShortcut: "Shortcut"
+        case .muteOutput: "Mute"
+        case .ejectAll: "Eject All"
+        case .sleepNow: "Sleep"
+        case .screenSaver: "Screen Saver"
         }
     }
 
@@ -155,6 +183,10 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: "Launches a chosen app or brings it to the front."
         case .openLink: "Opens an address in the default browser."
         case .runShortcut: "Runs a shortcut, e.g. to toggle a Focus."
+        case .muteOutput: "Mute the sound output."
+        case .ejectAll: "Ejects every external drive."
+        case .sleepNow: "Puts the Mac to sleep."
+        case .screenSaver: "Starts the screen saver."
         }
     }
 
@@ -177,6 +209,10 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: UtilitiesAppOptions.fallbackSymbol
         case .openLink: UtilitiesLinkOptions.fallbackSymbol
         case .runShortcut: UtilitiesShortcutOptions.fallbackSymbol
+        case .muteOutput: "speaker.slash.fill"
+        case .ejectAll: "eject.fill"
+        case .sleepNow: "powersleep"
+        case .screenSaver: "sparkles.tv"
         }
     }
 }
@@ -290,6 +326,7 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
     case openApp(UtilitiesAppOptions)
     case openLink(UtilitiesLinkOptions)
     case runShortcut(UtilitiesShortcutOptions)
+    case muteOutput, ejectAll, sleepNow, screenSaver
 
     /// Mit den Vorgaben der Art.
     public init(_ kind: UtilitiesToggleKind) {
@@ -315,6 +352,10 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
         case .openApp: .openApp(Self.decoded(c, forKey: .options, default: .init()))
         case .openLink: .openLink(Self.decoded(c, forKey: .options, default: .init()))
         case .runShortcut: .runShortcut(Self.decoded(c, forKey: .options, default: .init()))
+        case .muteOutput: .muteOutput
+        case .ejectAll: .ejectAll
+        case .sleepNow: .sleepNow
+        case .screenSaver: .screenSaver
         }
     }
 
@@ -335,6 +376,10 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
         case .openApp: .openApp
         case .openLink: .openLink
         case .runShortcut: .runShortcut
+        case .muteOutput: .muteOutput
+        case .ejectAll: .ejectAll
+        case .sleepNow: .sleepNow
+        case .screenSaver: .screenSaver
         }
     }
 
@@ -597,6 +642,21 @@ public enum UtilitiesMetrics {
     public static let toggleRowSpacing = 8.0
     /// Hinweis, wenn nichts eingeblendet ist: eine Zeile wie "Keep Awake".
     public static let emptyCardHeight = 68.0
+    public static let headerHeight = 17.0
+    public static let headerSpacing = 10.0
+    public static let sensorTileHeight = 50.0
+    public static let listRowHeight = 30.0
+    public static let listRowSpacing = 6.0
+    public static let driveRows = 3
+    public static let mixerRows = 4
+
+    public static var sensorsHeight: Double { 2 * cardPadding + headerHeight + headerSpacing + sensorTileHeight }
+    public static var drivesHeight: Double { listCardHeight(rows: driveRows) }
+    public static var mixerHeight: Double { listCardHeight(rows: mixerRows) }
+
+    public static func listCardHeight(rows: Int) -> Double {
+        2 * cardPadding + headerHeight + headerSpacing + Double(rows) * listRowHeight + Double(rows - 1) * listRowSpacing
+    }
 
     public static func toggleCardHeight(rows: Int) -> Double {
         let rows = max(rows, 1)
@@ -609,6 +669,9 @@ public enum UtilitiesMetrics {
         case .keepAwake: keepAwakeHeight
         case .audio: audioHeight
         case .quickToggles: toggleCardHeight(rows: toggleRows)
+        case .sensors: sensorsHeight
+        case .drives: drivesHeight
+        case .mixer: mixerHeight
         }
     }
 }
@@ -659,7 +722,7 @@ public enum UtilitiesPreset: String, CaseIterable, Identifiable, Sendable {
             UtilitiesLayout(toggles: [
                 .wifi, .microphone, .bluetooth, .darkMode, .nightShift,
                 .screenshot, .showDesktop, .colorPicker, .lockScreen, .displaySleep,
-                .hideApps, .settings,
+                .hideApps, .muteOutput, .ejectAll, .sleepNow, .screenSaver, .settings,
             ].map { UtilitiesToggleEntry($0) })
         }
     }
@@ -715,6 +778,24 @@ extension QuickToggles {
     public static let displaySleep = QuickToggleLook(
         symbol: UtilitiesToggleText.displaySleepSymbol, active: false, enabled: true,
         help: String(localized: "Turn Off Display")
+    )
+
+    public static func muteOutput(muted: Bool) -> QuickToggleLook {
+        QuickToggleLook(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", active: muted, enabled: true,
+                        help: muted ? String(localized: "Sound Muted") : String(localized: "Mute Sound"))
+    }
+
+    public static func ejectAll(count: Int) -> QuickToggleLook {
+        QuickToggleLook(symbol: "eject.fill", active: false, enabled: count > 0,
+                        help: count > 0 ? String(localized: "Eject \(count) Drives") : String(localized: "No External Drives"))
+    }
+
+    public static let sleepNow = QuickToggleLook(
+        symbol: "powersleep", active: false, enabled: true, help: String(localized: "Sleep Now")
+    )
+
+    public static let screenSaver = QuickToggleLook(
+        symbol: "sparkles.tv", active: false, enabled: true, help: String(localized: "Start Screen Saver")
     )
 
     public static func hideApps(_ options: UtilitiesHideAppsOptions) -> QuickToggleLook {

@@ -13,7 +13,8 @@ struct UtilitiesLayoutTests {
     }
 
     private func cards(_ layout: UtilitiesLayout?) -> [String] {
-        layout?.cards.map { "\($0.kind.rawValue)\($0.enabled ? "" : "-aus")" } ?? ["<nicht lesbar>"]
+        layout?.cards.filter { $0.enabled || $0.kind.enabledByDefault }
+            .map { "\($0.kind.rawValue)\($0.enabled ? "" : "-aus")" } ?? ["<nicht lesbar>"]
     }
 
     private static let standardKinds = ["wifi", "microphone", "bluetooth", "darkMode", "nightShift",
@@ -127,7 +128,7 @@ struct UtilitiesLayoutTests {
          ["microphone", "bluetooth", "wifi", "displaySleep", "settings"]),
         (UtilitiesPreset.everything, ["keepAwake", "audio", "quickToggles"],
          ["wifi", "microphone", "bluetooth", "darkMode", "nightShift", "screenshot", "showDesktop", "colorPicker",
-          "lockScreen", "displaySleep", "hideApps", "settings"]),
+          "lockScreen", "displaySleep", "hideApps", "muteOutput", "ejectAll", "sleepNow", "screenSaver", "settings"]),
     ])
     func presetOrder(preset: UtilitiesPreset, expectedCards: [String], expectedToggles: [String]) {
         #expect(cards(preset.layout) == expectedCards)
@@ -265,7 +266,7 @@ struct UtilitiesLayoutTests {
 
     @Test("Hoehe je Vorlage aus den Massen", arguments: [
         (UtilitiesPreset.standard, 426.0), (UtilitiesPreset.minimal, 137.0), (UtilitiesPreset.audio, 290.0),
-        (UtilitiesPreset.everything, 482.0),
+        (UtilitiesPreset.everything, 538.0),
     ])
     func presetHeight(preset: UtilitiesPreset, height: Double) {
         #expect(preset.layout.panelHeight == height)

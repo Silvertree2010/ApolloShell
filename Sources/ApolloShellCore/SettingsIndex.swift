@@ -331,7 +331,8 @@ public enum SettingsIndex {
         ln("keys.presets", "hotKeys", "Presets", "Shortcut Presets", "", ["hyper", "karabiner", "f20"]),
 
         ln("bar.blocks", "bar", "Building Blocks", "Building Blocks", "",
-           ["dock", "spaces", "clock", "status", "wifi", "bluetooth", "battery", "sound", "weather", "media", "gap", "app button", "power", "icon size", "smart groups", "window previews", "app badges", "badges"]),
+           ["dock", "spaces", "clock", "status", "wifi", "bluetooth", "battery", "sound", "weather", "media", "gap", "app button", "power", "icon size", "smart groups", "window previews", "app badges", "badges",
+            "temperature", "fan", "fans", "sensors", "disk", "storage", "cpu"]),
         ln("bar.screens", "bar", "Screens", "Screens", "", ["display", "monitor", "external"]),
         ch("bar.side", "bar", "Placement", "Position", "", ["left", "right", "top", "bottom", "edge", "side", "horizontal"],
            [("left", "Left"), ("right", "Right"), ("top", "Top"), ("bottom", "Bottom")],
@@ -345,7 +346,8 @@ public enum SettingsIndex {
            ["tiling", "window manager", "overlap"], { $0.bar.keepWindowsClear }, { $0.bar.keepWindowsClear = $1 }),
 
         ln("qa.cards", "utilities", "Cards", "Quick Actions Cards", "",
-           ["utilities", "keep awake", "focus", "shortcut", "toggle", "sound", "control center"]),
+           ["utilities", "keep awake", "focus", "shortcut", "toggle", "sound", "control center", "temperature", "fan",
+            "drives", "eject", "volume mixer", "app volume", "mute app", "sleep", "screen saver"]),
 
         ch("bar.fullscreen", "bar", "Behavior", "Visibility", "",
            ["fullscreen", "full screen", "games", "video", "hide"],
@@ -377,7 +379,7 @@ public enum SettingsIndex {
         ln("launcher.clipignore", "launcher", "Clipboard", "Ignored Apps", "",
            ["password", "1password", "bitwarden", "keychain", "privacy", "exclude"]),
 
-        ln("dash.edit", "dashboard", "Pages", "Edit Dashboard", "", ["widgets", "bento", "pages", "layout"]),
+        ln("dash.edit", "dashboard", "Pages", "Edit Dashboard", "", ["widgets", "bento", "pages", "layout", "sensors", "temperature", "fans", "drives"]),
         ln("dash.weather", "dashboard", "Weather Source", "Weather Source", "", ["open-meteo", "met norway", "yr", "wttr", "forecast"]),
 
         tg("lyrics.on", "lyrics", "Lyrics", "Lyrics",

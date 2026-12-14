@@ -66,6 +66,7 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
     case recentFiles = "files.recent"
     case clipboard, sun, drives
     case lyrics
+    case sensors
 
     public var id: Self { self }
 
@@ -99,6 +100,7 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .sun: String(localized: "Sun and Moon")
         case .drives: String(localized: "Drives")
         case .lyrics: String(localized: "Lyrics")
+        case .sensors: String(localized: "Sensors")
         case .weather, .user, .clock, .calendar, .resources, .media: ""
         }
     }
@@ -125,6 +127,7 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .sun: "sun.horizon"
         case .drives: "externaldrive"
         case .lyrics: "quote.bubble"
+        case .sensors: "thermometer.medium"
         case .weather, .user, .clock, .calendar, .resources, .media: "questionmark"
         }
     }
@@ -203,6 +206,8 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
             return [.flexible(200, w, top), .flexible(200, w, bottom), .flexible(200, w, h)]
         case .networkInfo, .sun:
             return [.flexible(230, w, top), .flexible(200, w, bottom)]
+        case .sensors:
+            return [.flexible(230, w, top), .flexible(230, w, bottom)]
         case .recentFiles, .clipboard:
             return [.flexible(260, w, top), .flexible(230, w, bottom), .flexible(230, w, h)]
         case .weather, .user, .clock, .calendar, .resources, .media: return []
@@ -228,7 +233,7 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
         case .apps: [.standard, .list]
         case .recentFiles: [.standard, .grid]
         case .networkInfo, .sun: [.standard, .minimal]
-        case .photos, .clipboard, .drives, .lyrics: [.standard]
+        case .photos, .clipboard, .drives, .lyrics, .sensors: [.standard]
         }
     }
 

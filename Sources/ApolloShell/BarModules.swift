@@ -460,6 +460,9 @@ extension BarModuleKind {
         case .cpu: .orange
         case .weather: .cyan
         case .mediaButton: .pink
+        case .temperature: .red
+        case .fans: .mint
+        case .disk: .gray
         }
     }
 }

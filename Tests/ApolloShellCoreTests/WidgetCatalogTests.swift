@@ -26,6 +26,7 @@ struct WidgetCatalogTests {
             "performance.memory", "performance.battery",
             "weather.hero", "weather.hourly", "weather.daily", "media.player",
             "timer", "apps", "photos", "network.info", "files.recent", "clipboard", "sun", "drives", "lyrics",
+            "sensors",
         ])
     }
 

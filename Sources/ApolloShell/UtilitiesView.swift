@@ -76,6 +76,9 @@ struct UtilitiesView: View {
         case .keepAwake: KeepAwakeCard(model: model)
         case .audio: UtilitiesAudioCard(model: model)
         case .quickToggles: QuickTogglesCard(model: model, rows: rows)
+        case .sensors: UtilitiesSensorsCard(model: .shared)
+        case .drives: UtilitiesDrivesCard(model: UtilitiesDrives.shared)
+        case .mixer: UtilitiesMixerCard(model: .shared)
         }
     }
 }

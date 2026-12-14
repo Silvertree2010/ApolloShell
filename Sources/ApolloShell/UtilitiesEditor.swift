@@ -147,6 +147,9 @@ extension UtilitiesCardKind {
         case .keepAwake: .brown
         case .audio: .pink
         case .quickToggles: .blue
+        case .sensors: .red
+        case .drives: .gray
+        case .mixer: .pink
         }
     }
 }
