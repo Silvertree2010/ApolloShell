@@ -216,3 +216,55 @@ import Testing
         #expect(ShellSettings.load(from: s.encoded()).mode == .bar)
     }
 }
+
+@Suite struct ProfileTests {
+    @Test func saveApplyAndRemove() {
+        var s = ShellSettings.firstLaunch
+        let p = ProfileRules.save("Work", from: &s)
+        s.bar.side = .top
+        s.features.dashboard = false
+        ProfileRules.apply(p.id, to: &s)
+        #expect(s.bar.side == .left && s.features.dashboard)
+        #expect(s.profiles.active == p.id)
+        s.bar.side = .right
+        ProfileRules.update(p.id, from: &s)
+        #expect(s.profiles.list.first?.snap.bar.side == .right)
+        ProfileRules.remove(p.id, from: &s)
+        #expect(s.profiles.list.isEmpty && s.profiles.active == nil)
+    }
+
+    @Test func automaticSwitchRestoresAfterwards() {
+        var s = ShellSettings.firstLaunch
+        s.bar.side = .bottom
+        var p = ProfileRules.save("Desk", from: &s)
+        s.profiles.list[0].trigger = .display
+        s.profiles.list[0].display = "Studio#1"
+        p = s.profiles.list[0]
+        s.bar.side = .left
+        ProfileRules.step(&s, focus: false, displays: ["Built-in"])
+        #expect(s.bar.side == .left && s.profiles.restore == nil)
+        ProfileRules.step(&s, focus: false, displays: ["Built-in", "Studio#1"])
+        #expect(s.bar.side == .bottom && s.profiles.active == p.id && s.profiles.restore != nil)
+        ProfileRules.step(&s, focus: false, displays: ["Built-in", "Studio#1"])
+        #expect(s.bar.side == .bottom)
+        ProfileRules.step(&s, focus: false, displays: ["Built-in"])
+        #expect(s.bar.side == .left && s.profiles.active == nil && s.profiles.restore == nil)
+    }
+
+    @Test func focusTriggerAndRoundTrip() {
+        var s = ShellSettings.firstLaunch
+        s.appearance.glass = false
+        _ = ProfileRules.save("Quiet", from: &s)
+        s.profiles.list[0].trigger = .focus
+        s.appearance.glass = true
+        #expect(s.profiles.usesFocus)
+        ProfileRules.step(&s, focus: true, displays: [])
+        #expect(!s.appearance.glass)
+        let back = ShellSettings.load(from: s.encoded())
+        #expect(back == s)
+        ProfileRules.step(&s, focus: false, displays: [])
+        #expect(s.appearance.glass)
+        let junk = ShellSettings.load(from: Data(#"{"profiles":{"list":[{"name":"x"},{"id":"a","trigger":"zzz"}]}}"#.utf8))
+        #expect(junk.profiles.list.map(\.id) == ["a"] && junk.profiles.list[0].trigger == .manual)
+    }
+}

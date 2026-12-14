@@ -66,6 +66,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var onboarding: Onboarding?
     /// Apples eigenes Dock ausblenden, solange ApolloShell laeuft.
     private var appleDockHiding: AppleDockHidingController?
+    private var profiles: ProfileController?
     /// Faengt SIGTERM ab (z. B. `launchctl stop`), damit `terminate()` das
     /// Dock wiederherstellt statt es versteckt zurueckzulassen - der
     /// Standard-Handler von SIGTERM raeumt nicht auf.
@@ -130,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startShell(autostart: OnboardingAutostartModel, permissions: OnboardingPermissions, fresh: Bool) {
         guard sidebar == nil, let settings, let hotKeys, let onboarding else { return }
         appleDockHiding = AppleDockHidingController(settings: settings)
+        profiles = ProfileController(store: settings)
         // Selbstaktualisierung: startet Sparkle nur, wenn diese Installation
         // sich selbst erneuern darf (DMG, nicht Homebrew).
         let updates = UpdateController(settings: settings)

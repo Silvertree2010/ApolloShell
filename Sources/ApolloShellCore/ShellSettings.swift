@@ -49,6 +49,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     public var region = RegionSettings.existingInstall
     public var sounds = SoundSettings()
     public var mode = ShellMode.full
+    public var profiles = ProfileSettings()
     public var version = ShellSettings.currentVersion
 
     public static let currentVersion = 2
@@ -488,6 +489,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         region = c.lenient(.region) ?? .existingInstall
         sounds = c.lenient(.sounds) ?? SoundSettings()
         mode = c.lenient(.mode) ?? .full
+        profiles = c.lenient(.profiles) ?? ProfileSettings()
         let v: Int = c.lenient(.version) ?? 0
         version = v
         Self.migrate(&self, from: v, legacy: (try? Legacy(from: decoder)) ?? Legacy())
@@ -584,6 +586,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         var r = ShellSettings.firstLaunch
         r.onboarding = onboarding
         r.crashReports = crashReports
+        r.profiles.list = profiles.list
         return r
     }
 
