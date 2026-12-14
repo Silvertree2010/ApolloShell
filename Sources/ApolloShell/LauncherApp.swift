@@ -306,6 +306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         SystemInputIndicator.setHidden(false)
         appleDockHiding?.terminate()
         appleDockHiding = nil
+        CustomBlockModel.shared.stop()
         controller?.close()
         dashboard?.shutdown()
         media?.shutdown()
@@ -317,6 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // womoeglich auf eine Administrator-Frage. Bricht launchd das Ende
         // dabei hart ab, ist das Dock schon wieder da.
         appleDockHiding?.terminate()
+        CustomBlockModel.shared.stop()
         controller?.close()
         dashboard?.shutdown()
         utilities?.shutdown()

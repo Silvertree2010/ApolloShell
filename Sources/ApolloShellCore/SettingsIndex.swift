@@ -336,6 +336,8 @@ public enum SettingsIndex {
         ln("bar.blocks", "bar", "Building Blocks", "Building Blocks", "",
            ["dock", "spaces", "clock", "status", "wifi", "bluetooth", "battery", "sound", "weather", "media", "gap", "app button", "power", "icon size", "smart groups", "window previews", "app badges", "badges",
             "temperature", "fan", "fans", "sensors", "disk", "storage", "cpu"]),
+        ln("bar.custom", "bar", "Custom Blocks", "Custom Blocks", "",
+           ["custom", "shell", "command", "script", "sketchybar", "plugin", "output", "interval", "terminal"]),
         ln("bar.screens", "bar", "Screens", "Screens", "", ["display", "monitor", "external"]),
         ch("bar.side", "bar", "Placement", "Position", "", ["left", "right", "top", "bottom", "edge", "side", "horizontal"],
            [("left", "Left"), ("right", "Right"), ("top", "Top"), ("bottom", "Bottom")],
