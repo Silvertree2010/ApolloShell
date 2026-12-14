@@ -33,6 +33,26 @@ final class Sidebar {
         return ThemeStore.shared?.style(dark: dark).barWidth(44) ?? 44
     }
 
+    static var radius: CGFloat {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return ThemeStore.shared?.style(dark: dark).barRadius(0) ?? 0
+    }
+
+    struct Join: Equatable {
+        var display: CGDirectDisplayID
+        var rect: NSRect
+        var margin: CGFloat
+    }
+
+    static private(set) var joins: [ObjectIdentifier: Join] = [:]
+    private static var onJoins: (Animation?) -> Void = { _ in }
+
+    static func join(_ id: ObjectIdentifier, _ j: Join?, animation: Animation?) {
+        guard joins[id] != j else { return }
+        joins[id] = j
+        onJoins(animation)
+    }
+
     /// Kante der Leisten, fuer Menues, die neben einem Symbol aufgehen.
     static private(set) var side: BarSide = .left
     /// Bildschirme mit einer Leiste am rechten Rand. Kantenfenster, die dort
@@ -121,6 +141,10 @@ final class Sidebar {
 
         rebuild()
         observeSystemChanges()
+        Sidebar.onJoins = { [weak self] a in
+            guard let self else { return }
+            for bar in self.bars.values { bar.refreshCorners(a) }
+        }
         // Liefert zuerst den aktuellen Wert (nichts zu tun), danach jede
         // Aenderung der Bildschirm-Einstellung aus Nexus.
         choiceObservation = Task { [weak self, settings] in

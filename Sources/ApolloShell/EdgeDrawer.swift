@@ -62,6 +62,17 @@ enum DrawerMotion {
         }
     }
 
+    @MainActor
+    func corner(opening: Bool) -> Animation {
+        switch self {
+        case .slide: .shellSpatial
+        case .grow:
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                ? .easeOut(duration: opening ? Grow.fadeIn : Grow.fadeOut)
+                : .spring(response: opening ? Grow.openResponse : Grow.closeResponse, dampingFraction: 1)
+        }
+    }
+
     /// Dauer und Kurve des Ein- bzw. Ausblendens. Beim Wachsen kuerzer als
     /// die Feder, damit das Glas sofort da ist.
     func fade(opening: Bool) -> (duration: TimeInterval, curve: CAMediaTimingFunction) {
@@ -343,6 +354,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         }
         startHoverTimer()
         onOpen()
+        publishJoin()
 
         panel.setFrame(windowFrame(on: screen), display: false)
         if !panel.isVisible {
@@ -382,6 +394,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         hoverTimer?.invalidate()
         hoverTimer = nil
         onClose()
+        publishJoin()
 
         setSlide(closed: true, animated: true)
         if let scrim, let scrimWindow = builtScrim {
@@ -480,6 +493,20 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             builtPanel.setFrame(windowFrame(on: screen), display: builtPanel.isVisible)
         }
         layoutHosting()
+        publishJoin()
+    }
+
+    private func publishJoin() {
+        let id = ObjectIdentifier(self)
+        guard isOpen, attach != nil, let s = currentScreen else {
+            Sidebar.join(id, nil, animation: motion.corner(opening: false))
+            return
+        }
+        let w = windowFrame(on: s)
+        let v = visibleRectInWindow
+        let r = NSRect(x: w.minX + v.minX, y: w.minY + v.minY, width: v.width, height: v.height)
+        Sidebar.join(id, Sidebar.Join(display: s.displayID, rect: r, margin: StatusPopoutLayout.join),
+                     animation: motion.corner(opening: true))
     }
 
     /// Fuer Bildproben und Pruefungen: wo Fenster, Glas und Inhalt gerade
@@ -579,6 +606,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             self.applyGeometry(on: same)
             self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
             self.builtScrim?.setFrame(same.frame, display: true)
+            self.publishJoin()
         }
         NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
@@ -587,6 +615,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
                 else { return }
                 self.applyGeometry(on: same)
                 self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
+                self.publishJoin()
             }
         }
     }

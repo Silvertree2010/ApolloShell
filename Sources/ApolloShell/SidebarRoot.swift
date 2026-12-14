@@ -54,11 +54,14 @@ struct SidebarRoot: View {
             )
             let bar = map.view(CGRect(x: lead, y: 0, width: thick, height: length))
             let box = map.view(bulge)
+            let br = style.barRadius(0)
+            let ends = BarCorners.radii(edges.square, radius: br)
             ZStack(alignment: .topLeading) {
                 Color.clear
                     .modifier(SidebarGlass(shape: SidebarGlassShape(barWidth: lead + thick, bulge: bulge,
                                                                     side: side,
-                                                                    radius: style.barRadius(0), inset: edges.bottom)))
+                                                                    radius: br, inset: edges.bottom,
+                                                                    rs: ends.start, re: ends.end)))
                 SidebarContent(settings: settings, context: context)
                     .frame(width: bar.width, height: bar.height)
                     .offset(x: bar.minX, y: bar.minY)
@@ -198,17 +201,23 @@ struct SidebarGlassShape: Shape {
     var side: BarSide = .left
     var radius: CGFloat = 0
     var inset: CGFloat = 0
+    var rs: CGFloat = 0
+    var re: CGFloat = 0
 
     /// Lage und Groesse der Beule animieren: so gleitet die Form beim
     /// Oeffnen, Wechseln und Schliessen.
-    var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+    var animatableData: AnimatablePair<AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>>,
+                                       AnimatablePair<CGFloat, CGFloat>> {
         get {
-            AnimatablePair(AnimatablePair(bulge.origin.x, bulge.origin.y),
-                           AnimatablePair(bulge.size.width, bulge.size.height))
+            AnimatablePair(AnimatablePair(AnimatablePair(bulge.origin.x, bulge.origin.y),
+                                          AnimatablePair(bulge.size.width, bulge.size.height)),
+                           AnimatablePair(rs, re))
         }
         set {
-            bulge = CGRect(x: newValue.first.first, y: newValue.first.second,
-                           width: newValue.second.first, height: newValue.second.second)
+            let b = newValue.first
+            bulge = CGRect(x: b.first.first, y: b.first.second, width: b.second.first, height: b.second.second)
+            rs = newValue.second.first
+            re = newValue.second.second
         }
     }
 
@@ -222,14 +231,16 @@ struct SidebarGlassShape: Shape {
     private func leftPath(in rect: CGRect) -> Path {
         var path = Path()
         let rc = max(0, min(radius, barWidth / 2, rect.height / 2))
+        let ct = max(0, min(rs, rc))
+        let cb = max(0, min(re, rc))
         let yb = rc > 0 ? rect.maxY - inset : rect.maxY
         guard bulge.width > 0.5, bulge.height > 0.5 else {
             path.move(to: CGPoint(x: rect.minX, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.minX + barWidth - rc, y: rect.minY))
-            path.addQuadCurve(to: CGPoint(x: rect.minX + barWidth, y: rect.minY + rc),
+            path.addLine(to: CGPoint(x: rect.minX + barWidth - ct, y: rect.minY))
+            path.addQuadCurve(to: CGPoint(x: rect.minX + barWidth, y: rect.minY + ct),
                               control: CGPoint(x: rect.minX + barWidth, y: rect.minY))
-            path.addLine(to: CGPoint(x: rect.minX + barWidth, y: yb - rc))
-            path.addQuadCurve(to: CGPoint(x: rect.minX + barWidth - rc, y: yb),
+            path.addLine(to: CGPoint(x: rect.minX + barWidth, y: yb - cb))
+            path.addQuadCurve(to: CGPoint(x: rect.minX + barWidth - cb, y: yb),
                               control: CGPoint(x: rect.minX + barWidth, y: yb))
             path.addLine(to: CGPoint(x: rect.minX, y: yb))
             path.closeSubpath()
@@ -244,8 +255,8 @@ struct SidebarGlassShape: Shape {
         let j = StatusPopoutJoin.radii(top: top, bottom: bottom, minY: rect.minY, maxY: rect.maxY,
                                        width: bulge.width, join: StatusPopoutLayout.join)
 
-        let rt = min(rc, max(0, top - j.top - rect.minY))
-        let rb = min(rc, max(0, yb - bottom - j.bottom))
+        let rt = min(ct, max(0, top - j.top - rect.minY))
+        let rb = min(cb, max(0, yb - bottom - j.bottom))
         path.move(to: CGPoint(x: x, y: rect.minY))
         path.addLine(to: CGPoint(x: edge - rt, y: rect.minY))
         path.addQuadCurve(to: CGPoint(x: edge, y: rect.minY + rt), control: CGPoint(x: edge, y: rect.minY))
