@@ -179,3 +179,154 @@ struct ClampLedgerTests {
         #expect(ledger.count == 0)
     }
 }
+
+@Suite("Fensterwache bei Leiste oben und unten")
+struct WindowClampHorizontalTests {
+    let frame = CGRect(x: 0, y: 0, width: 1512, height: 982)
+    let visible = CGRect(x: 0, y: 0, width: 1512, height: 949)
+    let bar: CGFloat = 44
+
+    func area(_ side: BarSide, over: Bool = false, visible v: CGRect? = nil, frame f: CGRect? = nil,
+              primary: CGFloat = 982) -> CGRect {
+        let a = WindowClamp.area(frame: f ?? frame, visible: v ?? visible, side: side, overMenuBar: over)
+        return WindowClamp.flipped(a, primaryHeight: primary)
+    }
+
+    func clamp(_ window: CGRect, _ side: BarSide, over: Bool = false, minHeight: CGFloat = 0) -> CGRect? {
+        WindowClamp.clampedFrame(window: window, screen: area(side, over: over), reservedWidth: bar,
+                                 side: side, minWidth: minHeight)
+    }
+
+    @Test("Bereich: oben ohne Over Menu Bar beginnt unter der Menueleiste")
+    func areaTop() {
+        #expect(area(.top) == CGRect(x: 0, y: 33, width: 1512, height: 949))
+        #expect(area(.top, over: true) == CGRect(x: 0, y: 0, width: 1512, height: 982))
+    }
+
+    @Test("Bereich: unten reicht bis zur Menueleiste, nicht darunter")
+    func areaBottom() {
+        #expect(area(.bottom) == CGRect(x: 0, y: 33, width: 1512, height: 949))
+        #expect(area(.bottom, over: true) == CGRect(x: 0, y: 33, width: 1512, height: 949))
+    }
+
+    @Test("Bereich: gegenueber der Leiste endet er am Dock")
+    func areaDock() {
+        let dockBottom = CGRect(x: 0, y: 70, width: 1512, height: 879)
+        #expect(area(.top, visible: dockBottom) == CGRect(x: 0, y: 33, width: 1512, height: 879))
+        let dockRight = CGRect(x: 0, y: 0, width: 1440, height: 949)
+        #expect(area(.left, visible: dockRight) == CGRect(x: 0, y: 33, width: 1440, height: 949))
+        let dockLeft = CGRect(x: 72, y: 0, width: 1440, height: 949)
+        #expect(area(.right, visible: dockLeft) == CGRect(x: 72, y: 33, width: 1440, height: 949))
+    }
+
+    @Test("unten: Fenster in voller Hoehe wird gekuerzt, Oberkante bleibt")
+    func bottomFullHeight() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        let r = clamp(w, .bottom)
+        #expect(r == CGRect(x: 0, y: 33, width: 1512, height: 905))
+        #expect(r.map { WindowClamp.resizes($0, from: w) } == true)
+    }
+
+    @Test("oben: Fenster in voller Hoehe rueckt unter die Leiste und wird gekuerzt")
+    func topFullHeight() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        let r = clamp(w, .top)
+        #expect(r == CGRect(x: 0, y: 77, width: 1512, height: 905))
+        #expect(r.map { WindowClamp.resizes($0, from: w) } == true)
+    }
+
+    @Test("oben ueber der Menueleiste: Fenster ab Menueleiste wird gekuerzt, nicht unten hinausgeschoben")
+    func topOverMenuBar() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        #expect(clamp(w, .top, over: true) == CGRect(x: 0, y: 44, width: 1512, height: 938))
+        let small = CGRect(x: 200, y: 33, width: 600, height: 400)
+        #expect(clamp(small, .top, over: true) == CGRect(x: 200, y: 44, width: 600, height: 400))
+    }
+
+    @Test("schon passende Fenster bleiben unberuehrt")
+    func fitting() {
+        #expect(clamp(CGRect(x: 0, y: 33, width: 1512, height: 905), .bottom) == nil)
+        #expect(clamp(CGRect(x: 0, y: 77, width: 1512, height: 905), .top) == nil)
+        #expect(clamp(CGRect(x: 0, y: 44, width: 1512, height: 938), .top, over: true) == nil)
+        #expect(clamp(CGRect(x: 100, y: 200, width: 800, height: 500), .top) == nil)
+        #expect(clamp(CGRect(x: 100, y: 200, width: 800, height: 500), .bottom) == nil)
+        #expect(clamp(CGRect(x: 0, y: 33, width: 1512, height: 904.6), .bottom) == nil)
+    }
+
+    @Test("unten teilweise im Streifen: nach oben geschoben, Groesse bleibt")
+    func bottomPartial() {
+        let w = CGRect(x: 300, y: 500, width: 700, height: 460)
+        #expect(clamp(w, .bottom) == CGRect(x: 300, y: 478, width: 700, height: 460))
+    }
+
+    @Test("unten teilweise und zu hoch: nie unter die Menueleiste, dann kuerzer")
+    func bottomPartialTall() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 939)
+        #expect(clamp(w, .bottom) == CGRect(x: 0, y: 33, width: 1512, height: 905))
+    }
+
+    @Test("oben teilweise im Streifen: nach unten geschoben, Groesse bleibt")
+    func topPartial() {
+        let w = CGRect(x: 300, y: 50, width: 700, height: 400)
+        #expect(clamp(w, .top) == CGRect(x: 300, y: 77, width: 700, height: 400))
+    }
+
+    @Test("oben teilweise und unten am Rand: kuerzer statt unten hinaus")
+    func topPartialTall() {
+        let w = CGRect(x: 0, y: 50, width: 1512, height: 932)
+        #expect(clamp(w, .top) == CGRect(x: 0, y: 77, width: 1512, height: 905))
+    }
+
+    @Test("Mindesthoehe der App: nie kuerzer; unten nie unter die Menueleiste")
+    func minHeight() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        #expect(clamp(w, .bottom, minHeight: 920) == CGRect(x: 0, y: 33, width: 1512, height: 920))
+        #expect(clamp(w, .top, minHeight: 920) == CGRect(x: 0, y: 77, width: 1512, height: 920))
+    }
+
+    @Test("nur verschoben: keine Groessenaenderung noetig")
+    func moveOnly() {
+        let w = CGRect(x: 300, y: 500, width: 700, height: 460)
+        let r = clamp(w, .bottom)
+        #expect(r.map { WindowClamp.resizes($0, from: w) } == false)
+    }
+
+    @Test("zweiter Bildschirm darunter: Leiste unten zaehlt ab seinem unteren Rand")
+    func secondScreenBelow() {
+        let f = CGRect(x: 0, y: -1080, width: 1920, height: 1080)
+        let a = area(.bottom, visible: f, frame: f)
+        #expect(a == CGRect(x: 0, y: 982, width: 1920, height: 1080))
+        let w = CGRect(x: 0, y: 982, width: 1920, height: 1080)
+        let r = WindowClamp.clampedFrame(window: w, screen: a, reservedWidth: bar, side: .bottom)
+        #expect(r == CGRect(x: 0, y: 982, width: 1920, height: 1036))
+    }
+
+    @Test("zweiter Bildschirm daneben mit eigener Menueleiste: Leiste oben darunter")
+    func secondScreenBeside() {
+        let f = CGRect(x: 1512, y: -98, width: 1920, height: 1080)
+        let v = CGRect(x: 1512, y: -98, width: 1920, height: 1055)
+        let a = area(.top, visible: v, frame: f)
+        #expect(a == CGRect(x: 1512, y: 25, width: 1920, height: 1055))
+        let w = CGRect(x: 1512, y: 25, width: 1920, height: 1055)
+        let r = WindowClamp.clampedFrame(window: w, screen: a, reservedWidth: bar, side: .top)
+        #expect(r == CGRect(x: 1512, y: 69, width: 1920, height: 1011))
+    }
+
+    @Test("Seitenleiste: senkrechte Lage bleibt trotz Menueleiste unberuehrt")
+    func sideUnchanged() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        let r = WindowClamp.clampedFrame(window: w, screen: area(.left), reservedWidth: bar, side: .left)
+        #expect(r == CGRect(x: 44, y: 33, width: 1468, height: 949))
+    }
+}
+
+@Suite("Fensterwache unten: zu hohe Fenster")
+struct WindowClampBottomMinTests {
+    let area = CGRect(x: 0, y: 33, width: 1512, height: 949)
+
+    @Test("App laesst sich nicht kuerzen und steht schon oben: nichts mehr zu tun")
+    func stuckWindowLeftAlone() {
+        let w = CGRect(x: 0, y: 33, width: 1512, height: 949)
+        #expect(WindowClamp.clampedFrame(window: w, screen: area, reservedWidth: 44, side: .bottom, minWidth: 949) == nil)
+    }
+}
