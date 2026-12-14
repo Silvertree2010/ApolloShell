@@ -64,7 +64,7 @@ import Testing
         #expect(h.first?.id == "page:lyrics")
         #expect(h.dropFirst().first?.id == "lyrics.on")
         #expect(SettingsIndex.search("desk lyr", in: s, pages: pages).first?.id == "lyrics.desktop")
-        #expect(SettingsIndex.search("airpods", in: s, pages: pages).map(\.id) == ["toast.out"])
+        #expect(Set(SettingsIndex.search("airpods", in: s, pages: pages).map(\.id)) == ["toast.out", "toast.btbattery", "toast.btbattery.at"])
         #expect(SettingsIndex.search("bar right", in: s, pages: pages).first?.id == "bar.side")
         #expect(SettingsIndex.search("zzzz", in: s, pages: pages).isEmpty)
         #expect(SettingsIndex.search("  ", in: s, pages: pages).isEmpty)

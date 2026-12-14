@@ -47,6 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var toastWindow: ToastWindow?
     private var powerToasts: ToastPowerMonitor?
     private var audioToasts: ToastAudioMonitor?
+    private var systemToasts: SystemToastMonitor?
     /// Einstellungen der Shell (settings.json) - eine Instanz fuer alle, damit
     /// ein Schalter in Nexus ueberall sofort gilt.
     private var settings: ShellSettingsStore?
@@ -234,6 +235,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         utilities.onHeightChange = { [weak toastWindow] height in toastWindow?.utilitiesHeight = height }
         powerToasts = ToastPowerMonitor(toaster: toaster, settings: settings)
         audioToasts = ToastAudioMonitor(toaster: toaster, settings: settings)
+        systemToasts = SystemToastMonitor(toaster: toaster, settings: settings)
 
         // Haelt Fenster aus dem Streifen der Leiste. Ohne
         // Bedienungshilfen-Freigabe tut sie nichts.
