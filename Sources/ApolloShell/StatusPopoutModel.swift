@@ -249,7 +249,7 @@ final class StatusPopoutModel {
     private func readBluetooth() {
         bluetoothReader.readSnapshotOnce { [weak self] snapshot in
             guard let self else { return }
-            self.bluetoothRead = true
+            if !self.bluetoothRead { self.bluetoothRead = true }
             if snapshot != self.bluetooth { self.bluetooth = snapshot }
         }
     }

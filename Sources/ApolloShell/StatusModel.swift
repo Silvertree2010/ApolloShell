@@ -24,6 +24,8 @@ final class StatusModel {
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private var batterySource: CFRunLoopSource?
     @ObservationIgnored private let bluetooth = BluetoothState()
+    @ObservationIgnored private var wifiReading = false
+    private static let wifiQueue = DispatchQueue(label: "apolloshell.status.wifi", qos: .utility)
 
     init() {
         refreshWifi()
@@ -47,11 +49,21 @@ final class StatusModel {
     }
 
     private func refreshWifi() {
-        let iface = CWWiFiClient.shared().interface()
-        let on = iface?.powerOn() ?? false
-        let rssi = on ? iface?.rssiValue() : nil
-        if on != wifiOn { wifiOn = on }
-        if rssi != wifiRSSI { wifiRSSI = rssi }
+        guard !wifiReading else { return }
+        wifiReading = true
+        Self.wifiQueue.async { [weak self] in
+            let iface = CWWiFiClient.shared().interface()
+            let on = iface?.powerOn() ?? false
+            let rssi = on ? iface?.rssiValue() : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.wifiReading = false
+                    if on != self.wifiOn { self.wifiOn = on }
+                    if rssi != self.wifiRSSI { self.wifiRSSI = rssi }
+                }
+            }
+        }
     }
 
     private func refreshBattery() {

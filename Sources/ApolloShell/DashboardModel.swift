@@ -103,12 +103,18 @@ final class DashboardModel {
     private func refresh() {
         now = Date()
         if let ticks = SystemSampler.cpuTicks() {
-            if let old = lastTicks, let usage = ResourceMath.cpuUsage(from: old, to: ticks) {
+            if let old = lastTicks, let usage = ResourceMath.cpuUsage(from: old, to: ticks), usage != cpu {
                 cpu = usage
             }
             lastTicks = ticks
         }
-        if let m = SystemSampler.memory() { memory = ResourceMath.fraction(used: m.used, total: m.total) }
-        if let s = SystemSampler.storage() { storage = ResourceMath.fraction(used: s.used, total: s.total) }
+        if let m = SystemSampler.memory() {
+            let v = ResourceMath.fraction(used: m.used, total: m.total)
+            if v != memory { memory = v }
+        }
+        if let s = SystemSampler.storage() {
+            let v = ResourceMath.fraction(used: s.used, total: s.total)
+            if v != storage { storage = v }
+        }
     }
 }

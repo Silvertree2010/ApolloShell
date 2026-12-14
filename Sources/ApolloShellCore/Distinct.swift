@@ -6,6 +6,7 @@ public struct Distinct<Base: AsyncSequence>: AsyncSequence {
 
     let base: Base
     let same: (Element, Element) -> Bool
+    var seed: Element? = nil
 
     public struct AsyncIterator: AsyncIteratorProtocol {
         var it: Base.AsyncIterator
@@ -27,7 +28,7 @@ public struct Distinct<Base: AsyncSequence>: AsyncSequence {
     }
 
     public func makeAsyncIterator() -> AsyncIterator {
-        AsyncIterator(it: base.makeAsyncIterator(), same: same)
+        AsyncIterator(it: base.makeAsyncIterator(), same: same, last: seed)
     }
 }
 
@@ -35,10 +36,18 @@ extension AsyncSequence {
     public func distinct(by same: @escaping (Element, Element) -> Bool) -> Distinct<Self> {
         Distinct(base: self, same: same)
     }
+
+    public func distinct(after seed: Element, by same: @escaping (Element, Element) -> Bool) -> Distinct<Self> {
+        Distinct(base: self, same: same, seed: seed)
+    }
 }
 
 extension AsyncSequence where Element: Equatable {
     public func distinct() -> Distinct<Self> {
         Distinct(base: self, same: { $0 == $1 })
+    }
+
+    public func distinct(after seed: Element) -> Distinct<Self> {
+        Distinct(base: self, same: { $0 == $1 }, seed: seed)
     }
 }

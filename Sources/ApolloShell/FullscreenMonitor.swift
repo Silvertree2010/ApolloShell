@@ -17,7 +17,8 @@ import os
 /// Spiele und manche Player legen keinen Vollbild-Space an, sondern ein
 /// randloses Fenster in Bildschirmgroesse oder nehmen den Bildschirm
 /// exklusiv. Das zeigt nur die Fensterliste (`ScreenCover`); weil dabei
-/// keine Meldung kommt, wird sie jede Sekunde gelesen (gemessen 0,26 ms).
+/// keine Meldung kommt, wird sie jede Sekunde gelesen (gemessen 0,26-1,8 ms), neben dem
+/// Hauptthread.
 @MainActor
 final class FullscreenMonitor {
     /// Vollbild an/aus und Space-Wechsel sind animiert; der aktive Space
@@ -34,6 +35,8 @@ final class FullscreenMonitor {
     private var spaces: Set<CGDirectDisplayID> = []
     private var timer: Timer?
     private let ownPID = ProcessInfo.processInfo.processIdentifier
+    private var coverReads = 0
+    nonisolated private static let coverQueue = DispatchQueue(label: "apolloshell.fullscreen.cover", qos: .utility)
     private let log = Logger(category: "fullscreen")
 
     /// `onChange` bekommt die Bildschirme, auf denen Vollbild ist - bei
@@ -86,20 +89,35 @@ final class FullscreenMonitor {
         let screens = ShellScreens.current()
         guard !screens.isEmpty else { return }
         if readSpaces, let next = fullscreenSpaces(screens) { spaces = next }
-        let next = spaces.union(coveredScreens(screens))
+        if !readSpaces, coverReads > 0 { return }
+        coverReads += 1
+        let s = screens.map { ScreenCover.Screen(id: $0.displayID, frame: CGDisplayBounds($0.displayID)) }
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let own = ownPID
+        Self.coverQueue.async { [weak self] in
+            let c = Self.coveredScreens(s, frontPID: front, ownPID: own)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.apply(c) }
+            }
+        }
+    }
+
+    private func apply(_ covered: Set<CGDirectDisplayID>) {
+        coverReads -= 1
+        let next = spaces.union(covered)
         guard next != fullscreen else { return }
         fullscreen = next
         log.notice("Vollbild auf \(next.count, privacy: .public) Bildschirm(en)")
         onChange(next)
     }
 
-    private func coveredScreens(_ screens: [ShellScreen]) -> Set<CGDirectDisplayID> {
+    nonisolated private static func coveredScreens(_ screens: [ScreenCover.Screen], frontPID: Int32?, ownPID: Int32) -> Set<CGDirectDisplayID> {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
         guard let list = list as? [[String: Any]] else { return [] }
         return ScreenCover.coveredScreens(
             windows: ScreenCover.windows(list),
-            screens: screens.map { .init(id: $0.displayID, frame: CGDisplayBounds($0.displayID)) },
-            frontPID: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            screens: screens,
+            frontPID: frontPID,
             ownPID: ownPID
         )
     }

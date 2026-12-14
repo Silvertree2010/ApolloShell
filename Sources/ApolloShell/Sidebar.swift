@@ -142,14 +142,15 @@ final class Sidebar {
 
         rebuild()
         observeSystemChanges()
+        let bar = settings.settings.bar
         Sidebar.onJoins = { [weak self] a in
             guard let self else { return }
             for bar in self.bars.values { bar.refreshCorners(a) }
         }
-        // Liefert zuerst den aktuellen Wert (nichts zu tun), danach jede
+        // Der Stand beim ersten Aufbau gilt als gesehen; danach jede
         // Aenderung der Bildschirm-Einstellung aus Nexus.
         choiceObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.bar.screens }).distinct() {
+            for await _ in Observations({ settings.settings.bar.screens }).distinct(after: bar.screens) {
                 self?.rebuild()
             }
         }
@@ -157,7 +158,8 @@ final class Sidebar {
         // haengt an der Kante), neu vermessen und die Wache benachrichtigen.
         placementObservation = Task { [weak self, settings] in
             for await _ in Observations({ (settings.settings.bar.side, settings.settings.bar.keepWindowsClear,
-                                                   settings.settings.bar.overMenuBar) }).distinct(by: ==) {
+                                                   settings.settings.bar.overMenuBar) })
+                .distinct(after: (bar.side, bar.keepWindowsClear, bar.overMenuBar), by: ==) {
                 guard let self else { return }
                 if Sidebar.side != settings.settings.bar.side {
                     for bar in self.bars.values { bar.closePopout() }
@@ -243,12 +245,29 @@ final class Sidebar {
     }
 
     private var shown = true
+    private var built: [ScreenFootprint]?
+
+    private static func footprints() -> [ScreenFootprint] {
+        ShellScreens.current().map {
+            ScreenFootprint(display: $0.displayID, frame: $0.frame, visibleFrame: $0.visibleFrame, info: $0.info)
+        }
+    }
+
+    private func systemChanged() {
+        guard shown else { return }
+        if ScreenFootprint.needsRebuild(built: built, now: Self.footprints()) {
+            rebuild()
+        } else {
+            for bar in bars.values { bar.restore() }
+        }
+    }
 
     private func rebuild() {
         let settings = settings
         let context = context!
         shown = settings.settings.features.bar
         guard shown else {
+            built = nil
             slots.removeAll { $0.tearDown() }
             updateModelDemand()
             Sidebar.rightScreens = []
@@ -278,6 +297,7 @@ final class Sidebar {
             return
         }
 
+        built = Self.footprints()
         updateModelDemand()
         laidOutWidth = Sidebar.width
         Sidebar.side = settings.settings.bar.side
@@ -295,10 +315,11 @@ final class Sidebar {
         }
     }
 
-    /// Aufloesung oder Bildschirme geaendert, Aufwachen (ganzer Rechner oder
-    /// nur die Bildschirme), Space-Wechsel: neu verteilen, vermessen und,
-    /// falls eine Leiste sichtbar sein soll, aber weg ist, wieder nach vorne
-    /// holen.
+    /// Aufloesung oder Bildschirme geaendert: neu verteilen und vermessen.
+    /// Aufwachen (ganzer Rechner oder nur die Bildschirme), Space-Wechsel:
+    /// nur dann neu verteilen, wenn sich die Bildschirme seit dem letzten
+    /// Aufbau geaendert haben; sonst nur eine verschobene oder verlorene
+    /// Leiste an ihren Platz und nach vorne holen.
     ///
     /// Das Einschlafen der Bildschirme braucht keinen eigenen Beobachter:
     /// solange sie dunkel sind, gibt es nichts zu tun, und das Aufwachen
@@ -323,7 +344,7 @@ final class Sidebar {
             NSWorkspace.activeSpaceDidChangeNotification,
         ] {
             workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.rebuild() }
+                MainActor.assumeIsolated { self?.systemChanged() }
             }
         }
     }

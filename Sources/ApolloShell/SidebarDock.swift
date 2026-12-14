@@ -65,6 +65,10 @@ final class SidebarDockModel {
     /// Symbole aus dem Dateisystem sind teuer; einmal geladen reicht.
     @ObservationIgnored private var icons: [String: NSImage] = [:]
     @ObservationIgnored private let ownBundleID = Bundle.main.bundleIdentifier
+    @ObservationIgnored private var urls = AppURLCache()
+    @ObservationIgnored private var pinnedIDs: [String] = []
+    @ObservationIgnored private var pendingRefresh: DispatchWorkItem?
+    private static let refreshDelay: TimeInterval = 0.2
     @ObservationIgnored private let log = Logger(category: "dock")
 
     init(settings: ShellSettingsStore) {
@@ -75,11 +79,11 @@ final class SidebarDockModel {
             usage = u
         }
         refresh()
-        // Anderer Dateimanager in Nexus: gilt sofort. Liefert zuerst den
-        // aktuellen Wert (ein Durchgang mehr, schadet nicht), danach jede
-        // Aenderung; lebt so lange wie die Leiste.
+        // Anderer Dateimanager in Nexus: gilt sofort. Der Stand von eben
+        // gilt als gesehen; lebt so lange wie die Leiste.
+        let fm = settings.settings.providers.fileManager
         settingsObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.providers.fileManager }).distinct() {
+            for await _ in Observations({ settings.settings.providers.fileManager }).distinct(after: fm) {
                 self?.refresh()
             }
         }
@@ -87,8 +91,12 @@ final class SidebarDockModel {
         let center = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification] {
+            let launch = name == NSWorkspace.didLaunchApplicationNotification
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.refresh() }
+                MainActor.assumeIsolated {
+                    if launch { self?.urls.reset() }
+                    self?.scheduleRefresh()
+                }
             }
         }
         center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
@@ -136,8 +144,28 @@ final class SidebarDockModel {
     /// Apples Dock-Einstellung frisch lesen (Synchronize holt Aenderungen,
     /// die der Dock-Prozess seit dem letzten Lesen geschrieben hat) und neu
     /// zusammensetzen.
+    private func scheduleRefresh() {
+        guard pendingRefresh == nil else { return }
+        let w = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                self?.pendingRefresh = nil
+                self?.refresh()
+            }
+        }
+        pendingRefresh = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.refreshDelay, execute: w)
+    }
+
+    private func appURL(_ id: String) -> URL? {
+        urls.url(for: id, exists: { FileManager.default.fileExists(atPath: $0.path) }) {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0)
+        }
+    }
+
     func refresh() {
         guard live else { return }
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
         CFPreferencesAppSynchronize("com.apple.dock" as CFString)
         let tiles = CFPreferencesCopyAppValue("persistent-apps" as CFString, "com.apple.dock" as CFString) as? [Any] ?? []
         let apps = NSWorkspace.shared.runningApplications.filter {
@@ -152,7 +180,7 @@ final class SidebarDockModel {
         // anderer ihn ersetzt (er laeuft immer und kaeme sonst unter
         // "laufend" wieder).
         let fileManager = ProviderFileManager.resolve(setting: settings?.settings.providers.fileManager) {
-            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+            appURL($0) != nil
         }
         if fileManager != fileManagerID {
             // Das Ordner-Symbol haengt am Platz, nicht an der App: beide neu.
@@ -160,17 +188,22 @@ final class SidebarDockModel {
             icons[fileManager] = nil
             fileManagerID = fileManager
         }
+        let pinned = AppleDockPrefs.pinnedBundleIDs(tiles, fileManager: fileManager)
+        if pinned != pinnedIDs {
+            pinnedIDs = pinned
+            urls.reset()
+        }
         let slots = DockLayout.slots(
-            pinned: AppleDockPrefs.pinnedBundleIDs(tiles, fileManager: fileManager),
+            pinned: pinned,
             running: apps.compactMap(\.bundleIdentifier),
             hidden: ProviderFileManager.hidden(for: fileManager),
             alwaysRunning: [fileManager]
         ) { id in
-            running[id] != nil || NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) != nil
+            running[id] != nil || appURL(id) != nil
         }
         let next = slots.compactMap { slot -> Entry? in
             let app = running[slot.bundleID]
-            guard let url = app?.bundleURL ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: slot.bundleID)
+            guard let url = app?.bundleURL ?? appURL(slot.bundleID)
             else { return nil }
             return Entry(
                 bundleID: slot.bundleID,

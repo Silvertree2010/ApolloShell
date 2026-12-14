@@ -83,6 +83,11 @@ final class SidebarScreen {
         showIfNeeded()
     }
 
+    func restore() {
+        if let r = lastFrame, panel.frame != r { panel.setFrame(r, display: true) }
+        showIfNeeded()
+    }
+
     func refreshCorners(_ a: Animation? = nil) {
         let p = Sidebar.joins.values.filter { $0.display == display }.map { (rect: $0.rect, margin: $0.margin) }
         let e = BarCorners.square(side: edges.side, strip: strip, panels: p, radius: Sidebar.radius)
