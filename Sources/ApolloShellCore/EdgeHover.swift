@@ -51,20 +51,16 @@ public enum EdgeHoverArea {
         )
     }
 
-    /// Die heisse Ecke unten rechts belegt macOS von Haus aus mit der
-    /// Schnellnotiz. Die letzten
-    /// Punkte vor der Ecke loesen deshalb nichts aus: faehrt man ganz in die
-    /// Ecke, kommt die Schnellnotiz, knapp daneben am Rand das Panel.
-    public static let cornerGap: CGFloat = 12
-
     /// Unten rechts (Utilities). Zu: Streifen am unteren Rand, von der
     /// linken Panelkante (minus Rundung) bis kurz vor die Ecke. Offen: das
     /// ganze Panel bis an den rechten Rand.
-    public static func bottomRight(screen: CGRect, width: CGFloat, height: CGFloat, margin: CGFloat, open: Bool) -> CGRect {
+    public static func bottomRight(screen: CGRect, width: CGFloat, height: CGFloat, margin: CGFloat, open: Bool,
+                                   corners: HotCorners = .none) -> CGRect {
         let left = screen.maxX - width - margin
-        let right = open ? screen.maxX + edgeThickness : screen.maxX - cornerGap
+        let right = open ? screen.maxX + edgeThickness
+            : corners.isReserved(.bottomRight) ? screen.maxX - HotCorners.reach : screen.maxX
         let reach = open ? height : edgeThickness
-        return CGRect(x: left, y: screen.minY - edgeThickness, width: right - left, height: reach + edgeThickness)
+        return CGRect(x: left, y: screen.minY - edgeThickness, width: max(right - left, 0), height: reach + edgeThickness)
     }
 }
 

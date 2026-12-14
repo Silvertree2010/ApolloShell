@@ -6,8 +6,7 @@ import SwiftUI
 /// Utilities-Panel unten rechts (Caelestia: modules/utilities in der Ecke
 /// rechts unten). Oeffnet per SUPER+U, ueber das Symbol in der Leiste und
 /// wie bei Caelestia, wenn die Maus unten rechts an den Rand stoesst - nur
-/// nicht ganz in der Ecke, die belegt macOS von Haus aus als heisse Ecke mit
-/// der Schnellnotiz (`EdgeHoverArea.cornerGap`).
+/// nicht ganz in der Ecke, wenn macOS dort eine aktive Ecke hat (`HotCorners`).
 ///
 /// Karten und Schnellschalter kommen aus Nexus > Schnellaktionen
 /// (settings.utilities.layout). Jede Aenderung gilt sofort: das Panel

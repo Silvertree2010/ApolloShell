@@ -42,6 +42,7 @@ final class WindowGuard {
     /// Nexus > Leiste > "Keep Windows Clear". Aus: kein Streifen, Fenster
     /// bleiben, wo sie sind.
     private var enabled = true
+    private var prefsTask: Task<Void, Never>?
 
     /// `askForAccess`: beim Start die Systemfrage zeigen, falls die Freigabe
     /// fehlt. Aus, solange die Einfuehrung laeuft - die erklaert erst, wozu,
@@ -131,7 +132,8 @@ final class WindowGuard {
                 frame: WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight),
                 area: WindowClamp.flipped(a, primaryHeight: primaryHeight),
                 reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth : 0,
-                side: side
+                side: side,
+                edgeGap: MacFeatureWatch.shared.windowManager.edgeGap
             )
         }
     }
@@ -174,6 +176,13 @@ final class WindowGuard {
             guard let self, let screens = self.screensForWorker() else { return }
             worker.screensChanged(screens)
         }
+
+        prefsTask = Task { [weak self] in
+            for await _ in Observations({ MacFeatureWatch.shared.windowManager.edgeGap }) {
+                guard let self, let screens = self.screensForWorker() else { continue }
+                worker.screensChanged(screens)
+            }
+        }
     }
 }
 
@@ -194,6 +203,7 @@ struct GuardScreen: Sendable, Equatable {
     let reservedWidth: CGFloat
     /// An welcher Kante der Streifen liegt.
     let side: BarSide
+    var edgeGap: CGFloat = 0
 }
 
 /// Die eigentliche Fensterwache.
@@ -487,7 +497,8 @@ final class WindowGuardWorker: @unchecked Sendable {
               !ScreenCover.covers(frame, screens[index].frame),
               let target = WindowClamp.clampedFrame(
                   window: frame, screen: screens[index].area,
-                  reservedWidth: screens[index].reservedWidth, side: screens[index].side, minWidth: minWidths[window] ?? 0
+                  reservedWidth: screens[index].reservedWidth, side: screens[index].side, minWidth: minWidths[window] ?? 0,
+                  edgeGap: screens[index].edgeGap
               )
         else { return }
 

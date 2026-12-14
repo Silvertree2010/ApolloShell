@@ -580,12 +580,15 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         switch edge {
         case .top:
             let inset = Self.menuBarInset(screen.screen)
-            return EdgeHoverArea.top(screen: screen.frame, width: size.width, depth: inset + size.height,
-                                     margin: cornerRadius, open: open)
+            let area = EdgeHoverArea.top(screen: screen.frame, width: size.width, depth: inset + size.height,
+                                         margin: cornerRadius, open: open)
+            return open ? area : MacFeatureWatch.shared.hotCorners.trimmed(area, in: screen.frame)
         case .bottomRight:
+            let m = mirrors(on: screen)
+            let hc = MacFeatureWatch.shared.hotCorners
             let area = EdgeHoverArea.bottomRight(screen: screen.frame, width: size.width, height: size.height,
-                                                 margin: cornerRadius, open: open)
-            return mirrors(on: screen) ? BarSide.mirrored(area, in: screen.frame) : area
+                                                 margin: cornerRadius, open: open, corners: m ? hc.mirrored : hc)
+            return m ? BarSide.mirrored(area, in: screen.frame) : area
         case .right, .bottom:
             return nil
         }

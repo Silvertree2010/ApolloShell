@@ -44,11 +44,12 @@ public enum WindowClamp {
         screen: CGRect,
         reservedWidth: CGFloat,
         side: BarSide = .left,
-        minWidth: CGFloat = 0
+        minWidth: CGFloat = 0,
+        edgeGap: CGFloat = 0
     ) -> CGRect? {
         if side.isHorizontal {
             let t = clampedFrame(window: BarSide.transposed(window), screen: BarSide.transposed(screen),
-                                 reservedWidth: reservedWidth, side: side.vertical, minWidth: minWidth)
+                                 reservedWidth: reservedWidth, side: side.vertical, minWidth: minWidth, edgeGap: edgeGap)
             guard var r = t.map(BarSide.transposed) else { return nil }
             if side == .bottom {
                 r.origin.y = max(r.minY, min(screen.minY, window.minY))
@@ -58,7 +59,7 @@ public enum WindowClamp {
         }
         if side == .right {
             let m = clampedFrame(window: BarSide.mirrored(window, in: screen), screen: screen,
-                                 reservedWidth: reservedWidth, minWidth: minWidth)
+                                 reservedWidth: reservedWidth, minWidth: minWidth, edgeGap: edgeGap)
             return m.map { BarSide.mirrored($0, in: screen) }
         }
         guard reservedWidth > 0, window.width > 0, window.height > 0 else { return nil }
@@ -68,8 +69,12 @@ public enum WindowClamp {
         var result = window
         result.origin.x = limit
 
-        let pinnedWidth = window.maxX - limit
-        if abs(window.minX - screen.minX) <= tolerance, pinnedWidth > 0 {
+        let gap = window.minX - screen.minX
+        let pinned = gap >= -tolerance && gap <= max(edgeGap, 0) + tolerance
+        let inset = gap > tolerance ? gap : 0
+        let pinnedWidth = window.maxX - limit - inset
+        if pinned, pinnedWidth > 0 {
+            result.origin.x = limit + inset
             result.size.width = max(pinnedWidth, minWidth)
         } else {
             let rightLimit = max(screen.maxX, window.maxX)
