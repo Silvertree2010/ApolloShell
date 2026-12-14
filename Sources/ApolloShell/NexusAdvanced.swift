@@ -66,7 +66,7 @@ struct NexusAdvancedSections: View {
             HStack(spacing: 12) {
                 NexusLabel(title: Text("Mode"), tip: Text(Self.tip(cur)))
                 Spacer(minLength: 12)
-                Picker("", selection: Binding(get: { cur }, set: set)) {
+                Picker("", selection: Binding(get: { cur }, set: { set($0) })) {
                     Text("Full Shell").tag("full")
                     Text("Bar Only").tag("bar")
                     Text("Launcher Only").tag("launcher")
