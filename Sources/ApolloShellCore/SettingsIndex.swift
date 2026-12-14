@@ -323,6 +323,10 @@ public enum SettingsIndex {
            ["edge", "pointer", "mouse", "dashboard on hover"], parent: "shell.dash", { $0.features.dashboardHover }, { $0.features.dashboardHover = $1 }),
         tg("hover.qa", "general", "Hover", "Quick Actions", "",
            ["hot corner", "utilities", "pointer", "quick actions on hover"], parent: "shell.qa", { $0.features.utilitiesHover }, { $0.features.utilitiesHover = $1 }),
+        tg("hover.attached", "general", "Hover", "Panels at the Bar",
+           "When the bar sits at the same edge, resting the pointer on the bar opens the Dashboard or Quick Actions. Hot corners stay free.",
+           ["attached", "bar", "dashboard", "quick actions", "pointer", "open from bar on hover"],
+           { $0.features.attachedHover }, { $0.features.attachedHover = $1 }),
         num("hover.delay", "general", "Hover", "Delay", "", ["wait", "dwell", "slow", "fast", "pointer"],
             HoverSettings.choices, { $0.hover.delay ?? -1 }, { $0.hover.delay = $1 < 0 ? nil : $1 }),
 

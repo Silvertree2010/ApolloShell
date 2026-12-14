@@ -39,6 +39,7 @@ struct NexusGeneralPage: View {
                 NexusSettingRow("bar.hover", store)
                 NexusSettingRow("hover.dash", store)
                 NexusSettingRow("hover.qa", store)
+                NexusSettingRow("hover.attached", store)
                 NexusSettingRow("hover.delay", store)
             }
             Section {

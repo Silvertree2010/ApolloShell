@@ -277,6 +277,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var hideBarInFullscreen = true
         public var popoutHover = true
         public var clipboardHistory = true
+        public var attachedHover = false
 
         public init(osd: Bool = true, replaceSystemOSD: Bool = true,
                     dashboardHover: Bool = true, utilitiesHover: Bool = true) {
@@ -300,6 +301,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.hideBarInFullscreen, into: &hideBarInFullscreen)
             c.lenient(.popoutHover, into: &popoutHover)
             c.lenient(.clipboardHistory, into: &clipboardHistory)
+            c.lenient(.attachedHover, into: &attachedHover)
         }
     }
 

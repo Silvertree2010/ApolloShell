@@ -550,9 +550,10 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             stopDwell()
             return
         }
-        let next = hoverState.moved(inArea: area.contains(NSEvent.mouseLocation))
+        let p = NSEvent.mouseLocation
+        let next = hoverState.moved(inArea: area.contains(p))
         if next.visible && !isOpen {
-            let d = ShellFlags.hoverDelay(0)
+            let d = ShellFlags.hoverDelay(attachEdge(on: target) != nil ? AttachedHoverArea.delay : 0)
             if dwell.step(inArea: true, now: ProcessInfo.processInfo.systemUptime, delay: d) {
                 dwell.reset()
                 open(byHover: true)
@@ -561,6 +562,10 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             }
         } else if !next.visible && isOpen {
             close()
+        } else if !isOpen, watchArea(on: target)?.contains(p) == true {
+            dwell.reset()
+            hoverState = next
+            startHoverTimer()
         } else {
             stopDwell()
             hoverState = next
@@ -568,7 +573,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
 
     private func stopDwell() {
-        guard !isOpen, dwell.waiting else { return }
+        guard !isOpen, dwell.waiting || hoverTimer != nil else { return }
         dwell.reset()
         hoverTimer?.invalidate()
         hoverTimer = nil
@@ -576,7 +581,12 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
 
     private func hoverArea(on screen: ShellScreen, open: Bool) -> NSRect? {
         // Aus der Leiste: dort liegen die Knoepfe der Leiste, kein Hover-Rand.
-        if attachEdge(on: screen) != nil { return nil }
+        if attachEdge(on: screen) != nil {
+            guard ShellFlags.features.attachedHover, let strip = Sidebar.strips[screen.displayID] else { return nil }
+            let span = AttachedHoverArea.span(screen: screen.frame, width: size.width, centered: edge != .bottomRight)
+            return AttachedHoverArea.area(strip: strip, screen: screen.frame, span: span, depth: size.height,
+                                          open: open, corners: MacFeatureWatch.shared.hotCorners)
+        }
         switch edge {
         case .top:
             let inset = Self.menuBarInset(screen.screen)
@@ -592,6 +602,12 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         case .right, .bottom:
             return nil
         }
+    }
+
+    private func watchArea(on screen: ShellScreen) -> NSRect? {
+        guard attachEdge(on: screen) != nil, ShellFlags.features.attachedHover,
+              let strip = Sidebar.strips[screen.displayID] else { return nil }
+        return AttachedHoverArea.watch(strip: strip, screen: screen.frame)
     }
 
     // MARK: - Bildschirme wechseln
