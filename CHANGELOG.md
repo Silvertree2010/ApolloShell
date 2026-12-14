@@ -4,6 +4,43 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.0] - Unreleased
+
+### Added
+
+- Optional notifications: disk almost full, battery health, overheating,
+  memory pressure, network lost and back online, VPN, and Bluetooth device
+  battery, each with a threshold where it makes sense.
+- New blocks: temperatures and fans (display only) and disk usage for the bar,
+  a Sensors dashboard widget, and Control Center cards for temperatures, drives
+  with eject, and app volume (mute per app), plus quick toggles for mute, eject
+  all, sleep and screen saver.
+- Custom bar blocks: a shell command run on an interval, shown as text and an
+  SF Symbol, with an optional click command. Runs have a timeout, an output cap
+  and their own process group.
+- Panels attached to the bar can open on hover (Hover settings, off by
+  default).
+- The performance dashboard opens with the last minutes of CPU, GPU and network
+  history already drawn.
+- Profiles that switch with a connected display or an active Focus.
+
+### Changed
+
+- Settings overhaul: split toggles merged into choices, new Region, Hover,
+  Notifications and Sounds pages, sortable launcher search sources, and modes
+  (Full Shell, Bar Only, Launcher Only). Existing settings are migrated.
+- Hot corners are respected automatically: hover triggers stay out of assigned
+  corners and follow changes live. Stage Manager and tiled window margins are
+  taken into account.
+- A bar corner squares off while a panel is attached at that end, so bar and
+  panel read as one shape.
+- The performance dashboard only redraws values that visibly change.
+
+### Fixed
+
+- With the bar at the top or bottom, windows are now shortened to fit instead
+  of reaching under the bar.
+
 ## [0.2.3] - 2026-12-07
 
 ### Fixed
