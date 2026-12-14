@@ -187,7 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         media.lyrics = lyrics
         self.lyrics = lyrics
         desktopLyrics = DesktopLyrics(model: lyrics, settings: settings)
-        let dashboard = Dashboard(settings: settings, editor: dashboardEditor, media: media)
+        let dashboard = Dashboard(settings: settings, editor: dashboardEditor, media: media, recorder: sidebar.perfRecorder)
         self.dashboard = dashboard
         shellEditor.dashboardStartPageID = { [weak dashboard] in dashboard?.currentPageID }
         let editModeWindows = EditModeWindows(editor: shellEditor)

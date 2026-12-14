@@ -165,6 +165,7 @@ public struct DashboardPages: Codable, Equatable, Sendable {
     /// when a page has such a widget.
     public var usesWeather: Bool { pages.contains { $0.widgets.contains { $0.kind.usesPlaces } } }
     public var usesMedia: Bool { pages.contains { $0.widgets.contains { $0.kind.usesMedia } } }
+    public var usesHistory: Bool { pages.contains { $0.widgets.contains { $0.kind.usesHistory } } }
 
     // MARK: Changing
 

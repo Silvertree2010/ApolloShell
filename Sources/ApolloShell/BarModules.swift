@@ -104,8 +104,11 @@ final class BarCPUModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTicks: CPUTicks?
 
+    @ObservationIgnored let recorder = PerfRecorder()
+
     init() {
         live = true
+        recorder.onWanted = { [weak self] _ in self?.sync() }
     }
 
     /// Fuer Vorschau und Bildprobe: fester Wert, misst nie.
@@ -126,7 +129,8 @@ final class BarCPUModel {
 
     private func sync() {
         guard live else { return }
-        if demand.isActive, timer == nil {
+        let on = demand.isActive || recorder.wanted
+        if on, timer == nil {
             lastTicks = SystemSampler.cpuTicks()
             let timer = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.sample() }
@@ -135,18 +139,21 @@ final class BarCPUModel {
             timer.tolerance = 0.5
             RunLoop.main.add(timer, forMode: .common)
             self.timer = timer
-        } else if !demand.isActive, let timer {
+        } else if !on, let timer {
             timer.invalidate()
             self.timer = nil
             // Nach der Pause neu anfangen: ueber die Pause gemittelt waere falsch.
             lastTicks = nil
+            recorder.pause()
         }
     }
 
     private func sample() {
         guard let ticks = SystemSampler.cpuTicks() else { return }
         defer { lastTicks = ticks }
-        guard let old = lastTicks, let value = ResourceMath.cpuUsage(from: old, to: ticks) else { return }
+        let value = lastTicks.flatMap { ResourceMath.cpuUsage(from: $0, to: ticks) }
+        if recorder.wanted { recorder.record(cpu: value, at: ProcessInfo.processInfo.systemUptime) }
+        guard demand.isActive, let value else { return }
         let rounded = (value * 100).rounded() / 100
         if rounded != usage { usage = rounded }
     }

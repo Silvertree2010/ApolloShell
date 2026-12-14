@@ -113,6 +113,10 @@ public struct SampleHistory: Equatable, Sendable {
         values.removeAll(keepingCapacity: true)
     }
 
+    public mutating func replace(with seed: [Double]) {
+        values = Array(seed.suffix(capacity))
+    }
+
     public var peak: Double { values.max() ?? 0 }
 }
 

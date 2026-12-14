@@ -149,6 +149,8 @@ public enum WidgetKind: String, CaseIterable, Codable, Identifiable, Sendable {
 
     public var isPerformance: Bool { rawValue.hasPrefix("performance.") }
 
+    public var usesHistory: Bool { self == .performanceCPU || self == .performanceGPU || self == .performanceNetwork }
+
     /// The page widgets got sizes of their own on 09/23: besides the one
     /// from their page, the heights of the overview (130, 250, 392), so that
     /// they fit into its rows. At most one size per height - resizing picks
