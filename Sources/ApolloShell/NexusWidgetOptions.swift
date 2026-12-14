@@ -89,6 +89,7 @@ struct WidgetOptionsView: View {
         case .calendar:
             let o = binding(\.calendar, fallback: DashboardCalendarOptions())
             Picker("Week Starts On", selection: o.firstWeekday) {
+                Text("Region").tag(DashboardCalendarOptions.FirstWeekday.region)
                 Text("Monday").tag(DashboardCalendarOptions.FirstWeekday.monday)
                 Text("Sunday").tag(DashboardCalendarOptions.FirstWeekday.sunday)
             }

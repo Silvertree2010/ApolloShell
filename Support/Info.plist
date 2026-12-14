@@ -33,6 +33,8 @@
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ApolloShell uses System Events for Log Out, Restart and Shut Down in the session menu.</string>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>ApolloShell switches to a profile you chose while a Focus is on.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Silvertree2010 · AGPL-3.0</string>
 	<key>SUAutomaticallyUpdate</key>

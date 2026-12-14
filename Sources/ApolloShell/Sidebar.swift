@@ -143,7 +143,6 @@ final class Sidebar {
         featureObservation = Task { [weak self, settings] in
             for await f in Observations({ settings.settings.features }) {
                 guard let self else { return }
-                self.dock.badgesHidden = !f.dockBadges
                 if f.bar != self.shown { self.rebuild() }
             }
         }

@@ -10,7 +10,11 @@ import Testing
         let ids = SettingsIndex.all.map(\.id)
         #expect(Set(ids).count == ids.count)
         for d in SettingsIndex.all {
-            if let p = d.parent { #expect(SettingsIndex.find(p)?.kind == .toggle) }
+            if let p = d.parent, let pd = SettingsIndex.find(p) {
+                if case .choice = pd.kind { #expect(pd.off != nil, "\(d.id)") } else { #expect(pd.kind == .toggle, "\(d.id)") }
+            } else {
+                #expect(d.parent == nil, "\(d.id)")
+            }
             #expect(!d.title.isEmpty && !d.group.isEmpty)
         }
     }

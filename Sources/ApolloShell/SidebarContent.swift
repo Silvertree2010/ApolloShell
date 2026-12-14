@@ -24,7 +24,7 @@ struct SidebarContent: View {
     private let edit = BarEdit.shared
 
     var body: some View {
-        let entries = settings.settings.bar.layout.visibleEntries(settings.settings.features)
+        let entries = settings.settings.bar.layout.visibleEntries(settings.settings.shown)
         let pad = style.barPadding(10)
         // Mit Theme bestimmen `--apollo-bar-item-spacing` und
         // `--apollo-bar-padding` den Abstand der Bausteine und den Rand.
@@ -161,7 +161,7 @@ struct BarModuleView: View {
                 .layoutValue(key: BarFlexible.self, value: true)
         case .clock(let options):
             SidebarClock(model: context.clock, showIcon: options.showIcon, showDate: options.showDate,
-                         twelveHour: options.twelveHour)
+                         twelveHour: ShellFlags.settings.region.twelveHour())
                 // Klick oeffnet das Dashboard mit dem Kalender.
                 .contentShape(.rect)
                 .onTapGesture { context.onDashboard() }

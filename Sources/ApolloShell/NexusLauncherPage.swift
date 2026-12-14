@@ -147,11 +147,8 @@ struct NexusLauncherPage: View {
             Section("Window") {
                 NexusSettingRow("launcher.size", store)
             }
-            Section("Search") {
-                NexusSettingRow("launcher.clip", store)
-                NexusSettingRow("launcher.files", store)
-                NexusSettingRow("launcher.calc", store)
-            }
+            NexusSearchSourcesSection(store: store)
+            NexusClipboardSection(store: store)
             Section {
                 if model.list.ids.isEmpty {
                     Text("No apps pinned yet.")
@@ -304,6 +301,112 @@ struct NexusSearchField: View {
                 .buttonStyle(.borderless)
                 .help("Clear Search")
             }
+        }
+    }
+}
+
+struct NexusSearchSourcesSection: View {
+    @Bindable var store: ShellSettingsStore
+
+    static func setting(_ s: LauncherSource) -> String? {
+        switch s {
+        case .apps: nil
+        case .calc: "launcher.calc"
+        case .files: "launcher.files"
+        case .settings: "launcher.settings"
+        case .clipboard: "launcher.clipsrc"
+        }
+    }
+
+    var body: some View {
+        let l = store.settings.launcher.sources.list
+        Section {
+            ForEach(Array(l.enumerated()), id: \.element.id) { i, e in
+                row(e.id)
+                    .nexusReorder("sources", index: i, count: l.count) {
+                        store.settings.launcher.sources.move(fromOffsets: $0, toOffset: $1)
+                    }
+            }
+        } header: {
+            Text("Search Sources")
+        } footer: {
+            Text("Drag to set the order of results.")
+        }
+        .nexusGroup("Search Sources")
+    }
+
+    @ViewBuilder private func row(_ s: LauncherSource) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.tertiary)
+            Image(systemName: s.symbol)
+                .frame(width: 18)
+                .foregroundStyle(.secondary)
+            if let id = Self.setting(s) {
+                NexusSettingRow(id, store)
+            } else {
+                Text(s.title)
+                Spacer(minLength: 8)
+                Text("Always").foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+struct NexusClipboardSection: View {
+    @Bindable var store: ShellSettingsStore
+    @State private var picks = false
+
+    var body: some View {
+        let ign = store.settings.launcher.clipIgnore
+        let on = store.settings.features.clipboardHistory
+        Section {
+            NexusSettingRow("launcher.clip", store)
+            NexusSettingRow("launcher.cliplimit", store)
+            ForEach(ign.filter { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil }, id: \.self) { id in
+                HStack(spacing: 10) {
+                    if let info = BarApps.info(for: id) {
+                        Image(nsImage: info.icon).resizable().interpolation(.high).frame(width: 20, height: 20)
+                        Text(info.name)
+                    } else {
+                        Text(id)
+                    }
+                    Spacer(minLength: 8)
+                    Button {
+                        store.settings.launcher.clipIgnore.removeAll { $0 == id }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Record copies from this app again")
+                }
+                .disabled(!on)
+                .opacity(on ? 1 : 0.45)
+            }
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Ignored Apps")
+                    Text("Copies from these apps are never kept. Password managers are ignored by default.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Button("Add App…") { picks = true }
+            }
+            .disabled(!on)
+            .opacity(on ? 1 : 0.45)
+            .id("launcher.clipignore")
+        } header: {
+            Text("Clipboard")
+        }
+        .nexusGroup("Clipboard")
+        .sheet(isPresented: $picks) {
+            NexusBarAppPicker(current: "", onPick: { id in
+                if !store.settings.launcher.clipIgnore.contains(id) { store.settings.launcher.clipIgnore.append(id) }
+                picks = false
+            }, onCancel: { picks = false })
         }
     }
 }

@@ -6,8 +6,7 @@ import Testing
     @Test func defaultsAreOn() {
         let f = ShellSettings.Features()
         #expect(f.bar && f.dashboard && f.utilities && f.menuBarIcon && f.hideBarInFullscreen)
-        #expect(f.popoutHover && f.windowPreviews && f.dockBadges && f.timerSound)
-        #expect(f.clipboardHistory && f.fileSearch && f.inlineCalc)
+        #expect(f.popoutHover && f.clipboardHistory)
     }
 
     @Test func oldFileKeepsNewSwitchesOn() {
@@ -19,9 +18,9 @@ import Testing
     @Test func switchesRoundTrip() throws {
         var s = ShellSettings.firstLaunch
         s.features.bar = false
-        s.features.fileSearch = false
+        s.launcher.sources.set(.files, false)
         let back = ShellSettings.load(from: try JSONEncoder().encode(s))
-        #expect(!back.features.bar && !back.features.fileSearch && back.features.dashboard)
+        #expect(!back.features.bar && !back.launcher.sources.isOn(.files) && back.features.dashboard)
     }
 
     @Test func junkValueFallsBackToDefault() {
@@ -41,8 +40,8 @@ import Testing
     }
 
     @Test func newSwitchesAreIndexed() {
-        for id in ["shell.bar", "shell.dash", "shell.qa", "shell.menu", "timer.sound", "bar.fullscreen",
-                   "bar.hover", "bar.previews", "bar.badges", "launcher.clip", "launcher.files", "launcher.calc"] {
+        for id in ["shell.bar", "shell.dash", "shell.qa", "shell.menu",
+                   "bar.hover", "launcher.clip", "launcher.files", "launcher.calc", "launcher.settings", "launcher.clipsrc"] {
             #expect(SettingsIndex.find(id)?.kind == .toggle, "\(id)")
         }
         #expect(SettingsIndex.find("hover.dash")?.parent == "shell.dash")

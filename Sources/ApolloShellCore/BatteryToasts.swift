@@ -35,6 +35,13 @@ public struct BatteryWarningLevel: Equatable, Sendable {
                             // Caelestia: battery_android_alert (Akku mit "!").
                             symbol: "minus.plus.batteryblock.exclamationmark.fill", critical: true),
     ]
+
+    public static func levels(first: Int) -> [BatteryWarningLevel] {
+        let d = caelestiaDefaults
+        guard let top = d.first, first != top.level else { return d }
+        let head = BatteryWarningLevel(level: first, title: top.title, message: top.message, symbol: top.symbol)
+        return [head] + d.dropFirst().filter { $0.level < first }
+    }
 }
 
 /// Was der Akku an Kurzmeldungen ausloest.

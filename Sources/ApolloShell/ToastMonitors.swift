@@ -32,7 +32,7 @@ final class ToastPowerMonitor {
         self.settings = settings
         // Der Zustand beim Start ist Ausgangspunkt, keine Meldung.
         if let state = StatusModel.readBattery() {
-            tracker = BatteryToastTracker(percent: state.level, onBattery: !state.onAC)
+            tracker = BatteryToastTracker(levels: settings.settings.toasts.batteryLevels, percent: state.level, onBattery: !state.onAC)
         }
         observe()
         timer = .repeating(every: Self.fallbackInterval, owner: self) { $0.refresh() }
@@ -40,8 +40,9 @@ final class ToastPowerMonitor {
 
     private func refresh() {
         guard let state = StatusModel.readBattery() else { return }
-        guard var tracker else {
-            tracker = BatteryToastTracker(percent: state.level, onBattery: !state.onAC)
+        let levels = settings.settings.toasts.batteryLevels
+        guard var tracker, tracker.levels == levels else {
+            tracker = BatteryToastTracker(levels: levels, percent: state.level, onBattery: !state.onAC)
             return
         }
         // Der Tracker laeuft auch bei ausgeschalteter Meldung mit: sonst
@@ -51,6 +52,7 @@ final class ToastPowerMonitor {
         let toasts = settings.settings.toasts
         for event in events where toasts.allows(event) {
             toaster.toast(ToastText.battery(event))
+            ShellSound.play(event == .chargerConnected || event == .chargerDisconnected ? "charger" : "battery")
         }
     }
 
@@ -110,9 +112,15 @@ final class ToastAudioMonitor {
         // Meldung nachgefuehrt (sonst meldete das Wiedereinschalten einen
         // alten Wechsel).
         if selector == kAudioHardwarePropertyDefaultOutputDevice {
-            if output.update(name: name), toasts.audioOutputChanged { toaster.toast(ToastText.audioOutput(name)) }
+            if output.update(name: name), toasts.audioOutputChanged {
+                toaster.toast(ToastText.audioOutput(name))
+                ShellSound.play("out")
+            }
         } else {
-            if input.update(name: name), toasts.audioInputChanged { toaster.toast(ToastText.audioInput(name)) }
+            if input.update(name: name), toasts.audioInputChanged {
+                toaster.toast(ToastText.audioInput(name))
+                ShellSound.play("in")
+            }
         }
     }
 

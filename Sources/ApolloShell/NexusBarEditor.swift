@@ -69,9 +69,6 @@ private struct NexusBarBehaviorSection: View {
     var body: some View {
         Section("Behavior") {
             NexusSettingRow("bar.fullscreen", store)
-            NexusSettingRow("bar.hover", store)
-            NexusSettingRow("bar.previews", store)
-            NexusSettingRow("bar.badges", store)
         }
     }
 }
@@ -156,6 +153,7 @@ struct NexusBarOptions: View {
                         isOn: options.smartGroups)
             NexusToggle(title: "Window Previews", tip: "Thumbnails need Screen Recording.",
                         isOn: options.windowPreviews)
+            NexusToggle(title: "App Badges", isOn: options.badges)
             NexusPick(title: "Icon Size") {
                 Picker("Icon Size", selection: options.iconSize) {
                     ForEach(BarDockOptions.IconSize.allCases, id: \.self) { size in
@@ -168,7 +166,6 @@ struct NexusBarOptions: View {
             let options = binding(\.clock, BarModule.clock, fallback: BarClockOptions())
             NexusToggle(title: "Show Icon", isOn: options.showIcon)
             NexusToggle(title: "Show Date", isOn: options.showDate)
-            NexusToggle(title: "12-Hour Time", isOn: options.twelveHour)
         case .statusIcons:
             let options = binding(\.statusIcons, BarModule.statusIcons, fallback: BarStatusIconsOptions())
             NexusToggle(title: "Wi-Fi", isOn: options.showWifi)
@@ -258,8 +255,7 @@ enum NexusBarText {
                 + " · " + size(o.iconSize)
         case .clock(let o):
             ([String(localized: "Time")] + (o.showIcon ? [String(localized: "Icon")] : [])
-                + (o.showDate ? [String(localized: "Date")] : [])
-                + (o.twelveHour ? [String(localized: "12-Hour")] : [])).joined(separator: " · ")
+                + (o.showDate ? [String(localized: "Date")] : [])).joined(separator: " · ")
         case .statusIcons(let o):
             statusDetail(o)
         case .gap(let o):

@@ -25,13 +25,25 @@ struct NexusGeneralPage: View {
             }
             .nexusGroup("Start")
             Section("Dock") {
-                NexusSettingRow("dock.hide", store)
+                NexusSettingRow("dock.mode", store)
             }
             Section("Menu Bar") {
                 NexusSettingRow("shell.menu", store)
             }
+            Section("Region") {
+                NexusSettingRow("region.unit", store)
+                NexusSettingRow("region.clock", store)
+                NexusSettingRow("region.week", store)
+            }
+            Section("Hover") {
+                NexusSettingRow("bar.hover", store)
+                NexusSettingRow("hover.dash", store)
+                NexusSettingRow("hover.qa", store)
+                NexusSettingRow("hover.delay", store)
+            }
             Section {
                 OnboardingAccessibilityRow(permissions: permissions)
+                NexusScreenRecordingRow()
                 OnboardingSystemEventsRow()
             } header: {
                 Text("Permissions")
@@ -109,5 +121,31 @@ struct NexusHotKeysPage: View {
 
     private static func summary(_ hotKeys: HotKeySettings) -> String {
         HotKeyAction.allCases.compactMap { hotKeys[$0].map(HotKeyKeyboard.display) }.joined(separator: ", ")
+    }
+}
+
+struct NexusScreenRecordingRow: View {
+    @State private var on = CGPreflightScreenCaptureAccess()
+
+    var body: some View {
+        OnboardingPermissionRow(
+            symbol: "rectangle.dashed.badge.record", tint: .red, title: String(localized: "Screen Recording"),
+            text: String(localized: "For window thumbnails in the Dock and audio analysis of lyrics. Nothing is recorded.")
+        ) {
+            if on {
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+                    .fontWeight(.medium)
+            } else {
+                Button("Grant…") {
+                    if !CGRequestScreenCaptureAccess() { NexusSystemSettings.open(.screenRecording) }
+                }
+                .help("Opens Privacy & Security > Screen Recording")
+            }
+        }
+        .onAppear { on = CGPreflightScreenCaptureAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            on = CGPreflightScreenCaptureAccess()
+        }
     }
 }

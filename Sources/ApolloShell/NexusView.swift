@@ -17,7 +17,7 @@ enum NexusSection: CaseIterable, Identifiable {
 }
 
 enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
-    case general, themes, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, advanced, about
+    case general, themes, hotKeys, bar, utilities, launcher, dashboard, lyrics, desktop, notifications, sounds, advanced, about
 
     var id: Self { self }
 
@@ -31,6 +31,8 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .dashboard: String(localized: "Dashboard")
         case .lyrics: String(localized: "Lyrics")
         case .desktop: String(localized: "Desktop")
+        case .notifications: String(localized: "Notifications")
+        case .sounds: String(localized: "Sounds")
         case .themes: String(localized: "Appearance")
         case .advanced: String(localized: "Advanced")
         case .about: String(localized: "About")
@@ -47,6 +49,8 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .dashboard: "square.grid.2x2"
         case .lyrics: "quote.bubble"
         case .desktop: "desktopcomputer"
+        case .notifications: "bell.badge"
+        case .sounds: "speaker.wave.2"
         case .themes: "paintpalette"
         case .advanced: "gearshape.2"
         case .about: "info.circle"
@@ -63,6 +67,8 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
         case .dashboard: .indigo
         case .lyrics: .mint
         case .desktop: .teal
+        case .notifications: .red
+        case .sounds: .cyan
         case .themes: .pink
         case .advanced: .gray
         case .about: .gray
@@ -72,23 +78,25 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
     var section: NexusSection {
         switch self {
         case .general, .themes, .hotKeys: .general
-        case .bar, .utilities, .launcher, .dashboard, .lyrics, .desktop: .panels
+        case .bar, .utilities, .launcher, .dashboard, .lyrics, .desktop, .notifications, .sounds: .panels
         case .advanced, .about: .about
         }
     }
 
     var keywords: [String] {
         switch self {
-        case .general: ["autostart", "login", "permissions", "accessibility", "finder"]
+        case .general: ["autostart", "login", "permissions", "accessibility", "finder", "region", "hover", "default apps"]
         case .hotKeys: ["hotkey", "keyboard", "keys", "hyper"]
         case .bar: ["taskbar", "dock", "spaces", "status", "sidebar"]
         case .utilities: ["utilities", "control center", "toggles", "keep awake"]
         case .launcher: ["apps", "pinned", "spotlight"]
         case .dashboard: ["widgets", "weather", "bento"]
         case .lyrics: ["songtext", "karaoke", "music"]
-        case .desktop: ["clock", "osd", "toasts", "notifications", "volume", "brightness"]
+        case .desktop: ["clock", "osd", "volume", "brightness"]
+        case .notifications: ["toasts", "alerts", "battery", "charger", "events"]
+        case .sounds: ["audio", "chime", "tone", "alert sound"]
         case .themes: ["themes", "css", "colors", "look", "dark", "accent", "size"]
-        case .advanced: ["reset", "uninstall", "backup", "export", "import", "launcher only"]
+        case .advanced: ["reset", "uninstall", "backup", "export", "import", "launcher only", "mode", "profiles"]
         case .about: ["version", "update", "crash"]
         }
     }
@@ -97,7 +105,7 @@ enum NexusPage: String, CaseIterable, Identifiable, Hashable, Sendable {
 
     var key: String {
         let i = (Self.allCases.firstIndex(of: self) ?? 0) + 1
-        return "⌘" + String(i % 10)
+        return i > 10 ? "" : "⌘" + String(i % 10)
     }
 }
 
@@ -580,6 +588,8 @@ struct NexusDetail: View {
         case .dashboard: NexusDashboardPage(store: settings, model: weather, providers: providers)
         case .lyrics: NexusLyricsPage(store: settings)
         case .desktop: NexusDesktopPage(store: settings)
+        case .notifications: NexusNotificationsPage(store: settings)
+        case .sounds: NexusSoundsPage(store: settings)
         case .themes: NexusThemesPage(store: settings, themes: shell.themes)
         case .advanced: NexusAdvancedPage(store: settings)
         case .about: NexusAboutPage(system: system, store: settings, updates: shell.updates, showOnboarding: shell.showOnboarding)
@@ -600,7 +610,7 @@ extension ShellSettingsStore {
         var s = settings
         d.write(v, to: &s)
         settings = s
-        if (d.id == "lyrics.pulse" || d.id == "lyrics.sync"), v == "1", !CGPreflightScreenCaptureAccess() {
+        if d.id == "lyrics.audio", v == "1", !CGPreflightScreenCaptureAccess() {
             CGRequestScreenCaptureAccess()
         }
     }
@@ -975,6 +985,7 @@ enum NexusSystemSettings {
         /// Datenschutz & Sicherheit > Bedienungshilfen (Anker aus den
         /// Suchbegriffen der Erweiterung, gemessen 14.09., macOS 26.6).
         case accessibility = "com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+        case screenRecording = "com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"
     }
 
     static func open(_ pane: Pane?) {

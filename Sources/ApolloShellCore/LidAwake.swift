@@ -167,10 +167,14 @@ public struct KeepAwakeSettings: Codable, Equatable, Sendable {
 /// Schluessel aus (die sichere Seite).
 public struct AppleDockHidingSettings: Codable, Equatable, Sendable {
     public var hideWhileRunning: Bool
+    public var keepHidden = false
 
-    public init(hideWhileRunning: Bool) {
+    public init(hideWhileRunning: Bool, keepHidden: Bool = false) {
         self.hideWhileRunning = hideWhileRunning
+        self.keepHidden = keepHidden
     }
+
+    public var hides: Bool { hideWhileRunning || keepHidden }
 
     public static let firstLaunch = AppleDockHidingSettings(hideWhileRunning: false)
     public static let existingInstall = AppleDockHidingSettings(hideWhileRunning: true)
@@ -178,6 +182,7 @@ public struct AppleDockHidingSettings: Codable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         hideWhileRunning = (try? c.decodeIfPresent(Bool.self, forKey: .hideWhileRunning)) ?? false
+        keepHidden = (try? c.decodeIfPresent(Bool.self, forKey: .keepHidden)) ?? false
     }
 }
 

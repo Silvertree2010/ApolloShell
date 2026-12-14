@@ -36,10 +36,7 @@ struct NexusAppearanceSections: View {
         }
         .nexusGroup("Size")
         Section("Motion") {
-            NexusSettingRow("look.animations", store)
-            slider("Animation Speed", id: "look.speed", value: a.animationSpeed, range: AppearanceSettings.speeds,
-                   std: base(.animationSpeed, 1), step: 0.25, unit: "×")
-                .disabled(!store.settings.appearance.animations)
+            NexusSettingRow("look.motion", store)
         }
         .nexusGroup("Motion")
         if !store.settings.appearance.isDefault {

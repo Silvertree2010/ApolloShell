@@ -175,8 +175,9 @@ struct NexusProvidersPage: View {
             }
             otherApps
         } header: {
-            Text("File Manager")
+            Text("Default Apps · File Manager")
         }
+        .nexusGroup("Default Apps")
     }
 
     /// Aufklappbar: die meisten brauchen es nie, und die Liste aller Apps

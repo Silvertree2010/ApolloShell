@@ -180,7 +180,6 @@ struct NexusDashboardPage: View {
         NexusPageForm(page: .dashboard) {
             Section {
                 NexusSettingRow("shell.dash", store)
-                NexusSettingRow("hover.dash", store)
                 NexusSettingRow("dash.size", store)
             }
             .nexusGroup("Dashboard")
@@ -195,12 +194,6 @@ struct NexusDashboardPage: View {
                 Text("Layout")
             }
             if let providers { NexusWeatherSourceSection(store: store, model: providers) }
-            Section {
-                NexusSettingRow("dash.unit", store)
-            }
-            Section("Timer") {
-                NexusSettingRow("timer.sound", store)
-            }
             Section {
                 Button("Restore Default Pages…", role: .destructive) { askRestore = true }
             }

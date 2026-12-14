@@ -105,18 +105,29 @@ final class LauncherModel {
                 r.append(.hint(String(localized: "Clipboard"), String(localized: "Copied text shows up here.")))
             }
         case .apps(let q):
-            if ShellFlags.features.inlineCalc, LauncherCalc.looksLikeMath(q), let v = LauncherCalc.evaluate(q) {
-                r.append(.calc(q, LauncherCalc.format(v)))
+            var fs = false
+            for src in ShellFlags.settings.launcher.sources.active {
+                switch src {
+                case .calc:
+                    if LauncherCalc.looksLikeMath(q), let v = LauncherCalc.evaluate(q) { r.append(.calc(q, LauncherCalc.format(v))) }
+                case .apps:
+                    r += ranker.rank(all, query: q, usage: usage, pinned: pinned).map(LauncherItem.app)
+                case .files:
+                    guard !q.isEmpty else { continue }
+                    fs = true
+                    r += files.map(LauncherItem.file)
+                case .settings:
+                    guard q.count >= 2, let st = LauncherActions.store else { continue }
+                    r += SettingsIndex.actions(q, in: st.settings, limit: 4).map { LauncherItem.setting($0.id) }
+                case .clipboard:
+                    guard q.count >= 2, ShellFlags.features.clipboardHistory else { continue }
+                    r += clips.items.filter { $0.text.localizedStandardContains(q) }.prefix(3).map(LauncherItem.clip)
+                }
             }
-            r += ranker.rank(all, query: q, usage: usage, pinned: pinned).map(LauncherItem.app)
             if q.isEmpty {
                 r.append(.hint(String(localized: "Tip"), String(localized: "= calculator   > actions   : clipboard")))
-            } else if ShellFlags.features.fileSearch {
-                search.search(q)
-                r += files.map(LauncherItem.file)
-            } else {
-                search.search("")
             }
+            search.search(fs ? q : "")
         }
         results = r
         if keep, let prev, let i = r.firstIndex(where: { $0.id == prev }) {

@@ -1,3 +1,4 @@
+import ApolloShellCore
 import SwiftUI
 
 /// Aktuelle Zeit fuer die Schreibtisch-Uhr.
@@ -7,6 +8,8 @@ final class DesktopClockModel {
     var now = Date()
     var scale = 1.0
     var date = true
+    var twelve = false
+    var format: String?
 }
 
 /// Schreibtisch-Uhr wie Caelestia (modules/background/DesktopClock.qml):
@@ -19,18 +22,31 @@ struct DesktopClockView: View {
     let model: DesktopClockModel
 
     private static let locale = Locale.current
+    private static let fmt = DateFormatter()
+
+    static func custom(_ d: Date, _ f: String) -> String {
+        fmt.locale = locale
+        fmt.dateFormat = f
+        return fmt.string(from: d)
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 20) {
+            if let f = model.format {
+                Text(Self.custom(model.now, f))
+                    .font(.system(size: 64 * model.scale, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+            } else {
             HStack(spacing: 0) {
-                Text(model.now, format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Self.locale))
+                Text(BarClock.hour(model.now, calendar: .current, twelveHour: model.twelve))
                 Text(":").fontWeight(.regular).opacity(0.8)
                 Text(model.now, format: .dateTime.minute(.twoDigits).locale(Self.locale))
             }
             .font(.system(size: 84 * model.scale, weight: .bold, design: .rounded))
             .monospacedDigit()
+            }
 
-            if model.date {
+            if model.date && model.format == nil {
             Capsule()
                 .fill(Color.white.opacity(0.55))
                 .frame(width: 3, height: 86 * model.scale)

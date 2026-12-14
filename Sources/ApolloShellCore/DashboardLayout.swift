@@ -359,17 +359,23 @@ public struct DashboardClockOptions: Codable, Equatable, Sendable {
 
 public struct DashboardCalendarOptions: Codable, Equatable, Sendable {
     public enum FirstWeekday: String, Codable, CaseIterable, Sendable {
-        case monday, sunday
+        case region, monday, sunday
 
         /// Value for `Calendar.firstWeekday` (1 = Sunday).
-        public var calendarValue: Int { self == .monday ? 2 : 1 }
+        public var calendarValue: Int? {
+            switch self {
+            case .region: nil
+            case .monday: 2
+            case .sunday: 1
+            }
+        }
     }
 
     public var firstWeekday: FirstWeekday
     /// Calendar week to the left of every row.
     public var showWeekNumbers: Bool
 
-    public init(firstWeekday: FirstWeekday = .monday, showWeekNumbers: Bool = false) {
+    public init(firstWeekday: FirstWeekday = .region, showWeekNumbers: Bool = false) {
         self.firstWeekday = firstWeekday
         self.showWeekNumbers = showWeekNumbers
     }
@@ -384,9 +390,10 @@ public struct DashboardCalendarOptions: Codable, Equatable, Sendable {
     /// The same calendar (language, time zone), only with the chosen first
     /// weekday. The rule for the first week (in Switzerland: four days,
     /// ISO 8601) stays that of the language.
-    public func applied(to calendar: Calendar) -> Calendar {
+    public func applied(to calendar: Calendar, region: RegionSettings = RegionSettings()) -> Calendar {
+        guard let v = firstWeekday.calendarValue else { return region.calendar(calendar) }
         var calendar = calendar
-        calendar.firstWeekday = firstWeekday.calendarValue
+        calendar.firstWeekday = v
         return calendar
     }
 }

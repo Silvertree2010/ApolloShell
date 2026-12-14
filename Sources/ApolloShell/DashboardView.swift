@@ -467,7 +467,7 @@ struct CalendarCard: View {
     @Environment(\.shellStyle) private var style
 
     var body: some View {
-        let calendar = options.applied(to: model.calendar)
+        let calendar = options.applied(to: model.calendar, region: ShellFlags.settings.region)
         Card(radius: 28) {
             VStack(spacing: tall ? 16 : 8) {
                 HStack {

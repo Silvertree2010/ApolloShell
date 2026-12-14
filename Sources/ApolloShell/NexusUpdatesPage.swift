@@ -24,17 +24,13 @@ struct NexusUpdatesPage: View {
 
             if updates.canUpdateItself {
                 Section {
-                    NexusSettingRow("upd.check", store)
-                    NexusSettingRow("upd.install", store)
+                    NexusSettingRow("upd.mode", store)
                 } header: {
                     Text("Automatic")
                 }
             } else {
                 Section {
-                    NexusSettingRow("upd.check", store)
-                    if updates.canUpgradeViaHomebrew {
-                        NexusSettingRow("upd.install", store)
-                    }
+                    NexusSettingRow("upd.mode", store)
                     LabeledContent("Upgrade") {
                         HStack(spacing: 8) {
                             Text(updates.upgradeCommand)
