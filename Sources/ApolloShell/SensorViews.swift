@@ -25,8 +25,8 @@ struct BarTemperatureModule: View {
                     .minimumScaleFactor(0.8)
             }
         }
-        .onAppear { model.acquire() }
-        .onDisappear { model.release() }
+        .onAppear { model.acquire(bar: true) }
+        .onDisappear { model.release(bar: true) }
     }
 }
 
@@ -49,8 +49,8 @@ struct BarFanModule: View {
                     .minimumScaleFactor(0.8)
             }
         }
-        .onAppear { model.acquire() }
-        .onDisappear { model.release() }
+        .onAppear { model.acquire(bar: true) }
+        .onDisappear { model.release(bar: true) }
     }
 }
 

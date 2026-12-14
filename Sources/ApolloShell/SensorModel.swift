@@ -158,6 +158,7 @@ final class SensorModel {
 
     @ObservationIgnored private let live: Bool
     @ObservationIgnored private var users = 0
+    @ObservationIgnored private var barUsers = 0
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored var paused = false { didSet { sync() } }
     @ObservationIgnored private let queue = DispatchQueue(label: "apollo.sensors", qos: .utility)
@@ -174,12 +175,19 @@ final class SensorModel {
 
     var hasData: Bool { !thermal.isEmpty || !fans.isEmpty }
 
-    func acquire() { users += 1; sync() }
-    func release() { users = max(users - 1, 0); sync() }
+    func acquire(bar: Bool = false) {
+        if bar { barUsers += 1 } else { users += 1 }
+        sync()
+    }
+
+    func release(bar: Bool = false) {
+        if bar { barUsers = max(barUsers - 1, 0) } else { users = max(users - 1, 0) }
+        sync()
+    }
 
     private func sync() {
         guard live else { return }
-        let on = users > 0 && !paused
+        let on = users > 0 || (barUsers > 0 && !paused)
         if on, timer == nil {
             sample()
             let t = Timer(timeInterval: Self.interval, repeats: true) { [weak self] _ in
