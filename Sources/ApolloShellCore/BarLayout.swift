@@ -24,6 +24,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
     // Neu dazu, fuer andere Geschmaecker.
     case spacer, gap, divider, appButton, battery, cpu, weather, mediaButton
     case temperature, fans, disk
+    case custom
 
     public var id: Self { self }
 
@@ -56,6 +57,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .temperature: String(localized: "Temperature")
         case .fans: String(localized: "Fans")
         case .disk: String(localized: "Disk")
+        case .custom: String(localized: "Custom Block")
         }
     }
 
@@ -80,6 +82,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .temperature: String(localized: "CPU, GPU, SSD or battery temperature, every 5 seconds.")
         case .fans: String(localized: "Fan speed, display only.")
         case .disk: String(localized: "Used space on the startup disk.")
+        case .custom: String(localized: "Output of your own shell command, refreshed on an interval.")
         }
     }
 
@@ -104,6 +107,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .temperature: "thermometer.medium"
         case .fans: "fan.fill"
         case .disk: "internaldrive.fill"
+        case .custom: "terminal.fill"
         }
     }
 }
@@ -332,6 +336,18 @@ public struct BarWeatherOptions: Codable, Equatable, Sendable {
     }
 }
 
+public struct BarCustomOptions: Codable, Equatable, Sendable {
+    public var block: String
+
+    public init(block: String = "") { self.block = block }
+
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        c.lenient(.block, into: &block)
+    }
+}
+
 // MARK: - Baustein
 
 /// Art und Optionen in einem: jede Art traegt genau ihren Optionstyp, eine
@@ -355,6 +371,7 @@ public enum BarModule: BlockModule, Equatable, Sendable {
     case temperature(BarTemperatureOptions)
     case fans
     case disk(BarDiskOptions)
+    case custom(BarCustomOptions)
 
     /// Mit den Vorgaben der Art.
     public init(_ kind: BarModuleKind) {
@@ -384,6 +401,7 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .temperature: .temperature(Self.decoded(c, forKey: .options, default: .init()))
         case .fans: .fans
         case .disk: .disk(Self.decoded(c, forKey: .options, default: .init()))
+        case .custom: .custom(Self.decoded(c, forKey: .options, default: .init()))
         }
     }
 
@@ -407,6 +425,7 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .temperature: .temperature
         case .fans: .fans
         case .disk: .disk
+        case .custom: .custom
         }
     }
 
@@ -425,6 +444,7 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .weather(let o): o
         case .temperature(let o): o
         case .disk(let o): o
+        case .custom(let o): o
         case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton, .fans: nil
         }
     }
@@ -441,6 +461,7 @@ public enum BarModule: BlockModule, Equatable, Sendable {
     public var weather: BarWeatherOptions? { if case .weather(let o) = self { o } else { nil } }
     public var temperature: BarTemperatureOptions? { if case .temperature(let o) = self { o } else { nil } }
     public var disk: BarDiskOptions? { if case .disk(let o) = self { o } else { nil } }
+    public var custom: BarCustomOptions? { if case .custom(let o) = self { o } else { nil } }
 }
 
 /// Ein Platz in der Leiste. Die Kennung bleibt beim Umsortieren und beim
@@ -577,6 +598,19 @@ public struct BarLayout: Codable, Equatable, Sendable {
 
     public mutating func remove(id: String) {
         blocks.remove(id: id)
+    }
+
+    public mutating func removeCustom(_ block: String) {
+        for e in entries where e.module.custom?.block == block { blocks.remove(id: e.id) }
+    }
+
+    @discardableResult
+    public mutating func addCustom(_ block: String) -> String? {
+        blocks.add(BarEntry(module: .custom(.init(block: block))), at: insertionIndex)
+    }
+
+    public var customBlocks: Set<String> {
+        Set(entries.compactMap { $0.module.custom?.block }.filter { !$0.isEmpty })
     }
 
     /// Andere Optionen fuer einen Baustein. Die Art bleibt: aus einer Uhr

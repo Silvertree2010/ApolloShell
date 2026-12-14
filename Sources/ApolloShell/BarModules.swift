@@ -463,6 +463,7 @@ extension BarModuleKind {
         case .temperature: .red
         case .fans: .mint
         case .disk: .gray
+        case .custom: .indigo
         }
     }
 }

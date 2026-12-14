@@ -38,6 +38,7 @@ struct NexusBarPage: View {
                 Text("Building Blocks")
             }
             .nexusGroup("Building Blocks")
+            NexusCustomBlocksSection(store: store)
             NexusBarBehaviorSection(store: store)
             NexusBarScreensSection(store: store)
             NexusSaveWarning(failed: store.saveFailed)
@@ -233,6 +234,15 @@ struct NexusBarOptions: View {
                 }
                 .pickerStyle(.segmented)
             }
+        case .custom:
+            let options = binding(\.custom, BarModule.custom, fallback: BarCustomOptions())
+            NexusPick(title: "Block", tip: "Add and edit blocks in Nexus › Bar › Custom Blocks.") {
+                Picker("Block", selection: options.block) {
+                    Text("None").tag("")
+                    ForEach(store.settings.customBlocks) { Text($0.title).tag($0.id) }
+                }
+                .frame(width: 180)
+            }
         case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton, .fans:
             EmptyView()
         }
@@ -307,6 +317,8 @@ enum NexusBarText {
             }
         case .fans:
             String(localized: "Display Only")
+        case .custom(let o):
+            ShellFlags.settings.customBlocks.first { $0.id == o.block }?.title ?? String(localized: "No Block Chosen Yet")
         case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton:
             ""
         }

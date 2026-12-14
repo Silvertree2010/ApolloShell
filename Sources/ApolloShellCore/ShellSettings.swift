@@ -50,6 +50,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     public var sounds = SoundSettings()
     public var mode = ShellMode.full
     public var profiles = ProfileSettings()
+    public var customBlocks: [CustomBlock] = []
     public var version = ShellSettings.currentVersion
 
     public static let currentVersion = 2
@@ -490,6 +491,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         sounds = c.lenient(.sounds) ?? SoundSettings()
         mode = c.lenient(.mode) ?? .full
         profiles = c.lenient(.profiles) ?? ProfileSettings()
+        customBlocks = CustomBlockList.cleaned((c.lenient(.customBlocks) as LenientList<CustomBlock>?)?.values ?? [])
         let v: Int = c.lenient(.version) ?? 0
         version = v
         Self.migrate(&self, from: v, legacy: (try? Legacy(from: decoder)) ?? Legacy())

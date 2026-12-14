@@ -213,6 +213,8 @@ struct BarModuleView: View {
             BarFanModule(model: .shared) { context.onDashboardTab(.performance) }
         case .disk(let options):
             BarDiskModule(model: .shared, options: options) { context.onDashboardTab(.performance) }
+        case .custom(let options):
+            BarCustomModule(options: options)
         }
     }
 }
