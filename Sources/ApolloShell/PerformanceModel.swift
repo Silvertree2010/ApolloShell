@@ -44,6 +44,7 @@ final class PerformanceModel {
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastTicks: CPUTicks?
     @ObservationIgnored private var meter = NetworkMeter()
+    @ObservationIgnored weak var recorder: PerfRecorder?
 
     /// Eine Messung, getrennt vom Lesen: so bekommt die Ansicht im
     /// Render-Test feste Beispielwerte statt der echten.
@@ -69,10 +70,7 @@ final class PerformanceModel {
         cpu = nil
         network = nil
         meter.pause()
-        cpuHistory.removeAll()
-        gpuHistory.removeAll()
-        downloadHistory.removeAll()
-        uploadHistory.removeAll()
+        seed(from: recorder?.ring ?? PerfRing(capacity: 1), at: ProcessInfo.processInfo.systemUptime)
         refresh()
         timer = .repeating(every: Self.interval, owner: self) { $0.refresh() }
     }
@@ -80,6 +78,21 @@ final class PerformanceModel {
     func stop() {
         timer?.invalidate()
         timer = nil
+    }
+
+    func seed(from ring: PerfRing, at now: TimeInterval) {
+        let gap = BarCPUModel.interval * 2.5
+        func run(_ key: KeyPath<PerfPoint, Double?>) -> [Double] {
+            ring.series(key, at: now, count: Self.historyLength, step: Self.interval, maxGap: gap)
+        }
+        cpuHistory.replace(with: run(\.cpu))
+        gpuHistory.replace(with: run(\.gpu))
+        downloadHistory.replace(with: run(\.down))
+        uploadHistory.replace(with: run(\.up))
+        cpu = cpuHistory.values.last
+        if let d = downloadHistory.values.last, let u = uploadHistory.values.last {
+            network = NetRate(download: d, upload: u)
+        }
     }
 
     func ingest(_ sample: Sample) {
@@ -101,7 +114,7 @@ final class PerformanceModel {
         }
         if let counters = sample.network {
             meter.add(counters, at: sample.time)
-            network = meter.rate
+            if let rate = meter.rate { network = rate }
             networkTotal = meter.total
             if let rate = meter.rate {
                 downloadHistory.append(rate.download)

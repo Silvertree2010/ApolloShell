@@ -24,6 +24,7 @@ final class Dashboard {
     private let editor: DashboardEditor
     private let drawer: EdgeDrawer<DashboardView>
     private var hoverObservation: Task<Void, Never>?
+    private var historyObservation: Task<Void, Never>?
     /// Size at scale 1 (measured from the content, see `init`).
     private let baseSize: NSSize
     /// Follows the on/off switch in the Nexus panel; lives as long as the app.
@@ -34,7 +35,7 @@ final class Dashboard {
     /// object also holds Nexus.
     /// `media`: the shell's one `MediaModel`; a fresh one where nothing else
     /// shares it (the self-tests).
-    init(settings: ShellSettingsStore, editor: DashboardEditor, media: MediaModel = MediaModel()) {
+    init(settings: ShellSettingsStore, editor: DashboardEditor, media: MediaModel = MediaModel(), recorder: PerfRecorder? = nil) {
         self.settings = settings
         self.media = media
         self.editor = editor
@@ -64,6 +65,14 @@ final class Dashboard {
         hoverObservation = Task { [weak self, settings] in
             for await f in Observations({ settings.settings.shown }) {
                 self?.enabledChanged(f.dashboard, hover: f.dashboardHover)
+            }
+        }
+        if let recorder {
+            model.performance.recorder = recorder
+            historyObservation = Task { [settings] in
+                for await on in Observations({ settings.settings.shown.dashboard && settings.settings.dashboardPages?.usesHistory == true }) {
+                    recorder.wanted = on
+                }
             }
         }
         drawer.prepareForScreen = { [weak self] screen in

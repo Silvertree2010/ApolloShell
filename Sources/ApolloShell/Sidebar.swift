@@ -98,6 +98,7 @@ final class Sidebar {
     /// CPU und Wetter messen bzw. rufen nur ab, solange mindestens eine
     /// Leiste zu sehen ist.
     private let cpu = BarCPUModel()
+    var perfRecorder: PerfRecorder { cpu.recorder }
     private let weather: BarWeatherFeed
     /// WLAN, Bluetooth, Akku fuer die Statuskapsel.
     private let status = StatusModel()
