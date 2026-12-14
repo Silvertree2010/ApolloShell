@@ -196,6 +196,29 @@ public enum PerformanceText {
     }
 }
 
+public enum DrawGate {
+    public static let arcStep = 0.002
+
+    public static func step(_ fraction: Double?) -> Int? {
+        guard let fraction, fraction.isFinite else { return nil }
+        return Int((min(max(fraction, 0), 1) * 100).rounded())
+    }
+
+    public static func changed(from old: Double?, to new: Double?) -> Bool {
+        step(old) != step(new)
+    }
+
+    public static func changed(from old: (used: UInt64, total: UInt64)?, to new: (used: UInt64, total: UInt64)) -> Bool {
+        guard let old else { return true }
+        if old.total != new.total { return true }
+        let a = ResourceMath.fraction(used: old.used, total: old.total)
+        let b = ResourceMath.fraction(used: new.used, total: new.total)
+        if abs(a - b) >= arcStep || step(a) != step(b) { return true }
+        return ByteFormat.bytes(Double(old.used)) != ByteFormat.bytes(Double(new.used))
+            || ByteFormat.bytes(Double(old.used), binary: true) != ByteFormat.bytes(Double(new.used), binary: true)
+    }
+}
+
 /// The texts and the level for the battery gauge.
 public enum BatteryTankText {
     /// The fill height 0...1.
