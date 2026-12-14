@@ -85,16 +85,20 @@ final class PerformanceModel {
     func ingest(_ sample: Sample) {
         if let ticks = sample.cpuTicks {
             if let old = lastTicks, let usage = ResourceMath.cpuUsage(from: old, to: ticks) {
-                cpu = usage
+                if DrawGate.changed(from: cpu, to: usage) { cpu = usage }
                 cpuHistory.append(usage)
             }
             lastTicks = ticks
         }
-        gpu = sample.gpu
+        if DrawGate.changed(from: gpu, to: sample.gpu) { gpu = sample.gpu }
         if let gpu = sample.gpu { gpuHistory.append(gpu) }
         // Schlaegt eine Abfrage einmal fehl, bleibt der letzte Wert stehen.
-        if let memory = sample.memory { self.memory = memory }
-        if let storage = sample.storage { self.storage = storage }
+        if let memory = sample.memory, DrawGate.changed(from: self.memory.map { ($0.used, $0.total) }, to: (memory.used, memory.total)) {
+            self.memory = memory
+        }
+        if let storage = sample.storage, DrawGate.changed(from: self.storage.map { ($0.used, $0.total) }, to: (storage.used, storage.total)) {
+            self.storage = storage
+        }
         if let counters = sample.network {
             meter.add(counters, at: sample.time)
             network = meter.rate
