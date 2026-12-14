@@ -124,13 +124,12 @@ final class WindowGuard {
         // Hauptbildschirms, in AppKit dessen maxY.
         let primaryHeight = primary.frame.maxY
         return screens.map { screen in
-            // Oben unter der Menueleiste: der Streifen beginnt erst unter ihr.
-            let menu = side == .top && !overMenuBar ? screen.frame.maxY - screen.visibleFrame.maxY : 0
-            let f = WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight)
+            let a = WindowClamp.area(frame: screen.frame, visible: screen.visibleFrame, side: side,
+                                     overMenuBar: overMenuBar)
             return GuardScreen(
                 key: screen.info.key,
-                frame: f,
-                area: CGRect(x: f.minX, y: f.minY + menu, width: f.width, height: f.height - menu),
+                frame: WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight),
+                area: WindowClamp.flipped(a, primaryHeight: primaryHeight),
                 reservedWidth: enabled && barScreenKeys.contains(screen.info.key) ? barWidth : 0,
                 side: side
             )
@@ -528,7 +527,7 @@ final class WindowGuardWorker: @unchecked Sendable {
         // Erst schmaler, dann schieben: so ragt das Fenster zwischendurch
         // nie rechts ueber den Bildschirm. Lehnt die App die Groesse ab,
         // wird es trotzdem verschoben.
-        if abs(target.width - current.width) > WindowClamp.tolerance {
+        if WindowClamp.resizes(target, from: current) {
             AX.setSize(window, target.size)
         }
         AX.setPosition(window, target.origin)

@@ -49,7 +49,12 @@ public enum WindowClamp {
         if side.isHorizontal {
             let t = clampedFrame(window: BarSide.transposed(window), screen: BarSide.transposed(screen),
                                  reservedWidth: reservedWidth, side: side.vertical, minWidth: minWidth)
-            return t.map(BarSide.transposed)
+            guard var r = t.map(BarSide.transposed) else { return nil }
+            if side == .bottom {
+                r.origin.y = max(r.minY, min(screen.minY, window.minY))
+                if isSameFrame(r, window) { return nil }
+            }
+            return r
         }
         if side == .right {
             let m = clampedFrame(window: BarSide.mirrored(window, in: screen), screen: screen,
@@ -71,6 +76,22 @@ public enum WindowClamp {
             result.size.width = max(min(window.width, rightLimit - limit), minWidth)
         }
         return result
+    }
+
+    public static func area(frame: CGRect, visible: CGRect, side: BarSide, overMenuBar: Bool) -> CGRect {
+        var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY
+        if !(side == .top && overMenuBar) { maxY = visible.maxY }
+        switch side {
+        case .left: maxX = min(maxX, visible.maxX)
+        case .right: minX = max(minX, visible.minX)
+        case .top: minY = max(minY, visible.minY)
+        case .bottom: break
+        }
+        return CGRect(x: minX, y: minY, width: max(maxX - minX, 0), height: max(maxY - minY, 0))
+    }
+
+    public static func resizes(_ target: CGRect, from current: CGRect) -> Bool {
+        abs(target.width - current.width) > tolerance || abs(target.height - current.height) > tolerance
     }
 
     /// Index des Bildschirms, auf dem der groesste Teil des Fensters liegt,
