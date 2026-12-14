@@ -18,6 +18,7 @@ final class SidebarScreen {
     private var frame: NSRect
     private var visibleTop: CGFloat
     private weak var screen: NSScreen?
+    private var display: CGDirectDisplayID
     /// Letzter gueltiger Rahmen. Ohne ihn zeigt sich die Leiste nicht.
     private var lastFrame: NSRect?
     private var expanded = false
@@ -32,6 +33,7 @@ final class SidebarScreen {
         frame = screen.frame
         visibleTop = screen.visibleFrame.maxY
         self.screen = screen.screen
+        display = screen.displayID
         self.settings = settings
 
         // Glas zeichnet SwiftUI (`SidebarRoot`), nicht NSGlassEffectView:
@@ -76,8 +78,16 @@ final class SidebarScreen {
         frame = screen.frame
         visibleTop = screen.visibleFrame.maxY
         self.screen = screen.screen
+        display = screen.displayID
         layout()
         showIfNeeded()
+    }
+
+    func refreshCorners(_ a: Animation? = nil) {
+        let p = Sidebar.joins.values.filter { $0.display == display }.map { (rect: $0.rect, margin: $0.margin) }
+        let e = BarCorners.square(side: edges.side, strip: strip, panels: p, radius: Sidebar.radius)
+        guard e != edges.square else { return }
+        withAnimation(a) { edges.square = e }
     }
 
     /// Bildschirm weg oder abgewaehlt: Popout zu, Fenster weg.
@@ -211,6 +221,7 @@ final class SidebarScreen {
             rect = NSRect(x: frame.minX, y: frame.minY - e.left, width: frame.width, height: h)
             strip = NSRect(x: frame.minX, y: frame.minY, width: frame.width, height: t)
         }
+        refreshCorners()
         let n = over ? notch() : nil
         if edges.notch != n { edges.notch = n }
         let level: NSWindow.Level = over ? SidebarPanel.overMenuBar : .floating
@@ -233,6 +244,7 @@ final class SidebarEdges {
     var notch: ClosedRange<CGFloat>?
     /// Ueberstand am Ende der Leiste (senkrecht: unten, waagrecht: keiner).
     var bottom: CGFloat = 0
+    var square = BarEnds.none
 }
 
 /// Randloses Panel, das nie Fokus nimmt.
