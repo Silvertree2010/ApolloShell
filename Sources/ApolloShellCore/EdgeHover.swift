@@ -64,6 +64,31 @@ public enum EdgeHoverArea {
     }
 }
 
+public enum AttachedHoverArea {
+    public static let delay = 0.15
+    public static let watchPad: CGFloat = 40
+
+    public static func span(screen: CGRect, width: CGFloat, centered: Bool) -> ClosedRange<CGFloat> {
+        centered ? screen.midX - width / 2...screen.midX + width / 2 : screen.maxX - width...screen.maxX
+    }
+
+    public static func area(strip: CGRect, screen: CGRect, span: ClosedRange<CGFloat>, depth: CGFloat, open: Bool,
+                            corners: HotCorners = .none) -> CGRect {
+        let top = strip.midY > screen.midY
+        let t = EdgeHoverArea.edgeThickness
+        let x0 = max(span.lowerBound, screen.minX), x1 = min(span.upperBound, screen.maxX)
+        let y0 = top ? strip.minY - (open ? depth : 0) : strip.minY <= screen.minY + t ? screen.minY - t : strip.minY
+        let y1 = top ? (strip.maxY >= screen.maxY - t ? screen.maxY + t : strip.maxY) : strip.maxY + (open ? depth : 0)
+        let r = CGRect(x: x0, y: y0, width: max(x1 - x0, 0), height: max(y1 - y0, 0))
+        return open ? r : corners.trimmed(r, in: screen)
+    }
+
+    public static func watch(strip: CGRect, screen: CGRect) -> CGRect {
+        area(strip: strip, screen: screen, span: screen.minX...screen.maxX, depth: 0, open: true)
+            .insetBy(dx: 0, dy: -watchPad)
+    }
+}
+
 /// Was `EdgeDrawer.close(then:)` mit seiner Aktion tut. Das Panel bleibt
 /// klickbar, solange es ausblendet: Ein zweiter Klick in dieser Zeit (ein
 /// Doppelklick auf Bildschirmfoto) darf die Aktion weder sofort noch ein
