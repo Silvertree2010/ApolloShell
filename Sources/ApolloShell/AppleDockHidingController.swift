@@ -20,16 +20,18 @@ final class AppleDockHidingController {
     private static let domain = "com.apple.dock" as CFString
 
     private let fileURL: URL?
+    private let settings: ShellSettingsStore
     private var settingsObservation: Task<Void, Never>?
     private let log = Logger(category: "appleDockHiding")
 
     init(settings: ShellSettingsStore, fileURL: URL? = ShellFiles.live.appleDock) {
         self.fileURL = fileURL
+        self.settings = settings
         // Liefert zuerst den aktuellen Wert (das erledigt den Start mit
         // aktiver Einstellung, siehe `hide()`), danach jede Aenderung -
         // wie `SidebarDockModel`s Beobachtung von Nexus.
         settingsObservation = Task { [weak self, settings] in
-            for await hide in Observations({ settings.settings.appleDockHiding.hideWhileRunning }) {
+            for await hide in Observations({ settings.settings.appleDockHiding.hides }) {
                 self?.apply(hide)
             }
         }
@@ -42,6 +44,7 @@ final class AppleDockHidingController {
     /// Ende versteckt.
     func terminate() {
         settingsObservation?.cancel()
+        guard !settings.settings.appleDockHiding.keepHidden else { return }
         guard let fileURL, FileManager.default.fileExists(atPath: fileURL.path) else { return }
         restore(fileURL: fileURL)
     }

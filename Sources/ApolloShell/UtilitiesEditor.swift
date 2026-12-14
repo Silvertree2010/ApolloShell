@@ -19,7 +19,6 @@ struct UtilitiesEditorPage: View {
         NexusPageForm(page: .utilities) {
             Section {
                 NexusSettingRow("shell.qa", store)
-                NexusSettingRow("hover.qa", store)
             }
             .nexusGroup("Quick Actions")
             Section {

@@ -45,9 +45,13 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     public var nexus = Nexus()
     public var appearance = AppearanceSettings()
     public var launcher = Launcher()
+    public var hover = HoverSettings()
+    public var region = RegionSettings.existingInstall
+    public var sounds = SoundSettings()
+    public var mode = ShellMode.full
     public var version = ShellSettings.currentVersion
 
-    public static let currentVersion = 1
+    public static let currentVersion = 2
 
     /// Die Vorgaben der vier Abschnitte fuer die Veroeffentlichung
     /// (hotKeys, keepAwake, onboarding, appleDockHiding) sind hier die fuer
@@ -83,8 +87,10 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     /// ausdruecklich an - danach liest sich die Datei wieder als genau
     /// dieser Stand.
     public static var firstLaunch: ShellSettings {
-        ShellSettings(hotKeys: .firstLaunch, keepAwake: .firstLaunch, onboarding: .firstLaunch,
-                      appleDockHiding: .firstLaunch)
+        var s = ShellSettings(hotKeys: .firstLaunch, keepAwake: .firstLaunch, onboarding: .firstLaunch,
+                              appleDockHiding: .firstLaunch)
+        s.region = .firstLaunch
+        return s
     }
 
     /// Utilities-Panel unten rechts (Caelestia: utilities.quickToggles):
@@ -186,6 +192,8 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var audioInputChanged = true
         public var duration = 5.0
         public var osdDuration = 2.0
+        public var extra: [String: Bool] = [:]
+        public var thresholds: [String: Double] = [:]
 
         public static let durations = 2.0...15.0
         public static let osdDurations = 1.0...6.0
@@ -209,6 +217,42 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             duration = min(max(duration, Self.durations.lowerBound), Self.durations.upperBound)
             c.lenient(.osdDuration, into: &osdDuration)
             osdDuration = min(max(osdDuration, Self.osdDurations.lowerBound), Self.osdDurations.upperBound)
+            c.lenient(.extra, into: &extra)
+            c.lenient(.thresholds, into: &thresholds)
+        }
+
+        public func isOn(_ id: String) -> Bool {
+            switch id {
+            case "charger": chargingChanged
+            case "battery": batteryWarnings
+            case "out": audioOutputChanged
+            case "in": audioInputChanged
+            default: extra[id] ?? NotificationCatalog.find(id)?.standard ?? false
+            }
+        }
+
+        public mutating func set(_ id: String, _ on: Bool) {
+            switch id {
+            case "charger": chargingChanged = on
+            case "battery": batteryWarnings = on
+            case "out": audioOutputChanged = on
+            case "in": audioInputChanged = on
+            default: extra[id] = on == (NotificationCatalog.find(id)?.standard ?? false) ? nil : on
+            }
+        }
+
+        public func threshold(_ id: String) -> Double? {
+            guard let t = NotificationCatalog.find(id)?.threshold else { return nil }
+            return thresholds[id] ?? t.standard
+        }
+
+        public mutating func setThreshold(_ id: String, _ v: Double) {
+            guard let t = NotificationCatalog.find(id)?.threshold else { return }
+            thresholds[id] = v == t.standard ? nil : v
+        }
+
+        public var batteryLevels: [BatteryWarningLevel] {
+            BatteryWarningLevel.levels(first: Int(threshold("battery") ?? 20))
         }
 
         /// Ob ein Akku-Ereignis gemeldet wird.
@@ -231,12 +275,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var menuBarIcon = true
         public var hideBarInFullscreen = true
         public var popoutHover = true
-        public var windowPreviews = true
-        public var dockBadges = true
-        public var timerSound = true
         public var clipboardHistory = true
-        public var fileSearch = true
-        public var inlineCalc = true
 
         public init(osd: Bool = true, replaceSystemOSD: Bool = true,
                     dashboardHover: Bool = true, utilitiesHover: Bool = true) {
@@ -259,12 +298,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.menuBarIcon, into: &menuBarIcon)
             c.lenient(.hideBarInFullscreen, into: &hideBarInFullscreen)
             c.lenient(.popoutHover, into: &popoutHover)
-            c.lenient(.windowPreviews, into: &windowPreviews)
-            c.lenient(.dockBadges, into: &dockBadges)
-            c.lenient(.timerSound, into: &timerSound)
             c.lenient(.clipboardHistory, into: &clipboardHistory)
-            c.lenient(.fileSearch, into: &fileSearch)
-            c.lenient(.inlineCalc, into: &inlineCalc)
         }
     }
 
@@ -276,6 +310,9 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var desktopEdge = LyricsEdge.bottom
         public var desktopAbove = false
         public var autoSync = true
+        public var size = 1.0
+
+        public static let sizes = 0.7...1.6
 
         public init(enabled: Bool = false, desktop: Bool = false, livePulse: Bool = true,
                     moodStyles: Bool = true, desktopEdge: LyricsEdge = .bottom) {
@@ -296,15 +333,23 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.desktopEdge, into: &desktopEdge)
             c.lenient(.desktopAbove, into: &desktopAbove)
             c.lenient(.autoSync, into: &autoSync)
+            c.lenient(.size, into: &size)
+            size = min(max(size, Self.sizes.lowerBound), Self.sizes.upperBound)
         }
+
+        public var audio: Bool { livePulse || autoSync }
 
         public var showsDesktop: Bool { enabled && desktop }
     }
 
     public struct Launcher: Codable, Equatable, Sendable {
         public var size = 1.0
+        public var sources = LauncherSources.standard
+        public var clipLimit = 40
+        public var clipIgnore = PasswordApps.standard
 
         public static let sizes = 0.85...1.3
+        public static let clipLimits = 10...500
 
         public init() {}
 
@@ -313,6 +358,10 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             c.lenient(.size, into: &size)
             size = min(max(size, Self.sizes.lowerBound), Self.sizes.upperBound)
+            c.lenient(.sources, into: &sources)
+            c.lenient(.clipLimit, into: &clipLimit)
+            clipLimit = min(max(clipLimit, Self.clipLimits.lowerBound), Self.clipLimits.upperBound)
+            c.lenient(.clipIgnore, into: &clipIgnore)
         }
     }
 
@@ -344,6 +393,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public var clockCorner = ClockCorner.auto
         public var clockSize = 1.0
         public var clockDate = true
+        public var clockFormat: String?
 
         public static let clockSizes = 0.6...1.6
 
@@ -359,6 +409,8 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             c.lenient(.clockSize, into: &clockSize)
             clockSize = min(max(clockSize, Self.clockSizes.lowerBound), Self.clockSizes.upperBound)
             c.lenient(.clockDate, into: &clockDate)
+            let f: String? = c.lenient(.clockFormat)
+            clockFormat = f.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
         }
     }
 
@@ -371,7 +423,6 @@ public struct ShellSettings: Codable, Equatable, Sendable {
     /// im Dock ForkLift, wenn installiert, sonst Finder.
     public struct Providers: Codable, Equatable, Sendable {
         public var weather = WeatherProviderID.standard
-        public var temperature = "system"
         /// Bundle-ID des Dateimanagers oben im Dock; `nil` = automatisch
         /// (`ProviderFileManager.automatic`).
         public var fileManager: String?
@@ -379,7 +430,7 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         /// Von Hand: mit eigenem `encode(to:)` legt Swift keine an, und ohne
         /// sie griffe der Name auf die Schluessel von ShellSettings.
         enum CodingKeys: String, CodingKey {
-            case weather, fileManager, temperature
+            case weather, fileManager
         }
 
         public init(weather: WeatherProviderID = .standard, fileManager: String? = nil) {
@@ -392,8 +443,6 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             weather = c.lenient(.weather) ?? .standard
-            let t: String = c.lenient(.temperature) ?? "system"
-            temperature = ["system", "Celsius", "Fahrenheit"].contains(t) ? t : "system"
             let id: String? = c.lenient(.fileManager)
             let trimmed = id?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             fileManager = trimmed.isEmpty ? nil : trimmed
@@ -405,7 +454,6 @@ public struct ShellSettings: Codable, Equatable, Sendable {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(weather, forKey: .weather)
             try c.encode(fileManager, forKey: .fileManager)
-            try c.encode(temperature, forKey: .temperature)
         }
     }
 
@@ -436,15 +484,95 @@ public struct ShellSettings: Codable, Equatable, Sendable {
         nexus = c.lenient(.nexus) ?? Nexus()
         appearance = c.lenient(.appearance) ?? AppearanceSettings()
         launcher = c.lenient(.launcher) ?? Launcher()
+        hover = c.lenient(.hover) ?? HoverSettings()
+        region = c.lenient(.region) ?? .existingInstall
+        sounds = c.lenient(.sounds) ?? SoundSettings()
+        mode = c.lenient(.mode) ?? .full
         let v: Int = c.lenient(.version) ?? 0
         version = v
-        Self.migrate(&self, from: v)
+        Self.migrate(&self, from: v, legacy: (try? Legacy(from: decoder)) ?? Legacy())
     }
 
-    public static func migrate(_ s: inout ShellSettings, from v: Int) {
+    struct Legacy: Decodable {
+        struct F: Decodable {
+            var windowPreviews: Bool?
+            var dockBadges: Bool?
+            var timerSound: Bool?
+            var fileSearch: Bool?
+            var inlineCalc: Bool?
+
+            init() {}
+
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                windowPreviews = c.lenient(.windowPreviews)
+                dockBadges = c.lenient(.dockBadges)
+                timerSound = c.lenient(.timerSound)
+                fileSearch = c.lenient(.fileSearch)
+                inlineCalc = c.lenient(.inlineCalc)
+            }
+
+            enum CodingKeys: String, CodingKey { case windowPreviews, dockBadges, timerSound, fileSearch, inlineCalc }
+        }
+
+        struct P: Decodable {
+            var temperature: String?
+
+            init() {}
+
+            init(from decoder: any Decoder) throws {
+                let c = try decoder.container(keyedBy: CodingKeys.self)
+                temperature = c.lenient(.temperature)
+            }
+
+            enum CodingKeys: String, CodingKey { case temperature }
+        }
+
+        var features = F()
+        var providers = P()
+
+        init() {}
+
+        init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            features = c.lenient(.features) ?? F()
+            providers = c.lenient(.providers) ?? P()
+        }
+
+        enum CodingKeys: String, CodingKey { case features, providers }
+    }
+
+    static func migrate(_ s: inout ShellSettings, from v: Int, legacy: Legacy) {
         guard v < currentVersion else { return }
+        if v < 2 {
+            let f = legacy.features
+            for e in s.bar.layout.entries {
+                guard var o = e.module.dock else { continue }
+                if f.windowPreviews == false { o.windowPreviews = false }
+                if let b = f.dockBadges { o.badges = b }
+                s.bar.layout.update(id: e.id, to: .dock(o))
+            }
+            if f.timerSound == false { s.sounds.set("timer", "") }
+            if let x = f.fileSearch { s.launcher.sources.set(.files, x) }
+            if let x = f.inlineCalc { s.launcher.sources.set(.calc, x) }
+            if let t = legacy.providers.temperature, RegionSettings.temperatures.contains(t) { s.region.temperature = t }
+            if s.bar.layout.entries.contains(where: { $0.module.clock?.twelveHour == true }) { s.region.clock = .h12 }
+        }
         s.version = currentVersion
     }
+
+    public var shown: Features {
+        var f = features
+        if mode == .bar {
+            f.dashboard = false
+            f.utilities = false
+        }
+        return f
+    }
+
+    public var showsDesktopClock: Bool { background.desktopClock && mode != .bar }
+
+    public var showsDesktopLyrics: Bool { lyrics.showsDesktop && mode != .bar }
 
     public static func importing(_ data: Data) -> ShellSettings? {
         guard let o = try? JSONSerialization.jsonObject(with: data) as? [String: Any], !o.isEmpty,

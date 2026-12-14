@@ -90,8 +90,8 @@ struct TemperatureUnitSettingTests {
     func decode() throws {
         let j = #"{"providers":{"temperature":"Kelvin"}}"#
         let s = try JSONDecoder().decode(ShellSettings.self, from: Data(j.utf8))
-        #expect(s.providers.temperature == "system")
+        #expect(s.region.temperature == "system")
         let k = #"{"providers":{"temperature":"Fahrenheit"}}"#
-        #expect(try JSONDecoder().decode(ShellSettings.self, from: Data(k.utf8)).providers.temperature == "Fahrenheit")
+        #expect(try JSONDecoder().decode(ShellSettings.self, from: Data(k.utf8)).region.temperature == "Fahrenheit")
     }
 }

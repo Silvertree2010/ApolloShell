@@ -247,10 +247,10 @@ struct ShellStyle: Equatable {
     /// Darf sich etwas bewegen? Ein Theme kann Bewegung abstellen; die
     /// Systemeinstellung "Bewegung reduzieren" hat dennoch Vorrang, die
     /// fragen die Ansichten selbst ab.
-    var animations: Bool { value(.animations) ?? true }
+    var animations: Bool { (value(.animations) ?? true) && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     /// Darf Liquid Glass benutzt werden?
-    var glass: Bool { value(.glass) ?? true }
+    var glass: Bool { (value(.glass) ?? true) && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency }
 
     /// Sollen Bilder, die ein Theme fuer Symbole mitbringt, eingefaerbt
     /// werden?

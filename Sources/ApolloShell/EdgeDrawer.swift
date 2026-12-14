@@ -183,6 +183,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     /// geht es weiter.
     var suspendedScreens: Set<CGDirectDisplayID> = []
     private var hoverState = EdgeHoverState.hidden
+    private var dwell = HoverDwell()
     private var hoverMonitor: Any?
     /// Solange offen: Mausposition selbst nachsehen. Der globale Monitor
     /// sieht keine Bewegungen ueber eigenen Fenstern (Panel, Leiste).
@@ -518,15 +519,32 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         let target = isOpen ? currentScreen : ShellScreens.underPointer()
         guard let target, !suspendedScreens.contains(target.displayID),
               let area = hoverArea(on: target, open: isOpen)
-        else { return }
+        else {
+            stopDwell()
+            return
+        }
         let next = hoverState.moved(inArea: area.contains(NSEvent.mouseLocation))
         if next.visible && !isOpen {
-            open(byHover: true)
+            let d = ShellFlags.hoverDelay(0)
+            if dwell.step(inArea: true, now: ProcessInfo.processInfo.systemUptime, delay: d) {
+                dwell.reset()
+                open(byHover: true)
+            } else {
+                startHoverTimer()
+            }
         } else if !next.visible && isOpen {
             close()
         } else {
+            stopDwell()
             hoverState = next
         }
+    }
+
+    private func stopDwell() {
+        guard !isOpen, dwell.waiting else { return }
+        dwell.reset()
+        hoverTimer?.invalidate()
+        hoverTimer = nil
     }
 
     private func hoverArea(on screen: ShellScreen, open: Bool) -> NSRect? {

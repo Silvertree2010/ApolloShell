@@ -39,7 +39,6 @@ struct ClipEntry: Identifiable, Equatable {
 @Observable
 final class ClipboardHistory {
     static let shared = ClipboardHistory()
-    static let limit = 40
 
     private(set) var items: [ClipEntry] = []
     @ObservationIgnored private var count = NSPasteboard.general.changeCount
@@ -57,14 +56,14 @@ final class ClipboardHistory {
         guard pb.changeCount != count else { return }
         count = pb.changeCount
         guard count != ownChange else { return }
-        let types = pb.types ?? []
-        let secret = types.contains { $0.rawValue == "org.nspasteboard.ConcealedType" || $0.rawValue == "org.nspasteboard.TransientType" }
-        guard !secret, let s = pb.string(forType: .string) else { return }
-        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty, t.count < 20_000 else { return }
+        let l = ShellFlags.settings.launcher
+        let s = pb.string(forType: .string)
+        guard ClipRule.keeps(types: (pb.types ?? []).map(\.rawValue), text: s,
+                             app: NSWorkspace.shared.frontmostApplication?.bundleIdentifier, ignore: l.clipIgnore),
+              let s else { return }
         items.removeAll { $0.text == s }
         items.insert(ClipEntry(text: s, date: Date()), at: 0)
-        if items.count > Self.limit { items.removeLast(items.count - Self.limit) }
+        if items.count > l.clipLimit { items.removeLast(items.count - l.clipLimit) }
     }
 
     func copy(_ e: ClipEntry) {

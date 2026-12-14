@@ -37,18 +37,45 @@ struct NexusAdvancedSections: View {
     @State private var lo = LauncherOnlyFlag.isOn { UserDefaults.standard.object(forKey: $0) }
     @State private var startLo = LauncherOnlyFlag.isOn { UserDefaults.standard.object(forKey: $0) }
     @State private var pendingImport: ShellSettings?
+
+    private var cur: String { lo ? "launcher" : store.settings.mode.rawValue }
+
+    private func set(_ v: String) {
+        let l = v == "launcher"
+        if l != lo {
+            lo = l
+            UserDefaults.standard.set(l, forKey: LauncherOnlyFlag.key)
+            UserDefaults.standard.removeObject(forKey: LauncherOnlyFlag.legacyKey)
+        }
+        if !l { store.settings.mode = ShellMode(rawValue: v) ?? .full }
+    }
+
+    static func tip(_ m: String) -> LocalizedStringKey {
+        switch m {
+        case "bar": "Bar and Launcher. No Dashboard, Quick Actions or desktop widgets."
+        case "launcher": "No bar, Dashboard, Quick Actions or toasts."
+        default: "Everything that is turned on."
+        }
+    }
     @State private var importFailed = false
     @State private var askReset = false
     @State private var askRemove = false
 
     var body: some View {
         Section {
-            NexusToggle(title: "Launcher Only", tip: "No bar, Dashboard, Quick Actions or toasts.",
-                        isOn: Binding(get: { lo }, set: { v in
-                            lo = v
-                            UserDefaults.standard.set(v, forKey: LauncherOnlyFlag.key)
-                            UserDefaults.standard.removeObject(forKey: LauncherOnlyFlag.legacyKey)
-                        }))
+            HStack(spacing: 12) {
+                NexusLabel(title: Text("Mode"), tip: Text(Self.tip(cur)))
+                Spacer(minLength: 12)
+                Picker("", selection: Binding(get: { cur }, set: set)) {
+                    Text("Full Shell").tag("full")
+                    Text("Bar Only").tag("bar")
+                    Text("Launcher Only").tag("launcher")
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
+            .id("adv.mode")
             if lo != startLo {
                 HStack {
                     Text("Takes effect after a restart.")

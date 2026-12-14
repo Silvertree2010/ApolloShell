@@ -18,19 +18,46 @@ struct NexusDesktopPage: View {
                 NexusSettingRow("desk.clock", store)
                 NexusSettingRow("desk.corner", store)
                 NexusSettingRow("desk.size", store)
-                NexusSettingRow("desk.date", store)
+                NexusSettingRow("desk.format", store)
+                if store.settings.background.clockFormat != nil, store.settings.background.desktopClock {
+                    NexusClockFormatRow(store: store)
+                }
             }
             Section("OSD") {
-                NexusSettingRow("osd.on", store)
-                NexusSettingRow("osd.replace", store)
+                NexusSettingRow("osd.mode", store)
                 NexusSettingRow("osd.duration", store)
             }
-            NexusToastsPage(store: store)
             NexusRestoreSection(title: "Restore Desktop Defaults",
-                                message: "The desktop clock, OSD and all toast events go back to their defaults.") {
+                                message: "The desktop clock and OSD go back to their defaults.") {
                 for d in SettingsIndex.on(page: NexusPage.desktop.rawValue) { d.reset(in: &store.settings) }
             }
+            NexusSaveWarning(failed: store.saveFailed)
         }
+    }
+}
+
+struct NexusClockFormatRow: View {
+    @Bindable var store: ShellSettingsStore
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 12) {
+            NexusLabel(title: Text("Format"), tip: Text(DesktopClockView.custom(Date(), store.settings.background.clockFormat ?? "")))
+            Spacer(minLength: 12)
+            TextField("HH:mm", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(width: 160)
+                .onSubmit(save)
+                .onChange(of: text) { save() }
+        }
+        .onAppear { text = store.settings.background.clockFormat ?? ClockStyle.standardFormat }
+    }
+
+    private func save() {
+        let t = text.trimmingCharacters(in: .whitespaces)
+        guard !t.isEmpty else { return }
+        store.settings.background.clockFormat = t
     }
 }
 
@@ -45,14 +72,12 @@ struct NexusLyricsPage: View {
             Section("Desktop") {
                 NexusSettingRow("lyrics.desktop", store)
                 NexusSettingRow("lyrics.edge", store)
+                NexusSettingRow("lyrics.size", store)
                 NexusSettingRow("lyrics.above", store)
             }
             Section("Feel") {
                 NexusSettingRow("lyrics.mood", store)
-                NexusSettingRow("lyrics.pulse", store)
-            }
-            Section("Timing") {
-                NexusSettingRow("lyrics.sync", store)
+                NexusSettingRow("lyrics.audio", store)
             }
             NexusRestoreSection(title: "Restore Lyrics Defaults", message: "Lyrics go back to off, with every option at its default.") {
                 store.settings.lyrics = .init()
@@ -62,21 +87,70 @@ struct NexusLyricsPage: View {
     }
 }
 
-// MARK: - Kurzmeldungen
+// MARK: - Benachrichtigungen
 
-/// Caelestia: Services > Notifications > "Toast events". Nur die
-/// Ereignisse, die unsere Shell kennt; Mitteilungen von Apps sind Sache von macOS.
-struct NexusToastsPage: View {
+struct NexusNotificationsPage: View {
     @Bindable var store: ShellSettingsStore
 
     var body: some View {
-        Group {
+        NexusPageForm(page: .notifications) {
+            Section {
+                ForEach(NotificationCatalog.all) { e in
+                    NexusSettingRow(e.settingID, store)
+                    if e.threshold != nil {
+                        NexusSettingRow(e.settingID + ".at", store)
+                    }
+                }
+            } header: {
+                Text("Events")
+            }
+            .nexusGroup("Events")
             Section("Toasts") {
-                NexusSettingRow("toast.charger", store)
-                NexusSettingRow("toast.battery", store)
-                NexusSettingRow("toast.out", store)
-                NexusSettingRow("toast.in", store)
                 NexusSettingRow("toast.duration", store)
+                HStack {
+                    Text("Sounds")
+                    Spacer()
+                    Button("Choose Sounds…") { st?.go(.sounds) }
+                }
+            }
+            NexusRestoreSection(title: "Restore Notification Defaults",
+                                message: "Every event and toast option goes back to its default.") {
+                for d in SettingsIndex.on(page: NexusPage.notifications.rawValue) { d.reset(in: &store.settings) }
+            }
+            NexusSaveWarning(failed: store.saveFailed)
+        }
+    }
+
+    @Environment(NexusState.self) private var st: NexusState?
+}
+
+// MARK: - Toene
+
+struct NexusSoundsPage: View {
+    @Bindable var store: ShellSettingsStore
+
+    var body: some View {
+        NexusPageForm(page: .sounds) {
+            Section {
+                ForEach(SoundSettings.all) { e in
+                    HStack(spacing: 8) {
+                        NexusSettingRow("sound." + e.id, store)
+                        Button {
+                            if let n = store.settings.sounds.sound(e.id) { NSSound(named: NSSound.Name(n))?.play() }
+                        } label: {
+                            Image(systemName: "play.circle")
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(store.settings.sounds.sound(e.id) == nil)
+                        .help("Play")
+                    }
+                }
+            } header: {
+                Text("Events")
+            }
+            .nexusGroup("Events")
+            NexusRestoreSection(title: "Restore Sound Defaults", message: "Every event goes back to its default sound.") {
+                store.settings.sounds = SoundSettings()
             }
             NexusSaveWarning(failed: store.saveFailed)
         }

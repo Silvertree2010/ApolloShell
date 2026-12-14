@@ -34,7 +34,6 @@ final class SidebarDockModel {
     private(set) var launching: Set<String> = []
     /// Zaehler je Bundle-ID aus Apples Dock (`DockBadges`).
     private(set) var badges: [String: String] = [:]
-    var badgesHidden = false
     private(set) var files: [DockFile] = []
     private(set) var trashFull = false
     @ObservationIgnored private(set) var usage = DockUsage()
@@ -729,7 +728,7 @@ struct SidebarDock: View {
             interactive: !preview,
             active: entry.bundleID == model.frontmost,
             launching: model.launching.contains(entry.bundleID),
-            badge: model.badgesHidden ? nil : model.badges[entry.bundleID],
+            badge: options.badges ? model.badges[entry.bundleID] : nil,
             onClick: { model.click(entry, modifiers: $0) },
             onMenu: { DockMenu.show(for: entry, model: model, at: $0) },
             onScroll: { model.scroll(entry) },

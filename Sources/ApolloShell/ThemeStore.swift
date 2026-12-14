@@ -60,6 +60,11 @@ final class ThemeStore {
                 self?.applyOverrides()
             }
         }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.a11y += 1 }
+        }
     }
 
     deinit {
@@ -68,8 +73,11 @@ final class ThemeStore {
     }
 
     /// Der Stil fuer die Oberfläche, im gewuenschten Erscheinungsbild.
+    private(set) var a11y = 0
+
     func style(dark: Bool) -> ShellStyle {
-        ShellStyle(theme: theme, dark: dark)
+        _ = a11y
+        return ShellStyle(theme: theme, dark: dark)
     }
 
     /// Name des gewaehlten Themes (Datei- oder Ordnername), `nil` = keins.

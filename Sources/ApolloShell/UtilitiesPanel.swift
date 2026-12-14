@@ -86,7 +86,7 @@ final class UtilitiesPanel {
         // "Also With the Lid Closed" in Nexus: gilt sofort, auch mitten
         // in "Keep Awake". Der erste Wert kommt beim Start (dann ist es aus).
         hoverObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.features }) {
+            for await f in Observations({ settings.settings.shown }) {
                 guard let self else { return }
                 self.drawer.opensOnHover = f.utilities && f.utilitiesHover
                 if !f.utilities { self.drawer.close() }
@@ -116,7 +116,7 @@ final class UtilitiesPanel {
     }
 
     func toggle() {
-        guard settings.settings.features.utilities else { return }
+        guard settings.settings.shown.utilities else { return }
         drawer.toggle()
     }
 

@@ -40,7 +40,6 @@ final class DashboardModel {
     let calendar: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .current
-        calendar.firstWeekday = 2
         return calendar
     }()
 

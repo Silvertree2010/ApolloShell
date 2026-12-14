@@ -20,6 +20,8 @@ public struct SettingDef: Sendable, Identifiable {
     public let keys: [String]
     public let kind: Kind
     public let parent: String?
+    var off: String? = nil
+    var when: (@Sendable (ShellSettings) -> Bool)? = nil
     let rd: @Sendable (ShellSettings) -> String
     let wr: @Sendable (inout ShellSettings, String) -> Void
 
@@ -49,9 +51,22 @@ public struct SettingDef: Sendable, Identifiable {
         wr(&s, standard)
     }
 
+    public func active(in s: ShellSettings) -> Bool {
+        switch kind {
+        case .toggle: isOn(in: s)
+        case .choice: off.map { rd(s) != $0 } ?? true
+        case .link: true
+        }
+    }
+
+    public func applies(in s: ShellSettings) -> Bool {
+        when?(s) ?? true
+    }
+
     public func enabled(in s: ShellSettings) -> Bool {
+        guard applies(in: s) else { return false }
         guard let p = parent, let d = SettingsIndex.find(p) else { return true }
-        return d.isOn(in: s) && d.enabled(in: s)
+        return d.active(in: s) && d.enabled(in: s)
     }
 
     public func action(in s: ShellSettings) -> String {
@@ -217,19 +232,20 @@ public enum SettingsIndex {
     }
 
     static func tg(_ id: String, _ page: String, _ group: String, _ title: String, _ help: String = "",
-                   _ keys: [String] = [], parent: String? = nil,
+                   _ keys: [String] = [], parent: String? = nil, when: (@Sendable (ShellSettings) -> Bool)? = nil,
                    _ get: @escaping @Sendable (ShellSettings) -> Bool,
                    _ set: @escaping @Sendable (inout ShellSettings, Bool) -> Void) -> SettingDef {
         SettingDef(id: id, page: page, group: group, title: title, help: help, keys: keys, kind: .toggle, parent: parent,
-                   rd: { get($0) ? "1" : "0" }, wr: { set(&$0, $1 == "1") })
+                   when: when, rd: { get($0) ? "1" : "0" }, wr: { set(&$0, $1 == "1") })
     }
 
     static func ch(_ id: String, _ page: String, _ group: String, _ title: String, _ help: String = "",
-                   _ keys: [String] = [], parent: String? = nil, _ opts: [(String, String)],
+                   _ keys: [String] = [], parent: String? = nil, off: String? = nil, _ opts: [(String, String)],
                    _ get: @escaping @Sendable (ShellSettings) -> String,
                    _ set: @escaping @Sendable (inout ShellSettings, String) -> Void) -> SettingDef {
         SettingDef(id: id, page: page, group: group, title: title, help: help, keys: keys,
-                   kind: .choice(opts.map { SettingDef.Opt(id: $0.0, title: $0.1) }), parent: parent, rd: get, wr: set)
+                   kind: .choice(opts.map { SettingDef.Opt(id: $0.0, title: $0.1) }), parent: parent, off: off,
+                   rd: get, wr: set)
     }
 
     static func ln(_ id: String, _ page: String, _ group: String, _ title: String, _ help: String = "",
@@ -252,27 +268,78 @@ public enum SettingsIndex {
                   { near(get($0), vals) }, { s, v in if let d = Double(v) { set(&s, d) } })
     }
 
-    public static let all: [SettingDef] = [
+    static func soundOpts() -> [(String, String)] {
+        [("", "None")] + SoundSettings.system.map { ($0, $0) }
+    }
+
+    static var notifications: [SettingDef] {
+        NotificationCatalog.all.flatMap { e -> [SettingDef] in
+            let id = e.id
+            var out = [tg(e.settingID, "notifications", "Events", e.title, "", e.keys,
+                          { $0.toasts.isOn(id) }, { $0.toasts.set(id, $1) })]
+            if let t = e.threshold {
+                out.append(num(e.settingID + ".at", "notifications", "Events", e.title + ": " + t.title, "",
+                               e.keys + ["threshold", "level", "percent"], parent: e.settingID, t.options,
+                               { $0.toasts.threshold(id) ?? t.standard }, { $0.toasts.setThreshold(id, $1) }))
+            }
+            return out
+        }
+    }
+
+    static var soundDefs: [SettingDef] {
+        SoundSettings.all.map { e in
+            let id = e.id
+            return ch("sound." + id, "sounds", "Events", e.title, "", ["sound", "chime", "alert", "tone"] + (id == "timer" ? ["pomodoro", "alarm", "timer sound"] : []),
+                      soundOpts(), { $0.sounds.sound(id) ?? "" }, { $0.sounds.set(id, $1) })
+        }
+    }
+
+    public static let all: [SettingDef] = base + notifications + soundDefs + tail
+
+    static let base: [SettingDef] = [
         ln("start.login", "general", "Start", "Start at Login", "", ["autostart", "login item", "boot"]),
-        tg("dock.hide", "general", "Dock", "Hide Apple's Dock",
+        ch("dock.mode", "general", "Dock", "Apple's Dock",
            "If ApolloShell is force-quit, the Dock stays hidden until it starts again.",
-           ["apple dock", "autohide"], { $0.appleDockHiding.hideWhileRunning }, { $0.appleDockHiding.hideWhileRunning = $1 }),
+           ["apple dock", "autohide", "hide"], off: "show",
+           [("show", "Show"), ("running", "Hide While Running"), ("always", "Always Hide")],
+           { DockMode.of($0.appleDockHiding).rawValue },
+           { s, v in DockMode(rawValue: v)?.apply(to: &s.appleDockHiding) }),
         ln("perm.ax", "general", "Permissions", "Accessibility", "", ["permission", "privacy", "access"]),
         ln("perm.events", "general", "Permissions", "System Events", "", ["permission", "automation", "apple events"]),
-        ln("files.manager", "general", "File Manager", "File Manager", "", ["finder", "forklift", "files"]),
+        ln("perm.screen", "general", "Permissions", "Screen Recording", "", ["permission", "privacy", "capture", "thumbnails"]),
+        ln("files.manager", "general", "Default Apps", "File Manager", "", ["finder", "forklift", "files", "default apps"]),
+        ch("region.unit", "general", "Region", "Temperature", "", ["celsius", "fahrenheit", "degrees", "temperature unit", "weather"],
+           [("system", "Like macOS"), ("Celsius", "Celsius"), ("Fahrenheit", "Fahrenheit")],
+           { $0.region.temperature }, { $0.region.temperature = $1 }),
+        ch("region.clock", "general", "Region", "Time Format", "", ["24-hour", "12-hour", "am", "pm", "clock"],
+           [("system", "Like macOS"), ("h24", "24-Hour"), ("h12", "12-Hour")],
+           { $0.region.clock.rawValue }, { $0.region.clock = RegionSettings.Clock(rawValue: $1) ?? .system }),
+        ch("region.week", "general", "Region", "First Day of Week", "", ["monday", "sunday", "calendar", "weekday"],
+           [("0", "Like macOS"), ("2", "Monday"), ("1", "Sunday"), ("7", "Saturday")],
+           { String($0.region.weekStart) }, { $0.region.weekStart = Int($1) ?? 0 }),
+        tg("bar.hover", "general", "Hover", "Bar Popouts", "",
+           ["status", "wifi", "sound", "battery", "pointer", "popouts on hover"], { $0.features.popoutHover }, { $0.features.popoutHover = $1 }),
+        tg("hover.dash", "general", "Hover", "Dashboard", "",
+           ["edge", "pointer", "mouse", "dashboard on hover"], parent: "shell.dash", { $0.features.dashboardHover }, { $0.features.dashboardHover = $1 }),
+        tg("hover.qa", "general", "Hover", "Quick Actions",
+           "Turn off if you use a hot corner there.",
+           ["hot corner", "utilities", "pointer", "quick actions on hover"], parent: "shell.qa", { $0.features.utilitiesHover }, { $0.features.utilitiesHover = $1 }),
+        num("hover.delay", "general", "Hover", "Delay", "", ["wait", "dwell", "slow", "fast", "pointer"],
+            HoverSettings.choices, { $0.hover.delay ?? -1 }, { $0.hover.delay = $1 < 0 ? nil : $1 }),
 
         ln("keys.global", "hotKeys", "Global", "Global Shortcuts", "", ["hotkey", "keyboard", "shortcut", "launcher", "dashboard", "nexus"]),
         ln("keys.presets", "hotKeys", "Presets", "Shortcut Presets", "", ["hyper", "karabiner", "f20"]),
 
         ln("bar.blocks", "bar", "Building Blocks", "Building Blocks", "",
-           ["dock", "spaces", "clock", "status", "wifi", "bluetooth", "battery", "sound", "weather", "media", "gap", "app button", "power", "icon size", "smart groups", "window previews", "12-hour"]),
+           ["dock", "spaces", "clock", "status", "wifi", "bluetooth", "battery", "sound", "weather", "media", "gap", "app button", "power", "icon size", "smart groups", "window previews", "app badges", "badges"]),
         ln("bar.screens", "bar", "Screens", "Screens", "", ["display", "monitor", "external"]),
         ch("bar.side", "bar", "Placement", "Position", "", ["left", "right", "top", "bottom", "edge", "side", "horizontal"],
            [("left", "Left"), ("right", "Right"), ("top", "Top"), ("bottom", "Bottom")],
            { $0.bar.side.rawValue }, { $0.bar.side = BarSide(rawValue: $1) ?? .left }),
         tg("bar.overMenu", "bar", "Placement", "Over Menu Bar",
            "Cover the menu bar instead of sitting below it.",
-           ["menu bar", "menubar", "top", "overlay", "cover"], { $0.bar.overMenuBar }, { $0.bar.overMenuBar = $1 }),
+           ["menu bar", "menubar", "top", "overlay", "cover"], when: { $0.bar.side == .top },
+           { $0.bar.overMenuBar }, { $0.bar.overMenuBar = $1 }),
         tg("bar.clear", "bar", "Placement", "Keep Windows Clear",
            "Turn off if a tiling window manager arranges your windows.",
            ["tiling", "window manager", "overlap"], { $0.bar.keepWindowsClear }, { $0.bar.keepWindowsClear = $1 }),
@@ -280,31 +347,37 @@ public enum SettingsIndex {
         ln("qa.cards", "utilities", "Cards", "Quick Actions Cards", "",
            ["utilities", "keep awake", "focus", "shortcut", "toggle", "sound", "control center"]),
 
-        tg("bar.fullscreen", "bar", "Behavior", "Hide in Full Screen", "",
-           ["fullscreen", "games", "video"], { $0.features.hideBarInFullscreen }, { $0.features.hideBarInFullscreen = $1 }),
-        tg("bar.hover", "bar", "Behavior", "Popouts on Hover", "",
-           ["status", "wifi", "sound", "battery", "pointer"], { $0.features.popoutHover }, { $0.features.popoutHover = $1 }),
-        tg("bar.previews", "bar", "Behavior", "Window Previews", "",
-           ["dock", "thumbnails", "windows"], { $0.features.windowPreviews }, { $0.features.windowPreviews = $1 }),
-        tg("bar.badges", "bar", "Behavior", "App Badges", "",
-           ["dock", "notifications", "unread", "count"], { $0.features.dockBadges }, { $0.features.dockBadges = $1 }),
+        ch("bar.fullscreen", "bar", "Behavior", "Visibility", "",
+           ["fullscreen", "full screen", "games", "video", "hide"],
+           [("always", "Always"), ("fullscreen", "Hide in Full Screen")],
+           { $0.features.hideBarInFullscreen ? "fullscreen" : "always" }, { $0.features.hideBarInFullscreen = $1 == "fullscreen" }),
 
         num("launcher.size", "launcher", "Window", "Size", "", ["bigger", "smaller", "width", "height"],
             [(0.85, "Compact"), (1.0, "Standard"), (1.15, "Large"), (1.3, "Extra Large")],
             { $0.launcher.size }, { $0.launcher.size = $1 }),
         ln("launcher.pinned", "launcher", "Pinned Apps", "Pinned Apps", "", ["favorites", "pin", "order"]),
 
-        tg("launcher.clip", "launcher", "Search", "Clipboard History",
+        ln("launcher.sources", "launcher", "Search Sources", "Search Sources", "",
+           ["order", "sort", "results", "apps", "emoji", "units"]),
+        tg("launcher.calc", "launcher", "Search Sources", "Calculator", "",
+           ["calculator", "math", "numbers", "math in search"], { $0.launcher.sources.isOn(.calc) }, { $0.launcher.sources.set(.calc, $1) }),
+        tg("launcher.files", "launcher", "Search Sources", "Files", "",
+           ["files", "documents", "spotlight", "file search"], { $0.launcher.sources.isOn(.files) }, { $0.launcher.sources.set(.files, $1) }),
+        tg("launcher.settings", "launcher", "Search Sources", "Settings", "",
+           ["nexus", "preferences", "options"], { $0.launcher.sources.isOn(.settings) }, { $0.launcher.sources.set(.settings, $1) }),
+        tg("launcher.clipsrc", "launcher", "Search Sources", "Clipboard", "",
+           ["clipboard", "copied", "paste"], parent: "launcher.clip",
+           { $0.launcher.sources.isOn(.clipboard) }, { $0.launcher.sources.set(.clipboard, $1) }),
+        tg("launcher.clip", "launcher", "Clipboard", "Clipboard History",
            "Off clears the history.", ["clipboard", "copy", "paste", "privacy"], { $0.features.clipboardHistory }, { $0.features.clipboardHistory = $1 }),
-        tg("launcher.files", "launcher", "Search", "File Search", "",
-           ["files", "documents", "spotlight"], { $0.features.fileSearch }, { $0.features.fileSearch = $1 }),
-        tg("launcher.calc", "launcher", "Search", "Math in Search", "",
-           ["calculator", "math", "numbers"], { $0.features.inlineCalc }, { $0.features.inlineCalc = $1 }),
+        ch("launcher.cliplimit", "launcher", "Clipboard", "Keep", "", ["clipboard", "length", "entries", "items", "history size"],
+           parent: "launcher.clip", [("20", "20 Items"), ("40", "40 Items"), ("100", "100 Items"), ("200", "200 Items")],
+           { s in ["20", "40", "100", "200"].min { abs(Int($0)! - s.launcher.clipLimit) < abs(Int($1)! - s.launcher.clipLimit) }! },
+           { $0.launcher.clipLimit = Int($1) ?? 40 }),
+        ln("launcher.clipignore", "launcher", "Clipboard", "Ignored Apps", "",
+           ["password", "1password", "bitwarden", "keychain", "privacy", "exclude"]),
 
         ln("dash.edit", "dashboard", "Pages", "Edit Dashboard", "", ["widgets", "bento", "pages", "layout"]),
-        ch("dash.unit", "dashboard", "Weather Source", "Temperature Unit", "", ["celsius", "fahrenheit", "degrees"],
-           [("system", "Like macOS"), ("Celsius", "Celsius"), ("Fahrenheit", "Fahrenheit")],
-           { $0.providers.temperature }, { $0.providers.temperature = $1 }),
         ln("dash.weather", "dashboard", "Weather Source", "Weather Source", "", ["open-meteo", "met norway", "yr", "wttr", "forecast"]),
 
         tg("lyrics.on", "lyrics", "Lyrics", "Lyrics",
@@ -315,17 +388,18 @@ public enum SettingsIndex {
         ch("lyrics.edge", "lyrics", "Desktop", "Position", "", ["bottom", "center", "top"],
            parent: "lyrics.desktop", [("bottom", "Bottom"), ("center", "Center"), ("top", "Top")],
            { $0.lyrics.desktopEdge.rawValue }, { $0.lyrics.desktopEdge = ShellSettings.LyricsEdge(rawValue: $1) ?? .bottom }),
+        num("lyrics.size", "lyrics", "Desktop", "Text Size", "", ["font", "bigger", "smaller", "font size"],
+            parent: "lyrics.desktop", [(0.8, "Small"), (1.0, "Medium"), (1.25, "Large"), (1.5, "Huge")],
+            { $0.lyrics.size }, { $0.lyrics.size = $1 }),
         tg("lyrics.above", "lyrics", "Desktop", "Above Windows", "",
            ["always on top", "front"], parent: "lyrics.desktop", { $0.lyrics.desktopAbove }, { $0.lyrics.desktopAbove = $1 }),
         tg("lyrics.mood", "lyrics", "Feel", "Style by Mood",
            "",
            ["genre", "font", "animation", "rap", "metal"], parent: "lyrics.on", { $0.lyrics.moodStyles }, { $0.lyrics.moodStyles = $1 }),
-        tg("lyrics.pulse", "lyrics", "Feel", "Live Pulse",
-           "Needs Screen Recording. Nothing is recorded.",
-           ["beat", "audio", "visualizer", "screen recording"], parent: "lyrics.on", { $0.lyrics.livePulse }, { $0.lyrics.livePulse = $1 }),
-        tg("lyrics.sync", "lyrics", "Timing", "Auto Sync",
-           "Needs Screen Recording.",
-           ["offset", "delay", "late", "early", "timing"], parent: "lyrics.on", { $0.lyrics.autoSync }, { $0.lyrics.autoSync = $1 }),
+        tg("lyrics.audio", "lyrics", "Feel", "Analyze Audio",
+           "Live pulse and auto sync. Needs Screen Recording, nothing is recorded.",
+           ["beat", "audio", "visualizer", "screen recording", "live pulse", "auto sync", "offset", "delay", "timing"],
+           parent: "lyrics.on", { $0.lyrics.audio }, { $0.lyrics.livePulse = $1; $0.lyrics.autoSync = $1 }),
 
         tg("shell.bar", "bar", "Bar", "Bar",
            "Shortcuts and the menu bar icon still work.", ["sidebar", "hide", "dock", "panel"], { $0.features.bar }, { $0.features.bar = $1 }),
@@ -335,8 +409,6 @@ public enum SettingsIndex {
            ["utilities", "hide", "panel"], { $0.features.utilities }, { $0.features.utilities = $1 }),
         tg("shell.menu", "general", "Menu Bar", "Menu Bar Icon",
            "Without it, open ApolloShell again to reach Nexus.", ["status item", "menu bar", "tray"], { $0.features.menuBarIcon }, { $0.features.menuBarIcon = $1 }),
-        tg("timer.sound", "dashboard", "Timer", "Timer Sound", "",
-           ["pomodoro", "stopwatch", "alarm", "chime"], { $0.features.timerSound }, { $0.features.timerSound = $1 }),
 
         tg("desk.clock", "desktop", "Clock", "Desktop Clock", "",
            ["time", "date", "wallpaper"], { $0.background.desktopClock }, { $0.background.desktopClock = $1 }),
@@ -348,48 +420,38 @@ public enum SettingsIndex {
         num("desk.size", "desktop", "Clock", "Size", "", ["big", "small", "clock size"], parent: "desk.clock",
             [(0.7, "Small"), (1.0, "Medium"), (1.3, "Large"), (1.6, "Huge")],
             { $0.background.clockSize }, { $0.background.clockSize = $1 }),
-        tg("desk.date", "desktop", "Clock", "Show Date", "", ["month", "weekday", "day"], parent: "desk.clock",
-           { $0.background.clockDate }, { $0.background.clockDate = $1 }),
-        num("osd.duration", "desktop", "OSD", "OSD Stays For", "", ["duration", "hide", "seconds"], parent: "osd.on",
+        ch("desk.format", "desktop", "Clock", "Shows", "", ["month", "weekday", "day", "date", "format", "custom"], parent: "desk.clock",
+           [("time", "Time"), ("date", "Time and Date"), ("custom", "Custom")],
+           { ClockStyle.of($0.background).rawValue }, { s, v in ClockStyle(rawValue: v)?.apply(to: &s.background) }),
+        ch("osd.mode", "desktop", "OSD", "Volume and Brightness", "ApolloShell needs Accessibility.",
+           ["osd", "volume", "brightness", "caps lock", "hud", "media keys", "system hud", "replace macos osd"], off: "macos",
+           [("macos", "macOS"), ("apollo", "ApolloShell"), ("both", "Both")],
+           { OSDMode.of($0.features).rawValue }, { s, v in OSDMode(rawValue: v)?.apply(to: &s.features) }),
+        num("osd.duration", "desktop", "OSD", "OSD Stays For", "", ["duration", "hide", "seconds"], parent: "osd.mode",
             [(1, "1 s"), (2, "2 s"), (3, "3 s"), (5, "5 s")],
             { $0.toasts.osdDuration }, { $0.toasts.osdDuration = $1 }),
-        num("toast.duration", "desktop", "Toasts", "Toasts Stay For", "", ["duration", "notification", "seconds"],
-            [(3, "3 s"), (5, "5 s"), (8, "8 s"), (12, "12 s")],
-            { $0.toasts.duration }, { $0.toasts.duration = $1 }),
         num("dash.size", "dashboard", "Dashboard", "Size", "", ["scale", "zoom", "bigger", "smaller"], parent: "shell.dash",
             [(0.8, "Small"), (1.0, "Medium"), (1.2, "Large"), (1.4, "Extra Large")],
             { $0.dashboardScale }, { $0.dashboardScale = BentoGeometry.clampedUserScale($1) }),
-        tg("osd.on", "desktop", "OSD", "Show OSD", "",
-           ["volume", "brightness", "caps lock", "hud"], { $0.features.osd }, { $0.features.osd = $1 }),
-        tg("osd.replace", "desktop", "OSD", "Replace macOS OSD",
-           "Needs Accessibility.",
-           ["media keys", "system hud"], parent: "osd.on", { $0.features.replaceSystemOSD }, { $0.features.replaceSystemOSD = $1 }),
-        tg("hover.dash", "dashboard", "Dashboard", "Dashboard on Hover", "",
-           ["edge", "pointer", "mouse"], parent: "shell.dash", { $0.features.dashboardHover }, { $0.features.dashboardHover = $1 }),
-        tg("hover.qa", "utilities", "Quick Actions", "Quick Actions on Hover",
-           "Turn off if you use a hot corner there.",
-           ["hot corner", "utilities", "pointer"], parent: "shell.qa", { $0.features.utilitiesHover }, { $0.features.utilitiesHover = $1 }),
-        tg("toast.charger", "desktop", "Toasts", "Charger", "",
-           ["notification", "power", "charging"], { $0.toasts.chargingChanged }, { $0.toasts.chargingChanged = $1 }),
-        tg("toast.battery", "desktop", "Toasts", "Battery Warnings", "",
-           ["notification", "low battery"], { $0.toasts.batteryWarnings }, { $0.toasts.batteryWarnings = $1 }),
-        tg("toast.out", "desktop", "Toasts", "Audio Output", "",
-           ["notification", "headphones", "speakers", "airpods"], { $0.toasts.audioOutputChanged }, { $0.toasts.audioOutputChanged = $1 }),
-        tg("toast.in", "desktop", "Toasts", "Audio Input", "",
-           ["notification", "microphone"], { $0.toasts.audioInputChanged }, { $0.toasts.audioInputChanged = $1 }),
+        num("toast.duration", "notifications", "Toasts", "Toasts Stay For", "", ["duration", "notification", "seconds"],
+            [(3, "3 s"), (5, "5 s"), (8, "8 s"), (12, "12 s")],
+            { $0.toasts.duration }, { $0.toasts.duration = $1 }),
+    ]
 
+    static let tail: [SettingDef] = [
         ch("look.mode", "themes", "Look", "Light or Dark", "", ["appearance", "dark mode", "light mode", "theme"],
            [("theme", "From Theme"), ("system", "System"), ("light", "Light"), ("dark", "Dark")],
            { $0.appearance.mode.rawValue }, { $0.appearance.mode = AppearanceSettings.Mode(rawValue: $1) ?? .theme }),
         ln("look.accent", "themes", "Look", "Accent Color", "", ["color", "tint", "highlight"]),
-        tg("look.glass", "themes", "Look", "Liquid Glass", "Off draws plain surfaces instead of glass.",
+        tg("look.glass", "themes", "Look", "Liquid Glass", "Off, or Reduce Transparency in macOS, draws plain surfaces.",
            ["glass", "blur", "transparency", "material"], { $0.appearance.glass }, { $0.appearance.glass = $1 }),
         ln("look.bar", "themes", "Size", "Bar Thickness", "", ["bar width", "bar height", "size", "thin", "thick"]),
         ln("look.text", "themes", "Size", "Text Size", "", ["font", "bigger", "smaller", "zoom"]),
         ln("look.corners", "themes", "Size", "Card Corners", "", ["radius", "rounded", "square"]),
-        tg("look.animations", "themes", "Motion", "Animations", "", ["motion", "reduce motion", "speed"],
-           { $0.appearance.animations }, { $0.appearance.animations = $1 }),
-        ln("look.speed", "themes", "Motion", "Animation Speed", "", ["fast", "slow", "duration"]),
+        ch("look.motion", "themes", "Motion", "Animations", "Reduce Motion in macOS turns them off.",
+           ["motion", "reduce motion", "speed", "fast", "slow", "duration", "animation speed"],
+           [("off", "Off"), ("slow", "Slow"), ("normal", "Normal"), ("fast", "Fast")],
+           { MotionLevel.of($0.appearance).rawValue }, { s, v in MotionLevel(rawValue: v)?.apply(to: &s.appearance) }),
         ln("theme.list", "themes", "Theme", "Theme", "", ["css", "color", "font", "dark", "light", "appearance"]),
         ln("theme.market", "themes", "Marketplace", "Marketplace", "", ["download", "community"]),
         ch("nexus.look", "themes", "Nexus", "Nexus Look", "", ["settings window", "style", "glass"],
@@ -397,18 +459,18 @@ public enum SettingsIndex {
            { $0.nexus.look.rawValue }, { $0.nexus.look = ShellSettings.NexusLook(rawValue: $1) ?? .graphite }),
 
         ln("upd.status", "about", "Updates", "Check for Updates", "", ["version", "release", "sparkle", "homebrew", "upgrade"]),
-        tg("upd.check", "about", "Updates", "Check Automatically", "",
-           ["update"], { $0.updates.checkAutomatically }, { $0.updates.checkAutomatically = $1 }),
-        tg("upd.install", "about", "Updates", "Install Automatically",
-           "",
-           ["update", "upgrade"], { $0.updates.installAutomatically }, { $0.updates.installAutomatically = $1 }),
+        ch("upd.mode", "about", "Updates", "Updates", "",
+           ["update", "upgrade", "check automatically", "install automatically"],
+           [("off", "Off"), ("notify", "Notify Only"), ("auto", "Install Automatically")],
+           { UpdateMode.of($0.updates).rawValue }, { s, v in UpdateMode(rawValue: v)?.apply(to: &s.updates) }),
         ch("crash.mode", "about", "Crash Reports", "Send Crash Reports",
            "No files, names or device IDs.",
            ["privacy", "telemetry", "diagnostics"], [("ask", "Ask Each Time"), ("always", "Always"), ("never", "Never")],
            { $0.crashReports.mode.rawValue }, { $0.crashReports.mode = CrashReportSettings.Mode(rawValue: $1) ?? .ask }),
         ln("about.system", "about", "System", "System", "", ["macos", "chip", "uptime", "kernel"]),
         ln("about.intro", "about", "Introduction", "Show Introduction", "", ["onboarding", "welcome", "tour"]),
-        ln("adv.only", "advanced", "Mode", "Launcher Only", "No bar, Dashboard, Quick Actions or toasts.", ["minimal", "spotlight"]),
+        ln("adv.mode", "advanced", "Mode", "Mode", "", ["launcher only", "bar only", "full shell", "minimal", "spotlight"]),
+        ln("adv.profiles", "advanced", "Profiles", "Profiles", "", ["profile", "focus", "work", "presentation", "situation", "display"]),
         ln("adv.backup", "advanced", "Backup", "Export and Import Settings", "", ["backup", "json", "restore", "transfer"]),
         ln("adv.reset", "advanced", "Reset", "Reset All Settings", "", ["defaults", "factory"]),
         ln("adv.remove", "advanced", "Reset", "Uninstall ApolloShell", "", ["remove", "delete"]),

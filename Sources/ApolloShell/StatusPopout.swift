@@ -93,7 +93,7 @@ final class StatusPopout {
     private func stackHover(_ st: DockStack, _ fr: CGRect, _ inside: Bool) {
         let key = "s:" + st.id
         guard hovered(key, inside) else { return }
-        if inside, !(st.windows ? ShellFlags.features.windowPreviews : ShellFlags.features.popoutHover) { return }
+        if inside, !(st.windows || ShellFlags.features.popoutHover) { return }
         if inside {
             hoverClose?.cancel()
             if model.isOpen, !byHover || (model.shown == .stack && model.stack?.id == st.id) { return }
@@ -104,7 +104,7 @@ final class StatusPopout {
                 self.showStack(st, fr)
             }
             hoverOpen = w
-            DispatchQueue.main.asyncAfter(deadline: .now() + (fast ? 0.05 : (st.windows ? 0.5 : 0.15)), execute: w)
+            DispatchQueue.main.asyncAfter(deadline: .now() + (fast ? 0.05 : ShellFlags.hoverDelay(st.windows ? 0.5 : 0.15)), execute: w)
         } else {
             scheduleHoverClose()
         }
@@ -129,7 +129,7 @@ final class StatusPopout {
             self.byHover = true
         }
         hoverOpen = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + (fast ? 0.05 : 0.15), execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (fast ? 0.05 : ShellFlags.hoverDelay(0.15)), execute: w)
     }
 
     private func panelHover(_ inside: Bool) {

@@ -31,12 +31,12 @@ final class DesktopClock {
 
     init(settings: ShellSettingsStore) {
         self.settings = settings
-        setEnabled(settings.settings.background.desktopClock)
+        setEnabled(settings.settings.showsDesktopClock)
         observeSystemChanges()
         // Liefert zuerst den aktuellen Wert, danach jede Aenderung. Die
         // Schleifen leben so lange wie die App (AppDelegate haelt die Uhr).
         observation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.background.desktopClock }) {
+            for await on in Observations({ settings.settings.showsDesktopClock }) {
                 self?.setEnabled(on)
             }
         }
@@ -48,10 +48,12 @@ final class DesktopClock {
             }
         }
         styleObservation = Task { [weak self, settings] in
-            for await b in Observations({ settings.settings.background }) {
+            for await (b, r) in Observations({ (settings.settings.background, settings.settings.region) }) {
                 guard let self else { return }
                 self.model.scale = b.clockSize
                 self.model.date = b.clockDate
+                self.model.twelve = r.twelveHour()
+                self.model.format = b.clockFormat
                 self.relayout()
             }
         }

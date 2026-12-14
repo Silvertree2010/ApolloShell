@@ -152,7 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LauncherActions.openSettings = { [weak nexus] in nexus?.show() }
         LauncherActions.store = settings
         unitObservation = Task { [settings] in
-            for await t in Observations({ settings.settings.providers.temperature }) {
+            for await t in Observations({ settings.settings.region.temperature }) {
                 if t == "system" {
                     UserDefaults.standard.removeObject(forKey: TemperatureUnit.overrideKey)
                 } else {
@@ -222,7 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             default: String(localized: "Timer Done")
             }
             toaster?.toast(title: title, message: ShellTimerState.text(finished.target ?? 0, countingDown: false), symbol: "timer")
-            if ShellFlags.features.timerSound { NSSound(named: "Glass")?.play() }
+            ShellSound.play("timer")
         }
         let toastWindow = ToastWindow(toaster: toaster, utilitiesHeight: utilities.height)
         self.toastWindow = toastWindow

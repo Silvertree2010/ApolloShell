@@ -62,7 +62,7 @@ final class Dashboard {
         drawer = EdgeDrawer(edge: .top, size: baseSize, cornerRadius: 25, rootView: view)
         self.baseSize = baseSize
         hoverObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.features }) {
+            for await f in Observations({ settings.settings.shown }) {
                 self?.enabledChanged(f.dashboard, hover: f.dashboardHover)
             }
         }
@@ -178,7 +178,7 @@ final class Dashboard {
     /// Switched off in the Nexus panel: nothing opens it - no hover at the
     /// top edge, no shortcut, no bar module. The edit mode still shows it:
     /// switching a panel off is not the same as losing its pages.
-    private var isEnabled: Bool { settings.settings.features.dashboard }
+    private var isEnabled: Bool { settings.settings.shown.dashboard }
 
     private func enabledChanged(_ on: Bool, hover: Bool) {
         drawer.opensOnHover = on && hover

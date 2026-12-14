@@ -14,10 +14,10 @@ final class DesktopLyrics {
         self.model = model
         self.settings = settings
         obs.append(Task { [weak self, settings] in
-            for await s in Observations({ settings.settings.lyrics }) { self?.set(s) }
+            for await s in Observations({ (settings.settings.lyrics, settings.settings.mode) }) { self?.set(s.0) }
         })
         obs.append(Task { [weak self, settings] in
-            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.background.desktopClock) }) { self?.rebuild() }
+            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.showsDesktopClock) }) { self?.rebuild() }
         })
         NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuild() }
@@ -26,7 +26,7 @@ final class DesktopLyrics {
     }
 
     private func set(_ s: ShellSettings.Lyrics) {
-        let want = s.showsDesktop
+        let want = s.showsDesktop && settings.settings.mode != .bar
         if want != on {
             on = want
             if !on { slots.removeAll { $0.tearDown() } }
@@ -38,12 +38,12 @@ final class DesktopLyrics {
         guard on else { return }
         let m = model
         let s = settings.settings.lyrics
-        let clock = settings.settings.background.desktopClock
+        let clock = settings.settings.showsDesktopClock
         slots.distribute(
             on: settings.settings.bar.screens,
             make: { _ in DesktopLyricsWindow(model: m) },
             update: { w, screen in
-                w.layout(on: screen, edge: s.desktopEdge, above: s.desktopAbove, lift: clock ? 150 : 0)
+                w.layout(on: screen, edge: s.desktopEdge, above: s.desktopAbove, lift: clock ? 150 : 0, scale: s.size)
                 w.show()
             },
             remove: { $0.tearDown() }
@@ -77,11 +77,11 @@ private final class DesktopLyricsWindow {
 
     static let wallpaper = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
 
-    func layout(on screen: ShellScreen, edge: ShellSettings.LyricsEdge, above: Bool, lift: CGFloat) {
+    func layout(on screen: ShellScreen, edge: ShellSettings.LyricsEdge, above: Bool, lift: CGFloat, scale: Double = 1) {
         window.level = above ? .floating : Self.wallpaper
         let v = screen.visibleFrame
         let w = min(v.width - 120, 1200)
-        let h: CGFloat = 220
+        let h: CGFloat = 220 * scale
         let y: CGFloat = switch edge {
         case .bottom: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? v.minY) + 40 + lift
         case .top: min(v.maxY, Sidebar.innerEdge(.top, on: screen.displayID) ?? v.maxY) - h - 40
@@ -105,7 +105,9 @@ private final class DesktopLyricsWindow {
 struct DesktopLyricsView: View {
     let model: LyricsModel
     let sight: DesktopLyricsSight
-    var base: CGFloat = 44
+    var std: CGFloat = 44
+
+    private var base: CGFloat { std * model.settings.settings.lyrics.size }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: !(model.media.nowPlaying?.isPlaying ?? false) || !sight.shown)) { ctx in
