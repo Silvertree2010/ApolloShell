@@ -40,6 +40,9 @@ All notable changes to this project are documented here. The format follows
 
 - With the bar at the top or bottom, windows are now shortened to fit instead
   of reaching under the bar.
+- Settings no longer lag: changing a setting only wakes the parts that use
+  it (it rebuilt every bar and toggled the media keys), and pages with many
+  choice menus, such as Sounds, lay out about 25 times faster.
 
 ## [0.2.3] - 2026-12-07
 

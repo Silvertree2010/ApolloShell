@@ -14,10 +14,10 @@ final class DesktopLyrics {
         self.model = model
         self.settings = settings
         obs.append(Task { [weak self, settings] in
-            for await s in Observations({ (settings.settings.lyrics, settings.settings.mode) }) { self?.set(s.0) }
+            for await s in Observations({ (settings.settings.lyrics, settings.settings.mode) }).distinct(by: ==) { self?.set(s.0) }
         })
         obs.append(Task { [weak self, settings] in
-            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.showsDesktopClock) }) { self?.rebuild() }
+            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.showsDesktopClock) }).distinct(by: ==) { self?.rebuild() }
         })
         NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuild() }

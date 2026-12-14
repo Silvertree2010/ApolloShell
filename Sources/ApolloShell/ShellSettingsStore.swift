@@ -44,13 +44,22 @@ struct NexusPaths: Sendable {
 @MainActor
 @Observable
 final class ShellSettingsStore {
+    /// Gleicher Wert: weder speichern noch Beobachter wecken. Ein
+    /// gespeichertes `@Observable`-Feld meldet jede Zuweisung, auch gleiche -
+    /// das baute bei jedem Klick in Nexus alle Leisten neu.
     var settings: ShellSettings {
-        didSet {
-            // Gleich geblieben (z. B. Schalter zurueck auf den alten Wert
-            // in derselben Runde): nichts schreiben.
-            if settings != oldValue { schedule() }
+        get {
+            access(keyPath: \.settings)
+            return stored
+        }
+        set {
+            guard newValue != stored else { return }
+            withMutation(keyPath: \.settings) { stored = newValue }
+            schedule()
         }
     }
+
+    @ObservationIgnored private var stored: ShellSettings
 
     /// Letzter Schreibversuch gescheitert - Nexus zeigt es an.
     private(set) var saveFailed = false
@@ -68,7 +77,7 @@ final class ShellSettingsStore {
             ShellFiles.preserveUnreadable(url)
             log.error("settings.json unlesbar, Kopie als settings.json.unreadable")
         }
-        settings = ShellSettings.load(from: data)
+        stored = ShellSettings.load(from: data)
         quit = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.flush() }
         }

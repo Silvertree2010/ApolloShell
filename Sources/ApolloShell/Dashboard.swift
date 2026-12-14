@@ -63,14 +63,14 @@ final class Dashboard {
         drawer = EdgeDrawer(edge: .top, size: baseSize, cornerRadius: 25, rootView: view)
         self.baseSize = baseSize
         hoverObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.shown }) {
+            for await f in Observations({ settings.settings.shown }).distinct() {
                 self?.enabledChanged(f.dashboard, hover: f.dashboardHover)
             }
         }
         if let recorder {
             model.performance.recorder = recorder
             historyObservation = Task { [settings] in
-                for await on in Observations({ settings.settings.shown.dashboard && settings.settings.dashboardPages?.usesHistory == true }) {
+                for await on in Observations({ settings.settings.shown.dashboard && settings.settings.dashboardPages?.usesHistory == true }).distinct() {
                     recorder.wanted = on
                 }
             }

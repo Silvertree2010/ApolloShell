@@ -79,7 +79,7 @@ final class SidebarDockModel {
         // aktuellen Wert (ein Durchgang mehr, schadet nicht), danach jede
         // Aenderung; lebt so lange wie die Leiste.
         settingsObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.providers.fileManager }) {
+            for await _ in Observations({ settings.settings.providers.fileManager }).distinct() {
                 self?.refresh()
             }
         }

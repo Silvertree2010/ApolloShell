@@ -110,10 +110,9 @@ public struct SoundSettings: Codable, Equatable, Sendable {
     public static let system = ["Basso", "Blow", "Bottle", "Frog", "Funk", "Glass", "Hero", "Morse",
                                 "Ping", "Pop", "Purr", "Sosumi", "Submarine", "Tink"]
 
-    public static var all: [SoundEvent] {
+    public static let all: [SoundEvent] =
         [SoundEvent(id: "timer", title: "Timer Done", standard: "Glass")]
             + NotificationCatalog.all.map { SoundEvent(id: $0.id, title: $0.title) }
-    }
 
     public init(events: [String: String] = [:]) {
         self.events = events

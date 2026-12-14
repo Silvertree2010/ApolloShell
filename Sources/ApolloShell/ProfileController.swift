@@ -17,7 +17,7 @@ final class ProfileController {
         ProfileController.shared = self
         ShellScreens.onChange { [weak self] in self?.check() }
         obs = Task { [weak self, store] in
-            for await _ in Observations({ store.settings.profiles.list.map { "\($0.trigger)\($0.display ?? "")" } }) {
+            for await _ in Observations({ store.settings.profiles.list.map { "\($0.trigger)\($0.display ?? "")" } }).distinct() {
                 self?.rearm()
             }
         }

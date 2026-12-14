@@ -662,16 +662,33 @@ struct NexusControl: View {
                 .pickerStyle(.segmented)
                 .fixedSize()
             } else {
-                Picker("", selection: store.nxText(d)) {
-                    ForEach(o) { Text($0.title).tag($0.id) }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
+                NexusMenuChoice(d: d, o: o, v: d.value(in: store.settings), store: store).equatable()
             }
         case .link:
             EmptyView()
         }
+    }
+}
+
+/// Statt `Picker(.menu)`: der baut seine Eintraege bei jedem Layout neu
+/// (NSPopUpButton misst den breitesten), auf der Sounds-Seite ~0,3 s je
+/// Klick. Ein `Menu` misst nur seine Aufschrift; `equatable` laesst Zeilen,
+/// deren Wert gleich blieb, ganz aus.
+struct NexusMenuChoice: View, Equatable {
+    let d: SettingDef
+    let o: [SettingDef.Opt]
+    let v: String
+    let store: ShellSettingsStore
+
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.d.id == b.d.id && a.v == b.v && a.o == b.o }
+
+    var body: some View {
+        Menu(o.first { $0.id == v }?.title ?? v) {
+            ForEach(o) { x in
+                Toggle(x.title, isOn: Binding(get: { x.id == v }, set: { _ in store.nxWrite(d, x.id) }))
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -899,27 +916,50 @@ struct NexusSplit<L: View, T: View>: View {
                 trailing.fixedSize()
             }
         } else {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .center, spacing: 12) {
+            NexusSplitLayout {
                 label
-                    .frame(width: 250, alignment: .leading)
-                    .clipped()
-                Spacer(minLength: 12)
                 trailing.fixedSize()
-            }
-            HStack(alignment: .center, spacing: 12) {
-                label.fixedSize()
-                Spacer(minLength: 12)
-                trailing.fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 9) {
-                label.frame(maxWidth: .infinity, alignment: .leading)
-                HStack(spacing: 0) {
-                    Spacer(minLength: 0)
-                    trailing.fixedSize()
-                }
             }
         }
+    }
+}
+
+/// Wie frueher `ViewThatFits` mit drei Varianten (Spalte 250 pt, Beschriftung
+/// knapp, untereinander), misst aber jedes Kind nur einmal - `ViewThatFits`
+/// baute jedes Menue dreimal auf und mass es bei jedem Klick neu.
+struct NexusSplitLayout: Layout {
+    private func fit(_ p: ProposedViewSize, _ s: Subviews) -> (SplitFit, CGSize) {
+        let w = p.width.flatMap { $0.isFinite ? Double($0) : nil }
+        let t = s[1].sizeThatFits(.unspecified)
+        let l = s[0].sizeThatFits(.unspecified)
+        return (SplitFit.pick(width: w, label: l.width, trailing: t.width), t)
+    }
+
+    func sizeThatFits(proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) -> CGSize {
+        guard s.count == 2 else { return .zero }
+        let (f, t) = fit(p, s)
+        let w = p.width.flatMap { $0.isFinite ? $0 : nil }
+        switch f {
+        case .row(let lw):
+            let lh = s[0].sizeThatFits(ProposedViewSize(width: lw, height: nil)).height
+            return CGSize(width: w ?? lw + SplitFit.gap + t.width, height: max(lh, t.height))
+        case .stack:
+            let lw = w ?? s[0].sizeThatFits(.unspecified).width
+            let lh = s[0].sizeThatFits(ProposedViewSize(width: lw, height: nil)).height
+            return CGSize(width: lw, height: lh + SplitFit.stackGap + t.height)
+        }
+    }
+
+    func placeSubviews(in b: CGRect, proposal p: ProposedViewSize, subviews s: Subviews, cache: inout ()) {
+        guard s.count == 2 else { return }
+        let (f, _) = fit(ProposedViewSize(width: b.width, height: b.height), s)
+        switch f {
+        case .row(let lw):
+            s[0].place(at: CGPoint(x: b.minX, y: b.midY), anchor: .leading, proposal: ProposedViewSize(width: lw, height: nil))
+            s[1].place(at: CGPoint(x: b.maxX, y: b.midY), anchor: .trailing, proposal: .unspecified)
+        case .stack:
+            s[0].place(at: b.origin, anchor: .topLeading, proposal: ProposedViewSize(width: b.width, height: nil))
+            s[1].place(at: CGPoint(x: b.maxX, y: b.maxY), anchor: .bottomTrailing, proposal: .unspecified)
         }
     }
 }

@@ -53,10 +53,16 @@ final class OSD {
         model.muted = monitor.muted
         keys.onKey = { [weak self] key, fine, down in self?.press(key, fine: fine, down: down) ?? false }
         observation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.features }) {
+            for await f in Observations({ settings.settings.features }).distinct(by: OSD.same) {
                 self?.apply(f)
             }
         }
+    }
+
+    /// Nur was `apply` liest: sonst schaltet jeder andere Schalter den
+    /// Media-Key-Tap aus und wieder an.
+    private static func same(_ a: ShellSettings.Features, _ b: ShellSettings.Features) -> Bool {
+        a.osd == b.osd && a.replaceSystemOSD == b.replaceSystemOSD
     }
 
     private func apply(_ f: ShellSettings.Features) {

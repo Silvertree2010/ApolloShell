@@ -33,7 +33,7 @@ final class SystemToastMonitor {
         self.toaster = toaster
         self.settings = settings
         observation = Task { [weak self, settings] in
-            for await t in Observations({ settings.settings.toasts }) {
+            for await t in Observations({ settings.settings.toasts }).distinct() {
                 self?.apply(t)
             }
         }

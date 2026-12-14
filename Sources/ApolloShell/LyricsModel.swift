@@ -41,7 +41,7 @@ final class LyricsModel {
         self.settings = settings
         offsets = Self.loadOffsets()
         obs.append(Task { [weak self, settings] in
-            for await s in Observations({ settings.settings.lyrics }) { self?.apply(s) }
+            for await s in Observations({ settings.settings.lyrics }).distinct() { self?.apply(s) }
         })
         obs.append(Task { [weak self, media] in
             for await np in Observations({ media.nowPlaying }) {

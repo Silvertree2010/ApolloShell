@@ -78,21 +78,21 @@ final class UtilitiesPanel {
         // Liefert zuerst den aktuellen Wert (gleich, also nichts zu tun),
         // danach jede Aenderung aus Nexus. Lebt so lange wie die App.
         observation = Task { [weak self, settings] in
-            for await layout in Observations({ settings.settings.utilities.layout }) {
+            for await layout in Observations({ settings.settings.utilities.layout }).distinct() {
                 self?.apply(layout)
             }
         }
         // "Also With the Lid Closed" in Nexus: gilt sofort, auch mitten
         // in "Keep Awake". Der erste Wert kommt beim Start (dann ist es aus).
         hoverObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.shown }) {
+            for await f in Observations({ settings.settings.shown }).distinct() {
                 guard let self else { return }
                 self.drawer.opensOnHover = f.utilities && f.utilitiesHover
                 if !f.utilities { self.drawer.close() }
             }
         }
         lidObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.keepAwake.lidClosed }) {
+            for await _ in Observations({ settings.settings.keepAwake.lidClosed }).distinct() {
                 self?.model.lidSettingChanged()
             }
         }

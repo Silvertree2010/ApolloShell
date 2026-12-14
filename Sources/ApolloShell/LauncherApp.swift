@@ -89,7 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let settings = ShellSettingsStore(url: NexusPaths.live.settings)
         self.settings = settings
         featureObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.features }) {
+            for await f in Observations({ settings.settings.features }).distinct() {
                 ShellFlags.features = f
                 self?.featuresChanged(f)
             }
@@ -155,7 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LauncherActions.openSettings = { [weak nexus] in nexus?.show() }
         LauncherActions.store = settings
         unitObservation = Task { [settings] in
-            for await t in Observations({ settings.settings.region.temperature }) {
+            for await t in Observations({ settings.settings.region.temperature }).distinct() {
                 if t == "system" {
                     UserDefaults.standard.removeObject(forKey: TemperatureUnit.overrideKey)
                 } else {

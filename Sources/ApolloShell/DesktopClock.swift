@@ -36,19 +36,19 @@ final class DesktopClock {
         // Liefert zuerst den aktuellen Wert, danach jede Aenderung. Die
         // Schleifen leben so lange wie die App (AppDelegate haelt die Uhr).
         observation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.showsDesktopClock }) {
+            for await on in Observations({ settings.settings.showsDesktopClock }).distinct() {
                 self?.setEnabled(on)
             }
         }
         // Die Uhr folgt der Bildschirm-Einstellung der Leiste und weicht ihr
         // auf die andere Seite aus.
         choiceObservation = Task { [weak self, settings] in
-            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.bar.side) }) {
+            for await _ in Observations({ (settings.settings.bar.screens, settings.settings.bar.side) }).distinct(by: ==) {
                 self?.rebuild()
             }
         }
         styleObservation = Task { [weak self, settings] in
-            for await (b, r) in Observations({ (settings.settings.background, settings.settings.region) }) {
+            for await (b, r) in Observations({ (settings.settings.background, settings.settings.region) }).distinct(by: ==) {
                 guard let self else { return }
                 self.model.scale = b.clockSize
                 self.model.date = b.clockDate

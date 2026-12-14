@@ -56,7 +56,7 @@ final class ThemeStore {
         watch()
         ThemeStore.shared = self
         appearanceTask = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.appearance }) {
+            for await _ in Observations({ settings.settings.appearance }).distinct() {
                 self?.applyOverrides()
             }
         }

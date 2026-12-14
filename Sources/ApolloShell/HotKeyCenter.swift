@@ -78,7 +78,7 @@ final class HotKeyCenter {
         guard live, observation == nil else { return }
         apply()
         observation = Task { [weak self, store] in
-            for await _ in Observations({ store.settings.hotKeys }) {
+            for await _ in Observations({ store.settings.hotKeys }).distinct() {
                 self?.apply()
             }
         }

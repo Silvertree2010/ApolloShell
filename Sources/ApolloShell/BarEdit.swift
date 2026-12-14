@@ -62,7 +62,7 @@ final class BarEdit {
             },
         ]
         watch = Task { [weak self, st] in
-            for await on in Observations({ st.settings.features.bar }) where !on {
+            for await on in Observations({ st.settings.features.bar }).distinct() where !on {
                 self?.done()
             }
         }

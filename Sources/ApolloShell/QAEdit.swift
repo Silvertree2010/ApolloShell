@@ -49,7 +49,7 @@ final class QAEdit {
             esc = k
         }
         watch = Task { [weak self, st] in
-            for await on in Observations({ st.settings.features.utilities }) where !on {
+            for await on in Observations({ st.settings.features.utilities }).distinct() where !on {
                 self?.done()
             }
         }

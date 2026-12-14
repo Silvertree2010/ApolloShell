@@ -149,7 +149,7 @@ final class Sidebar {
         // Liefert zuerst den aktuellen Wert (nichts zu tun), danach jede
         // Aenderung der Bildschirm-Einstellung aus Nexus.
         choiceObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.bar.screens }) {
+            for await _ in Observations({ settings.settings.bar.screens }).distinct() {
                 self?.rebuild()
             }
         }
@@ -157,7 +157,7 @@ final class Sidebar {
         // haengt an der Kante), neu vermessen und die Wache benachrichtigen.
         placementObservation = Task { [weak self, settings] in
             for await _ in Observations({ (settings.settings.bar.side, settings.settings.bar.keepWindowsClear,
-                                                   settings.settings.bar.overMenuBar) }) {
+                                                   settings.settings.bar.overMenuBar) }).distinct(by: ==) {
                 guard let self else { return }
                 if Sidebar.side != settings.settings.bar.side {
                     for bar in self.bars.values { bar.closePopout() }
@@ -166,7 +166,7 @@ final class Sidebar {
             }
         }
         featureObservation = Task { [weak self, settings] in
-            for await f in Observations({ settings.settings.features }) {
+            for await f in Observations({ settings.settings.features }).distinct() {
                 guard let self else { return }
                 if f.bar != self.shown { self.rebuild() }
             }

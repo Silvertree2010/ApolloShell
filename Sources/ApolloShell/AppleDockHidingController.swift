@@ -31,7 +31,7 @@ final class AppleDockHidingController {
         // aktiver Einstellung, siehe `hide()`), danach jede Aenderung -
         // wie `SidebarDockModel`s Beobachtung von Nexus.
         settingsObservation = Task { [weak self, settings] in
-            for await hide in Observations({ settings.settings.appleDockHiding.hides }) {
+            for await hide in Observations({ settings.settings.appleDockHiding.hides }).distinct() {
                 self?.apply(hide)
             }
         }
