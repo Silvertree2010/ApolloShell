@@ -122,6 +122,22 @@ struct EdgeHoverTests {
         #expect(!open.contains(CGPoint(x: 864, y: 670)))
     }
 
+    @Test("Leiste unter der Menueleiste: die Menues oeffnen nichts")
+    func attachedBelowMenuBar() {
+        let screen = CGRect(x: 0, y: 0, width: 1024, height: 768)
+        let strip = CGRect(x: 0, y: 693, width: 1024, height: 44)
+        let span = AttachedHoverArea.span(screen: screen, width: 880, centered: true)
+        let closed = AttachedHoverArea.area(strip: strip, screen: screen, span: span, depth: 600, open: false)
+        #expect(closed.contains(CGPoint(x: 200, y: 715)))
+        #expect(!closed.contains(CGPoint(x: 200, y: 755)))
+        let open = AttachedHoverArea.area(strip: strip, screen: screen, span: span, depth: 600, open: true)
+        #expect(open.contains(CGPoint(x: 200, y: 100)))
+        #expect(!open.contains(CGPoint(x: 200, y: 755)))
+        let low = AttachedHoverArea.area(strip: CGRect(x: 0, y: 70, width: 1024, height: 44), screen: screen,
+                                         span: span, depth: 300, open: false)
+        #expect(!low.contains(CGPoint(x: 512, y: 30)))
+    }
+
     @Test("Panel so breit wie der Bildschirm: aktive Ecken bleiben frei")
     func attachedFullWidthKeepsCorners() {
         let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)

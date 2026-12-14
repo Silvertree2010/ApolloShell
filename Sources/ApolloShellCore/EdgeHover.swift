@@ -77,8 +77,8 @@ public enum AttachedHoverArea {
         let top = strip.midY > screen.midY
         let t = EdgeHoverArea.edgeThickness
         let x0 = max(span.lowerBound, screen.minX), x1 = min(span.upperBound, screen.maxX)
-        let y0 = top ? strip.minY - (open ? depth : 0) : screen.minY - t
-        let y1 = top ? screen.maxY + t : strip.maxY + (open ? depth : 0)
+        let y0 = top ? strip.minY - (open ? depth : 0) : strip.minY <= screen.minY + t ? screen.minY - t : strip.minY
+        let y1 = top ? (strip.maxY >= screen.maxY - t ? screen.maxY + t : strip.maxY) : strip.maxY + (open ? depth : 0)
         let r = CGRect(x: x0, y: y0, width: max(x1 - x0, 0), height: max(y1 - y0, 0))
         return open ? r : corners.trimmed(r, in: screen)
     }
