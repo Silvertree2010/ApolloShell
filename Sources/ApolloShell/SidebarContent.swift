@@ -207,6 +207,12 @@ struct BarModuleView: View {
                 Image(systemName: "music.note")
                     .font(.system(size: 15, weight: .semibold))
             }
+        case .temperature(let options):
+            BarTemperatureModule(model: .shared, options: options) { context.onDashboardTab(.performance) }
+        case .fans:
+            BarFanModule(model: .shared) { context.onDashboardTab(.performance) }
+        case .disk(let options):
+            BarDiskModule(model: .shared, options: options) { context.onDashboardTab(.performance) }
         }
     }
 }

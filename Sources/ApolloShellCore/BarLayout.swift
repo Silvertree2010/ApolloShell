@@ -23,6 +23,7 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
     case dashboardButton, workspaces, dock, clock, utilitiesButton, statusIcons, power
     // Neu dazu, fuer andere Geschmaecker.
     case spacer, gap, divider, appButton, battery, cpu, weather, mediaButton
+    case temperature, fans, disk
 
     public var id: Self { self }
 
@@ -52,6 +53,9 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .cpu: String(localized: "CPU")
         case .weather: String(localized: "Weather")
         case .mediaButton: String(localized: "Media")
+        case .temperature: String(localized: "Temperature")
+        case .fans: String(localized: "Fans")
+        case .disk: String(localized: "Disk")
         }
     }
 
@@ -73,6 +77,9 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .cpu: String(localized: "Load as a ring or number, every 2 seconds.")
         case .weather: String(localized: "Icon and temperature for the Dashboard's location.")
         case .mediaButton: String(localized: "Opens the Dashboard at the Media tab.")
+        case .temperature: String(localized: "CPU, GPU, SSD or battery temperature, every 5 seconds.")
+        case .fans: String(localized: "Fan speed, display only.")
+        case .disk: String(localized: "Used space on the startup disk.")
         }
     }
 
@@ -94,6 +101,9 @@ public enum BarModuleKind: String, CaseIterable, Sendable, Identifiable {
         case .cpu: "cpu.fill"
         case .weather: "cloud.sun.fill"
         case .mediaButton: "music.note"
+        case .temperature: "thermometer.medium"
+        case .fans: "fan.fill"
+        case .disk: "internaldrive.fill"
         }
     }
 }
@@ -280,6 +290,36 @@ public struct BarCPUOptions: Codable, Equatable, Sendable {
     }
 }
 
+public struct BarTemperatureOptions: Codable, Equatable, Sendable {
+    public var sensor: SensorGroup
+    public var showIcon: Bool
+
+    public init(sensor: SensorGroup = .cpu, showIcon: Bool = true) {
+        self.sensor = sensor
+        self.showIcon = showIcon
+    }
+
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        c.lenient(.sensor, into: &sensor)
+        c.lenient(.showIcon, into: &showIcon)
+    }
+}
+
+public struct BarDiskOptions: Codable, Equatable, Sendable {
+    public enum Style: String, Codable, CaseIterable, Sendable { case ring, percent, free }
+    public var style: Style
+
+    public init(style: Style = .ring) { self.style = style }
+
+    public init(from decoder: any Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        c.lenient(.style, into: &style)
+    }
+}
+
 public struct BarWeatherOptions: Codable, Equatable, Sendable {
     public var showTemperature: Bool
 
@@ -312,6 +352,9 @@ public enum BarModule: BlockModule, Equatable, Sendable {
     case cpu(BarCPUOptions)
     case weather(BarWeatherOptions)
     case mediaButton
+    case temperature(BarTemperatureOptions)
+    case fans
+    case disk(BarDiskOptions)
 
     /// Mit den Vorgaben der Art.
     public init(_ kind: BarModuleKind) {
@@ -338,6 +381,9 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .cpu: .cpu(Self.decoded(c, forKey: .options, default: .init()))
         case .weather: .weather(Self.decoded(c, forKey: .options, default: .init()))
         case .mediaButton: .mediaButton
+        case .temperature: .temperature(Self.decoded(c, forKey: .options, default: .init()))
+        case .fans: .fans
+        case .disk: .disk(Self.decoded(c, forKey: .options, default: .init()))
         }
     }
 
@@ -358,6 +404,9 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .cpu: .cpu
         case .weather: .weather
         case .mediaButton: .mediaButton
+        case .temperature: .temperature
+        case .fans: .fans
+        case .disk: .disk
         }
     }
 
@@ -374,7 +423,9 @@ public enum BarModule: BlockModule, Equatable, Sendable {
         case .battery(let o): o
         case .cpu(let o): o
         case .weather(let o): o
-        case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton: nil
+        case .temperature(let o): o
+        case .disk(let o): o
+        case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton, .fans: nil
         }
     }
 
@@ -388,6 +439,8 @@ public enum BarModule: BlockModule, Equatable, Sendable {
     public var battery: BarBatteryOptions? { if case .battery(let o) = self { o } else { nil } }
     public var cpu: BarCPUOptions? { if case .cpu(let o) = self { o } else { nil } }
     public var weather: BarWeatherOptions? { if case .weather(let o) = self { o } else { nil } }
+    public var temperature: BarTemperatureOptions? { if case .temperature(let o) = self { o } else { nil } }
+    public var disk: BarDiskOptions? { if case .disk(let o) = self { o } else { nil } }
 }
 
 /// Ein Platz in der Leiste. Die Kennung bleibt beim Umsortieren und beim
@@ -608,7 +661,8 @@ public enum BarPreset: String, CaseIterable, Identifiable, Sendable {
                 BarEntry(.dashboardButton), BarEntry(.mediaButton), BarEntry(.workspaces), BarEntry(.divider),
                 BarEntry(.dock), BarEntry(.divider),
                 BarEntry(module: .appButton(.init(bundleID: "com.apple.systempreferences"))),
-                BarEntry(.weather), BarEntry(.cpu), BarEntry(.battery), BarEntry(.clock),
+                BarEntry(.weather), BarEntry(.cpu), BarEntry(.temperature), BarEntry(.fans), BarEntry(.disk),
+                BarEntry(.battery), BarEntry(.clock),
                 BarEntry(.utilitiesButton), BarEntry(module: .statusIcons(.init(showBattery: false))), BarEntry(.power),
             ])
         }

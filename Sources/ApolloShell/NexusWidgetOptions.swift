@@ -63,7 +63,7 @@ struct WidgetOptionsView: View {
             LabeledContent("History") {
                 Button("Clear", role: .destructive) { ClipboardHistory.shared.clear() }
             }
-        case .recentFiles, .drives:
+        case .recentFiles, .drives, .sensors:
             EmptyView()
         case .user:
             let o = binding(\.user, fallback: DashboardUserOptions())

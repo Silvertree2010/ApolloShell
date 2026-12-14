@@ -69,6 +69,18 @@ struct UtilitiesToggleItem {
         case .runShortcut(let options):
             look = QuickToggles.runShortcut(options)
             action = { model.runShortcut(options) }
+        case .muteOutput:
+            look = QuickToggles.muteOutput(muted: model.outputMuted)
+            action = model.toggleOutputMute
+        case .ejectAll:
+            look = QuickToggles.ejectAll(count: UtilitiesExtras.ejectableCount())
+            action = UtilitiesExtras.ejectAll
+        case .sleepNow:
+            look = QuickToggles.sleepNow
+            action = { model.closePanel { UtilitiesExtras.sleepNow() } }
+        case .screenSaver:
+            look = QuickToggles.screenSaver
+            action = { model.closePanel { UtilitiesExtras.screenSaver() } }
         }
         self.look = look
         icon = Self.icon(for: entry.toggle, look: look)

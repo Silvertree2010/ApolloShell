@@ -205,7 +205,26 @@ struct NexusBarOptions: View {
             let options = binding(\.weather, BarModule.weather, fallback: BarWeatherOptions())
             NexusToggle(title: "Show Temperature",
                         isOn: options.showTemperature)
-        case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton:
+        case .temperature:
+            let options = binding(\.temperature, BarModule.temperature, fallback: BarTemperatureOptions())
+            NexusPick(title: "Sensor") {
+                Picker("Sensor", selection: options.sensor) {
+                    ForEach(SensorGroup.allCases) { Text($0.title).tag($0) }
+                }
+                .frame(width: 160)
+            }
+            NexusToggle(title: "Show Icon", isOn: options.showIcon)
+        case .disk:
+            let options = binding(\.disk, BarModule.disk, fallback: BarDiskOptions())
+            NexusPick(title: "Style") {
+                Picker("Style", selection: options.style) {
+                    Text("Ring").tag(BarDiskOptions.Style.ring)
+                    Text("Percent").tag(BarDiskOptions.Style.percent)
+                    Text("Free").tag(BarDiskOptions.Style.free)
+                }
+                .pickerStyle(.segmented)
+            }
+        case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton, .fans:
             EmptyView()
         }
     }
@@ -269,6 +288,16 @@ enum NexusBarText {
             o.style == .ring ? String(localized: "Ring with Number") : String(localized: "Icon and Percent")
         case .weather(let o):
             o.showTemperature ? String(localized: "Icon and Temperature") : String(localized: "Icon Only")
+        case .temperature(let o):
+            o.sensor.title + (o.showIcon ? " · " + String(localized: "Icon") : "")
+        case .disk(let o):
+            switch o.style {
+            case .ring: String(localized: "Ring")
+            case .percent: String(localized: "Percent Used")
+            case .free: String(localized: "Free Space")
+            }
+        case .fans:
+            String(localized: "Display Only")
         case .dashboardButton, .utilitiesButton, .power, .spacer, .divider, .mediaButton:
             ""
         }

@@ -414,6 +414,10 @@ final class DrivesModel {
         refresh()
     }
 
+    func ejectAll() {
+        for d in drives where d.ejectable { eject(d) }
+    }
+
     func reveal(_ drive: DriveInfo) { NSWorkspace.shared.open(drive.url) }
 
     static func preview(_ drives: [DriveInfo]) -> DrivesModel {

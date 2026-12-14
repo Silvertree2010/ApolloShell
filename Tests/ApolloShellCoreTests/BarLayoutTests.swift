@@ -114,7 +114,8 @@ struct BarLayoutTests {
         (BarPreset.minimal, ["workspaces", "spacer", "clock", "power"]),
         (BarPreset.dockOnly, ["dock"]),
         (BarPreset.everything, ["dashboardButton", "mediaButton", "workspaces", "divider", "dock", "divider", "appButton",
-                                "weather", "cpu", "battery", "clock", "utilitiesButton", "statusIcons", "power"]),
+                                "weather", "cpu", "temperature", "fans", "disk", "battery", "clock", "utilitiesButton",
+                                "statusIcons", "power"]),
     ])
     func presetOrder(preset: BarPreset, expected: [String]) {
         #expect(kinds(preset.layout) == expected)
