@@ -176,6 +176,21 @@ public enum NotificationCatalog {
                                            standard: 20)),
         NotificationEvent(id: "out", title: "Audio Output", keys: ["notification", "headphones", "speakers", "airpods"], standard: true),
         NotificationEvent(id: "in", title: "Audio Input", keys: ["notification", "microphone"], standard: true),
+        NotificationEvent(id: "disk", title: "Disk Almost Full", keys: ["notification", "storage", "space", "ssd", "free"], standard: true,
+                          threshold: .init(title: "Warn Below", options: [(5, "5 GB"), (10, "10 GB"), (20, "20 GB"), (50, "50 GB"), (100, "100 GB")],
+                                           standard: 10)),
+        NotificationEvent(id: "health", title: "Battery Health", keys: ["notification", "capacity", "service", "cycle"], standard: true,
+                          threshold: .init(title: "Warn Below", options: [(90, "90 %"), (85, "85 %"), (80, "80 %"), (70, "70 %")],
+                                           standard: 80)),
+        NotificationEvent(id: "thermal", title: "Overheating", keys: ["notification", "temperature", "thermal", "throttling", "hot"],
+                          threshold: .init(title: "Warn At", options: [(2, "Serious"), (3, "Critical")], standard: 2)),
+        NotificationEvent(id: "memory", title: "Memory Pressure", keys: ["notification", "ram", "memory", "swap"],
+                          threshold: .init(title: "Warn At", options: [(1, "Warning"), (2, "Critical")], standard: 2)),
+        NotificationEvent(id: "net", title: "Network Lost", keys: ["notification", "wifi", "internet", "offline", "online"]),
+        NotificationEvent(id: "vpn", title: "VPN", keys: ["notification", "tunnel", "wireguard", "tailscale"]),
+        NotificationEvent(id: "btbattery", title: "Bluetooth Battery", keys: ["notification", "airpods", "keyboard", "mouse", "headphones"],
+                          threshold: .init(title: "Warn Below", options: [(30, "30 %"), (20, "20 %"), (10, "10 %"), (5, "5 %")],
+                                           standard: 20)),
     ]
 
     public static func find(_ id: String) -> NotificationEvent? { all.first { $0.id == id } }
