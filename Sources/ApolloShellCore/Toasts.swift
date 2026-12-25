@@ -1,11 +1,11 @@
 import Foundation
 
-/// The kind of a toast (Caelestia: Toast.Type). Decides the color and the
-/// symbol when the caller brings none.
+/// Art einer Kurzmeldung (Caelestia: Toast.Type). Bestimmt Farbe und das
+/// Symbol, falls der Aufrufer keins mitgibt.
 public enum ToastKind: Sendable, Equatable {
     case info, success, warning, error
 
-    /// The id for the symbol swap in the theme (`icons/<id>.png`).
+    /// Kennung fuer den Symbol-Austausch im Theme (`icons/<kennung>.png`).
     public var iconID: String {
         switch self {
         case .info: "toast-info"
@@ -26,18 +26,18 @@ public enum ToastKind: Sendable, Equatable {
     }
 }
 
-/// One toast in the queue.
+/// Eine Kurzmeldung in der Warteschlange.
 public struct ToastEntry: Identifiable, Equatable, Sendable {
     public let id: Int
     public let title: String
     public let message: String
     public let symbol: String
     public let kind: ToastKind
-    /// From here on it closes itself.
+    /// Ab hier schliesst sie sich selbst.
     public let deadline: Date
-    /// It was hidden once because there were too many. When it moves up later,
-    /// it only fades in (0.7 -> 1) as in Caelestia instead of coming out of
-    /// nothing - the transition of the user interface hangs on that.
+    /// War schon einmal wegen Ueberzahl ausgeblendet. Rueckt sie spaeter
+    /// nach, blendet sie wie bei Caelestia nur ein (0.7 -> 1) statt aus dem
+    /// Nichts aufzugehen - daran haengt der Uebergang der Oberflaeche.
     public internal(set) var hasBeenHidden: Bool
 
     public init(id: Int, title: String, message: String, symbol: String, kind: ToastKind,
@@ -52,24 +52,25 @@ public struct ToastEntry: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The queue of the toasts (Caelestia: Toaster + Toasts.qml).
+/// Warteschlange der Kurzmeldungen (Caelestia: Toaster + Toasts.qml).
 ///
-/// The rules as in the original:
-/// - New ones come in at the front (`push_front`) and stand at the bottom,
-///   older ones slide up.
-/// - Visible are the first `maxVisible` (Caelestia `maxToasts` = 4). The older
-///   ones stay in the list, hidden, and run out all the same - when a visible
-///   one goes, the next one moves up.
-/// - Every one lives 5 s. Caelestia does have 7 s for a warning and 10 s for
-///   an error, but only for `timeout <= 0`; `Toaster.toast` has 5000 as its
-///   default value, and no caller brings anything else. Measured against the
-///   source: those branches never run.
-/// - A click closes it right away.
+/// Regeln wie im Original:
+/// - Neue kommen vorne dazu (`push_front`) und stehen unten, aeltere
+///   rutschen nach oben.
+/// - Sichtbar sind die ersten `maxVisible` (Caelestia `maxToasts` = 4). Die
+///   aelteren bleiben in der Liste, ausgeblendet, und laufen trotzdem ab -
+///   geht eine sichtbare, rueckt die naechste nach.
+/// - Jede lebt 5 s. Caelestia hat zwar 7 s fuer Warnung und 10 s fuer
+///   Fehler, aber nur fuer `timeout <= 0`; `Toaster.toast` hat 5000 als
+///   Vorgabewert, und kein Aufrufer gibt etwas anderes mit. Gemessen am
+///   Quelltext: diese Zweige laufen nie.
+/// - Klick schliesst sofort.
 public struct ToastQueue: Sendable {
     public static let maxVisible = 4
     public static let timeout: TimeInterval = 5
+    public var lifetime: TimeInterval = ToastQueue.timeout
 
-    /// The newest first.
+    /// Neueste zuerst.
     public private(set) var entries: [ToastEntry] = []
     private var nextID = 0
 
@@ -83,18 +84,18 @@ public struct ToastQueue: Sendable {
             message: message,
             symbol: symbol ?? kind.defaultSymbol,
             kind: kind,
-            deadline: now.addingTimeInterval(Self.timeout)
+            deadline: now.addingTimeInterval(lifetime)
         )
         nextID += 1
         entries.insert(entry, at: 0)
-        // Whoever falls out of the visible area now remembers that.
+        // Wer jetzt aus dem sichtbaren Bereich faellt, merkt sich das.
         for index in entries.indices.dropFirst(Self.maxVisible) {
             entries[index].hasBeenHidden = true
         }
         return entry
     }
 
-    /// A click: away right away. `false` when it does not (or no longer) exist.
+    /// Klick: sofort weg. `false`, wenn es sie nicht (mehr) gibt.
     @discardableResult
     public mutating func dismiss(id: Int) -> Bool {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return false }
@@ -102,7 +103,7 @@ public struct ToastQueue: Sendable {
         return true
     }
 
-    /// Remove everything that has run out. `true` when something changed.
+    /// Alle abgelaufenen entfernen. `true`, wenn sich etwas geaendert hat.
     @discardableResult
     public mutating func expire(now: Date) -> Bool {
         let before = entries.count
@@ -110,40 +111,40 @@ public struct ToastQueue: Sendable {
         return entries.count != before
     }
 
-    /// When the next one runs out - exactly one timer is needed for that.
+    /// Wann die naechste ablaeuft - dafuer braucht es genau einen Timer.
     public var nextDeadline: Date? {
         entries.map(\.deadline).min()
     }
 
-    /// What can be seen, the newest first. In full screen nothing (Caelestia:
+    /// Was zu sehen ist, neueste zuerst. Bei Vollbild nichts (Caelestia:
     /// `utilities.toasts.fullscreen` = "off").
     public func visible(fullscreen: Bool = false) -> [ToastEntry] {
         fullscreen ? [] : Array(entries.prefix(Self.maxVisible))
     }
 }
 
-/// The measurements of the stack (Caelestia: Toasts.qml, ToastItem.qml, Tokens).
+/// Masse des Stapels (Caelestia: Toasts.qml, ToastItem.qml, Tokens).
 public enum ToastLayout {
     /// Caelestia: toastWidth 430 minus 2 x padding.medium.
     public static let width: Double = 406
     /// Caelestia: spacing.small.
     public static let spacing: Double = 8
-    /// Caelestia: padding.medium to the edge or to the utilities panel.
+    /// Caelestia: padding.medium zum Rand bzw. zum Utilities-Panel.
     public static let margin: Double = 12
-    /// The chip 40 + 2 x padding.small, see ToastCard.
+    /// Chip 40 + 2 x padding.small, siehe ToastCard.
     public static let itemHeight: Double = 56
 
-    /// The height of `count` toasts including the gaps (Caelestia:
-    /// implicitHeight starts at -spacing).
+    /// Hoehe von `count` Meldungen samt Abstaenden (Caelestia: implicitHeight
+    /// startet bei -spacing).
     public static func stackHeight(count: Int, itemHeight: Double = itemHeight, spacing: Double = spacing) -> Double {
         guard count > 0 else { return 0 }
         return Double(count) * itemHeight + Double(count - 1) * spacing
     }
 }
 
-/// The texts of the toasts (the Caelestia originals in the comment). They run
-/// as a `String` all the way to `Text(entry.title)` in the toast stack (see
-/// the contract).
+/// Die Texte der Kurzmeldungen, auf Deutsch (Caelestia-Originale im
+/// Kommentar). Laufen als `String` bis zu `Text(entry.title)` im
+/// Toast-Stapel (siehe Vertrag) - deshalb hier schon uebersetzt.
 public enum ToastText {
     public struct Content: Equatable, Sendable {
         public let title: String
@@ -192,9 +193,10 @@ public enum ToastText {
     }
 }
 
-/// Reports when a default device (output or input) changes (Caelestia:
-/// services/Audio.qml). As there, only when there was a name before and the
-/// new one is different - the first value on the start does not count.
+/// Meldet, wenn ein Standardgeraet (Ausgabe oder Eingang) wechselt
+/// (Caelestia: services/Audio.qml). Wie dort nur, wenn es vorher schon einen
+/// Namen gab und der neue anders heisst - der erste Wert beim Start zaehlt
+/// nicht.
 public struct ToastDeviceTracker: Sendable {
     public private(set) var name: String?
 
@@ -202,7 +204,7 @@ public struct ToastDeviceTracker: Sendable {
         self.name = name
     }
 
-    /// `true`: show a toast.
+    /// `true`: Kurzmeldung zeigen.
     public mutating func update(name newName: String) -> Bool {
         let resolved = ToastText.deviceName(newName)
         defer { name = resolved }

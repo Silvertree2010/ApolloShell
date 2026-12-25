@@ -2,26 +2,26 @@ import ApolloShellCore
 import Foundation
 import Testing
 
-@Suite("Onboarding, autostart, launcher-only")
+@Suite("Einführung, Autostart, Nur-Launcher")
 struct OnboardingTests {
-    @Test("onboarding only on a fresh install", arguments: [
+    @Test("Einführung nur bei frischer Installation", arguments: [
         (nil, false, true),
         (nil, true, false),
         ("{}", false, false),
-        ("broken", false, false),
+        ("kaputt", false, false),
         (#"{"bar":{"showClock":false},"toasts":{}}"#, false, false),
         (#"{"onboarding":{"completed":false}}"#, false, true),
         (#"{"onboarding":{"completed":false}}"#, true, false),
         (#"{"onboarding":{"completed":true}}"#, false, false),
         (#"{"onboarding":{}}"#, false, false),
-        (#"{"onboarding":"yes"}"#, false, false),
+        (#"{"onboarding":"ja"}"#, false, false),
     ] as [(String?, Bool, Bool)])
     func shouldShow(json: String?, launcherOnly: Bool, expected: Bool) {
         let settings = ShellSettings.load(from: json.map { Data($0.utf8) })
         #expect(OnboardingRule.shouldShow(settings, launcherOnly: launcherOnly) == expected)
     }
 
-    @Test("fresh file after the first save: open until completion", arguments: [
+    @Test("Frische Datei nach dem ersten Speichern: bis zum Abschluss offen", arguments: [
         (false, true), (true, false),
     ])
     func afterFirstWrite(completed: Bool, expected: Bool) {
@@ -32,7 +32,7 @@ struct OnboardingTests {
         #expect(OnboardingRule.shouldShow(reloaded, launcherOnly: false) == expected)
     }
 
-    @Test("steps in a fixed order", arguments: [
+    @Test("Schritte in fester Reihenfolge", arguments: [
         (OnboardingStep.welcome, nil, OnboardingStep.permissions),
         (OnboardingStep.permissions, OnboardingStep.welcome, OnboardingStep.hotKeys),
         (OnboardingStep.hotKeys, OnboardingStep.permissions, OnboardingStep.finish),
@@ -44,7 +44,7 @@ struct OnboardingTests {
         #expect(step.isLast == (next == nil))
     }
 
-    @Test("launcher-only: the new key wins, the old one is still read", arguments: [
+    @Test("Nur-Launcher: neuer Schlüssel gewinnt, alter wird weiter gelesen", arguments: [
         (nil, nil, false), (nil, true, true), (nil, false, false),
         (true, nil, true), (false, true, false), (true, false, true),
     ] as [(Bool?, Bool?, Bool)])
@@ -53,14 +53,14 @@ struct OnboardingTests {
         #expect(LauncherOnlyFlag.isOn { values[$0] } == expected)
     }
 
-    @Test("launcher-only: numbers and text like UserDefaults.bool", arguments: [
+    @Test("Nur-Launcher: Zahlen und Text wie UserDefaults.bool", arguments: [
         ("YES", true), ("1", true), ("true", true), ("no", false), ("", false),
     ])
     func launcherOnlyText(text: String, expected: Bool) {
         #expect(LauncherOnlyFlag.isOn { $0 == LauncherOnlyFlag.legacyKey ? text : nil } == expected)
     }
 
-    @Test("launchd label from XPC_SERVICE_NAME", arguments: [
+    @Test("launchd-Label aus XPC_SERVICE_NAME", arguments: [
         ("org.example.shell", "org.example.shell"),
         ("application.com.example.Terminal.1234.5678", nil),
         ("0", nil), ("", nil), (nil, nil),
@@ -70,7 +70,7 @@ struct OnboardingTests {
         #expect(OnboardingAutostart.launchdLabel(environment: environment) == expected)
     }
 
-    @Test("autostart toggle: on, usable, note", arguments: [
+    @Test("Autostart-Schalter: an, bedienbar, Hinweis", arguments: [
         (OnboardingAutostart.Status.notRegistered, nil, true, false, true, false, false),
         (OnboardingAutostart.Status.enabled, nil, true, true, true, false, false),
         (OnboardingAutostart.Status.requiresApproval, nil, true, true, true, true, true),
@@ -88,7 +88,7 @@ struct OnboardingTests {
         #expect((state.note != nil) == hasNote)
     }
 
-    @Test("the note names the launchd label", arguments: ["org.example.shell"])
+    @Test("Hinweis nennt das launchd-Label", arguments: ["org.example.shell"])
     func autostartNoteNamesLabel(label: String) {
         let state = OnboardingAutostart.state(status: .notRegistered, launchdLabel: label, isAppBundle: true)
         #expect(state.note?.contains(label) == true)

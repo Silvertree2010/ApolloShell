@@ -4,76 +4,90 @@ import QuartzCore
 import SwiftUI
 import os
 
-/// Opens and closes the launcher: a panel at the bottom centre, where the Dock
-/// used to sit. The launcher leaves Apple's Dock in peace: it used to make it
-/// slide away on opening - which would have fetched a permanently hidden Dock
-/// back out on closing.
+/// Oeffnet und schliesst den Launcher: Panel unten mittig, dort wo frueher
+/// der Dock sass. Apples Dock laesst der Launcher in Ruhe: frueher liess er
+/// ihn beim Oeffnen wegfahren - einen dauerhaft ausgeblendeten Dock wuerde
+/// das beim Schliessen wieder hervorholen.
 @MainActor
 final class LauncherController {
-    /// The visible size.
+    /// Sichtbare Groesse.
     static let size = NSSize(width: 560, height: 520)
-    /// Flush with the bottom edge like the edge windows (it used to float 12 pt
-    /// above the edge - without a visible Apple Dock that looked detached): the
-    /// window sticks out below the screen by the corner radius - the bottom
-    /// corners lie outside (`EdgeDrawer`, the bottom edge).
+    /// Buendig an der Unterkante wie die Kantenfenster (frueher schwebte er
+    /// 12 pt ueber dem Rand - ohne sichtbaren Apple-Dock wirkte das
+    /// losgeloest): das Fenster ragt um den Eckenradius unter den Bildschirm
+    /// - die unteren Ecken liegen ausserhalb (`EdgeDrawer`, Kante unten).
     static let cornerRadius: CGFloat = 26
 
-    /// When the launcher starts an app itself, macOS reports that shortly
-    /// afterwards as an app launch once more. Do not count it twice within this
-    /// window.
+    /// Startet der Launcher selbst eine App, meldet macOS das kurz danach
+    /// noch einmal als Programmstart. Innerhalb dieses Fensters nicht doppelt
+    /// zaehlen.
     private static let ownLaunchWindow: TimeInterval = 10
 
     private let model = LauncherModel()
     private let catalog = AppCatalog()
     private let usage = UsageStore()
     private let log = Logger(category: "controller")
-    /// Grows out of the middle of the bottom edge (`DrawerMotion.grow`), where
-    /// the pointer stands.
+    /// Waechst aus der Mitte der Unterkante heraus (`DrawerMotion.grow`),
+    /// dort wo der Zeiger steht.
     private let drawer: EdgeDrawer<LauncherView>
     private var ownLaunches: [String: Date] = [:]
+    private var apps: [AppEntry] = []
+    private var scanning = false
 
     init() {
         drawer = EdgeDrawer(edge: .bottom, size: Self.size, cornerRadius: Self.cornerRadius,
                             motion: .grow, rootView: LauncherView(model: model))
         drawer.onOpen = { [weak self] in
             guard let self else { return }
-            self.model.reload(self.catalog.scan(), usage: self.usage.stats, pinned: PinnedApps.load())
+            self.fit()
+            self.model.reload(self.apps, usage: self.usage.stats, pinned: PinnedApps.load())
+            self.rescan()
         }
-        model.onActivate = { [weak self] row in self?.activate(row) }
-        model.themes = {
-            guard let store = ThemeStore.shared else { return [] }
-            return [(id: nil, title: String(localized: "No Theme"), current: store.selection == nil)]
-                + store.available.map { (id: $0.identifier, title: $0.title, current: store.selection == $0.identifier) }
-        }
+        model.onActivate = { [weak self] item in self?.activate(item) }
         model.onClose = { [weak self] in self?.close() }
         model.onRightClick = { [weak self] app, view in self?.showMenu(for: app, at: view) }
-        model.onMovePin = { [weak self] id, target in self?.changePins { $0.move(id, onto: target) } }
         observeAppLaunches()
+        rescan()
+    }
+
+    private func rescan() {
+        guard !scanning else { return }
+        scanning = true
+        let catalog = catalog
+        Task { [weak self] in
+            let fresh = await catalog.scanOffMain()
+            guard let self else { return }
+            self.scanning = false
+            self.apps = fresh
+            self.model.update(fresh)
+        }
     }
 
     var isOpen: Bool { drawer.isOpen }
 
-    /// `>` Settings: opens the Nexus panel (set by the app delegate).
-    var onOpenSettings: () -> Void = {}
-    /// Something went wrong where nobody would see it (a wallpaper that
-    /// would not set): a toast.
-    var onReport: (_ title: String, _ message: String) -> Void = { _, _ in }
-
     func toggle() {
+        if !drawer.isOpen { fit() }
         drawer.toggle()
     }
 
     func open() {
+        fit()
         drawer.open()
+    }
+
+    private func fit() {
+        let f = LauncherActions.store?.settings.launcher.size ?? 1
+        let s = NSSize(width: (Self.size.width * f).rounded(), height: (Self.size.height * f).rounded())
+        if drawer.size != s { drawer.resize(to: s) }
     }
 
     func close() {
         drawer.close()
     }
 
-    /// A right click on a row: the same menu as in the Dock of the bar, so the
-    /// one of the app itself, plus Open and the jump into the file manager. The
-    /// reading takes a moment, so the menu only opens afterwards.
+    /// Rechtsklick auf eine Zeile: dasselbe Menue wie im Dock der Leiste,
+    /// also das der App selbst, dazu Oeffnen und der Sprung in den
+    /// Dateimanager. Das Lesen dauert einen Moment, deshalb geht das Menue
     /// erst danach auf.
     private func showMenu(for app: AppEntry, at view: NSView) {
         Task { @MainActor [weak self] in
@@ -90,8 +104,8 @@ final class LauncherController {
                 NativeAppMenu.append(nodes, to: menu, bundleID: bundleID)
                 menu.addItem(.separator())
             } else if let running = LauncherController.runningApp(app) {
-                // Apple's Dock does not know the app: the commands out of its
-                // own menu bar.
+                // Apples Dock kennt die App nicht: die Befehle aus ihrer
+                // eigenen Menueleiste.
                 let commands = DockAppCommands.commands(pid: running.processIdentifier)
                 for command in commands {
                     menu.addItem(ClosureMenuItem(command.title) { [weak self] in
@@ -101,7 +115,6 @@ final class LauncherController {
                 if !commands.isEmpty { menu.addItem(.separator()) }
             }
 
-            for item in self?.pinItems(for: app) ?? [] { menu.addItem(item) }
             menu.addItem(ClosureMenuItem(String(localized: "Show in Finder")) { [weak self] in
                 self?.close()
                 NSWorkspace.shared.activateFileViewerSelecting([app.url])
@@ -110,43 +123,20 @@ final class LauncherController {
         }
     }
 
-    /// Pinning where the app stands (design/2026-09-21-menubar-nexus.md,
-    /// task 4). Needs no accessibility: only pinned.json changes.
-    private func pinItems(for app: AppEntry) -> [NSMenuItem] {
-        guard let id = app.bundleID else { return [] }
-        if model.isPinned(app) {
-            return [ClosureMenuItem(String(localized: "Unpin")) { [weak self] in
-                self?.changePins { $0.remove(id) }
-            }]
-        }
-        let pinned = PinnedList(model.pinned)
-        let item = ClosureMenuItem(pinned.isFull ? String(localized: "Pin (\(PinnedList.limit) pinned already)")
-                                                 : String(localized: "Pin")) { [weak self] in
-            self?.changePins { $0.add(id) }
-        }
-        item.isEnabled = !pinned.isFull
-        return [item]
-    }
-
-    private func changePins(_ change: (inout PinnedList) -> Void) {
-        guard let ids = PinnedApps.update(change) else { return }
-        model.setPinned(ids)
-    }
-
-    /// The running instance for an entry, `nil` when it is not running.
+    /// Die laufende Instanz zu einem Eintrag, `nil` wenn sie nicht laeuft.
     private static func runningApp(_ app: AppEntry) -> NSRunningApplication? {
         guard let bundleID = app.bundleID else { return nil }
         return NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == bundleID }
     }
 
-    /// Carry out a command of the app - the same way as in the Dock menu: press
-    /// the menu item through the accessibility API.
+    /// Einen Befehl der App ausfuehren - derselbe Weg wie im Dock-Menue:
+    /// den Menuepunkt ueber die Bedienungshilfen druecken.
     private func run(_ kind: DockCommandKind, of app: AppEntry) {
         close()
         guard let running = LauncherController.runningApp(app),
               let command = DockAppCommands.commands(pid: running.processIdentifier).first(where: { $0.kind == kind })
         else {
-            // It is not running after all: then start it normally.
+            // Laeuft sie doch nicht mehr: dann eben normal starten.
             launch(app)
             return
         }
@@ -154,86 +144,33 @@ final class LauncherController {
         DockAppCommands.press(command, of: running)
     }
 
-    /// Return or a click on a row.
-    private func activate(_ row: LauncherRow) {
-        switch row {
-        case .app(let app):
-            launch(app)
-        case .action(let action):
-            run(action)
-        case .calculation(let result):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(result, forType: .string)
+    private func activate(_ item: LauncherItem) {
+        switch item {
+        case .app(let a): launch(a)
+        case .calc(_, let v):
             close()
-        case .theme(let id, _, _):
+            let pb = NSPasteboard.general
+            pb.clearContents()
+            pb.setString(v, forType: .string)
+        case .clip(let c):
             close()
-            ThemeStore.shared?.select(id)
-        case .wallpaper(let wallpaper):
+            model.clips.copy(c)
+        case .file(let u):
             close()
-            if !wallpaper.apply() {
-                onReport(String(localized: "Wallpaper not set"), wallpaper.name)
-            }
-        case .note:
-            break
+            NSWorkspace.shared.open(u)
+        case .action(let a):
+            close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { MainActor.assumeIsolated { LauncherActions.run(a) } }
+        case .setting(let i):
+            close()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { MainActor.assumeIsolated { LauncherActions.run(setting: i) } }
+        case .hint: break
         }
     }
 
-    /// The `>` actions. The three with a mode fill in the keyword instead
-    /// (as in Caelestia); log out, restart and shut down want a second
-    /// Return.
-    private func run(_ action: LauncherAction) {
-        if let keyword = action.completion {
-            model.query = "\(LauncherQuery.actionPrefix)\(keyword) "
-            return
-        }
-        if action.needsConfirmation, model.armed != action {
-            model.armed = action
-            return
-        }
-        close()
-        switch action {
-        case .light: UtilitiesAppearance.setDark(false)
-        case .dark: UtilitiesAppearance.setDark(true)
-        case .settings: onOpenSettings()
-        case .randomWallpaper:
-            if let wallpaper = AppleWallpaper.all().filter(\.isAvailable).randomElement(), !wallpaper.apply() {
-                onReport(String(localized: "Wallpaper not set"), wallpaper.name)
-            }
-        case .lock:
-            // Ctrl-Cmd-Q goes to the app in front: only once the launcher
-            // is gone, or it would land in our panel.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { UtilitiesKeys.post(.lockScreen) }
-        case .sleep: runSession(.sleep)
-        case .logOut: runSession(.logOut)
-        case .restart: runSession(.restart)
-        case .shutDown: runSession(.shutDown)
-        case .calculator, .theme, .wallpaper: break
-        }
-    }
-
-    /// The same commands as the session menu, after the launcher has left.
-    private func runSession(_ action: SessionAction) {
-        let command = action.command
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            _ = Subprocess.launch(command.executable, command.arguments)
-        }
-    }
-
-    /// A click (or Return) on an app. Not running: start it. Running and able
-    /// to open more windows (a plain ⌘N in its menu bar): a new window, on
-    /// the current desktop. Running with no such command: its windows come
-    /// forward, which is what opening it again does.
-    ///
-    /// The ⌘N lookup goes through Accessibility; without the permission it
-    /// finds nothing, and the app is simply brought forward as before.
     private func launch(_ app: AppEntry) {
         close()
         usage.record(app.usageKey)
-        if let running = LauncherController.runningApp(app),
-           let newWindow = DockAppCommands.commands(pid: running.processIdentifier).first(where: \.isNewWindow) {
-            DockAppCommands.press(newWindow, of: running)
-            return
-        }
         ownLaunches[app.usageKey] = Date()
         NSWorkspace.shared.openApplication(at: app.url, configuration: .init()) { [log] _, error in
             if let error {
@@ -242,10 +179,10 @@ final class LauncherController {
         }
     }
 
-    // MARK: - Counting use outside the launcher too
+    // MARK: - Nutzung auch ausserhalb des Launchers zaehlen
 
-    /// Launches through the Dock, the Finder or Spotlight count for the order
-    /// just the same. Only real apps with a window, no background services.
+    /// Starts ueber Dock, Finder oder Spotlight zaehlen fuer die Sortierung
+    /// genauso. Nur echte Apps mit Fenster, keine Hintergrunddienste.
     private func observeAppLaunches() {
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didLaunchApplicationNotification,

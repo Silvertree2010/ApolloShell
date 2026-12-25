@@ -72,7 +72,7 @@ final class TWMTabBars {
     /// the Dock menu does it; apps without one are just brought forward.
     private func openWindow(of app: NSRunningApplication, joining shown: CGWindowID) {
         engine.routeNextWindow(of: app.processIdentifier, intoGroupWith: shown)
-        if let command = DockAppCommands.commands(pid: app.processIdentifier).first(where: \.isNewWindow) {
+        if let command = DockAppCommands.plainNewWindow(pid: app.processIdentifier) {
             DockAppCommands.press(command, of: app)
         } else {
             app.activate()

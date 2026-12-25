@@ -4,146 +4,467 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased] - 0.2.0
-
-Your dashboard and control centre carry over: the first start of 0.2 turns the
-tabs you had into pages, with the cards at the same spots. The old
-`dashboard` section in `settings.json` stays untouched, so going back to
-0.1.x costs nothing.
+## [Unreleased]
 
 ### Added
 
-- **The dashboard is made of pages of widgets.** Dashboard, Media,
-  Performance and Weather come as ready-made pages that look exactly as
-  before. Add your own pages, rename them, give them a symbol, duplicate or
-  delete them; "Restore default pages" brings back a deleted one.
-- **Widgets can go anywhere on a page**, and the same widget can appear
-  more than once. The performance, weather and playback widgets come in
-  more sizes than their page had, so they also fit the rows of the overview.
-- **Eight new widgets**: a timer (also stopwatch and pomodoro, it rings with
-  the dashboard closed), favourite apps, a photo frame for a folder, the
-  connection (Wi-Fi, local and public address, latency), recent files, a
-  clipboard history (text only, never what password managers mark secret,
-  kept in memory only), sun and moon for a place, and the drives with an
-  eject button.
-- **Control centre: three new cards and seven new switches.** Cards for the
-  display brightness, what is playing, and the timer (quick starts 5, 15,
-  25 minutes); all three start switched off. Switches for mute, hidden files
-  in the Finder, emptying the trash (asks with a second click), Mission
-  Control, Launchpad (Apps on macOS 26), AirDrop and Low Power Mode (asks
-  for the administrator password).
-- **Two new bar blocks**: the timer (a ring with the minutes left; a click
-  starts or pauses, the menu starts 5, 10, 15 or 25 minutes) and the
-  network speed (download above upload, every 2 seconds).
-- **Every widget has display modes** in its options: an analog clock, today
-  in large, bars for the resources, a minimal weather and user card, graph
-  and gauge for CPU and GPU, bars for storage and memory, plain numbers for
-  the network, a ring for the battery, a temperature curve for the hours, a
-  list for the next days, and the cover filling the playback cards.
-- **Nexus lives in the menu bar.** Its icon opens a glass panel: on top,
-  on/off switches for the dashboard, the control centre and the launcher (off
-  means no hover, no shortcut and no bar button) and the edit mode, then
-  tabs for the bar, themes, toasts, providers, system and updates, each a
-  column of cards with a switch or a list and one line of explanation. It
-  works in full screen and on a screen without a bar, and closes on Esc or a
-  click beside it. Hide the icon on the System tab; opening ApolloShell again
-  brings it back.
-- **Shortcuts get a window of their own** (Shortcuts… in the panel), with two
-  presets: Control and Option (⌥Space, ⌃⌥D, ⌃⌥U, ⌃⌥,) and Launcher on fn
-  (F20 and Hyper).
-- **The menu bar item wears the new ApolloShell mark**, as a template image
-  that follows the menu bar's light and dark. A theme's
-  `icons/menubar-nexus.png` still replaces it.
-- **Actions in the launcher, as in Caelestia.** Type `>` for the list:
-  `>calc` works out a sum as you type and Return copies it, `>theme` switches
-  the theme, `>wallpaper` sets one of Apple's wallpapers (ones not yet
-  downloaded open Wallpaper settings), plus Random Wallpaper, Light, Dark,
-  Lock, Sleep, Settings, and Log Out, Restart and Shut Down, which ask for a
-  second Return.
-- **The launcher opens a new window** when the app is already running and
-  can have more than one (a plain ⌘N in its menu bar: Finder, Terminal,
-  kitty, TextEdit). An app with a single window just comes forward. Needs
-  Accessibility; without it every app just comes forward as before.
-- **Pin an app where it stands.** Right-click a row in the launcher to pin or
-  unpin it; drag pinned rows to reorder them.
-- **One edit mode for the whole shell.** "Edit Interface" in Nexus dims
-  every screen and opens the dashboard and the control centre for editing.
-  Widgets and quick toggles wobble, `−` removes one, the corner handle
-  resizes a widget, and the gallery behind `+` adds new ones by dragging or
-  clicking. Options open in a popover next to what you clicked. Done keeps
-  the changes, Cancel drops them.
-- **The sidebar is arranged in the sidebar.** The edit mode opens it along
-  with the dashboard and the control centre: its blocks wobble, `−` removes
-  one, dragging reorders them, and the gallery has a third tab with the
-  blocks that are not in the bar yet. Its options open in a popover next to
-  the block.
-- **The dashboard grows with the screen.** It is larger on a large display;
-  the size slider in the edit mode's toolbar makes it larger or smaller.
-- **Each weather widget has its own places**, and each clock its own time
-  zone.
-- **The edit mode keeps out of a tiling window manager's way.** Its scrim,
-  toolbar, gallery and the pinned panels are no standard windows, sit on
-  their own level and cannot be moved by another app, which is what
-  AeroSpace, yabai and Amethyst go by when they decide what to tile.
+- Tiling window manager (Nexus > Tiling, off by default): dwindle and canvas
+  arrangements, tab groups, scratchpad, focus follows mouse, a border around
+  the focused window, keys and app rules in `twm.conf`. It keeps the bar's
+  strip free on every side and pauses the window guard while it runs.
+
+## [0.3.0] - 2026-12-14
+
+### Added
+
+- Optional notifications: disk almost full, battery health, overheating,
+  memory pressure, network lost and back online, VPN, and Bluetooth device
+  battery, each with a threshold where it makes sense.
+- New blocks: temperatures and fans (display only) and disk usage for the bar,
+  a Sensors dashboard widget, and Control Center cards for temperatures, drives
+  with eject, and app volume (mute per app), plus quick toggles for mute, eject
+  all, sleep and screen saver.
+- Custom bar blocks: a shell command run on an interval, shown as text and an
+  SF Symbol, with an optional click command. Runs have a timeout, an output cap
+  and their own process group.
+- Panels attached to the bar can open on hover (Hover settings, off by
+  default).
+- The performance dashboard opens with the last minutes of CPU, GPU and network
+  history already drawn.
+- Profiles that switch with a connected display or an active Focus.
 
 ### Changed
 
-- **Playback is a card like every other widget.** Its background used to be
-  the blurred cover stretched across the whole page.
-- **Playback tells music from video.** A video (YouTube in a browser, IINA,
-  VLC, TV ...) gets its wide picture instead of a square cover, room for a
-  long title, and the channel instead of an album.
-- **The upload line follows the theme**: the theme's secondary accent, or
-  the opposite of the accent colour. It was always orange, and with an
-  orange accent both network lines looked the same.
-
-- **"Quick Actions" is called the control centre** everywhere, as in the
-  README.
-- **The dashboard asks the disk every 20 seconds, not every second.** Reading
-  the boot volume is a synchronous trip to the file system, and it was the
-  most expensive thing in the per-second refresh.
-- **Nothing is on a shortcut out of the box.** A fresh install binds no keys;
-  the introduction offers the launcher one, and everything else is set in
-  the shortcuts window. Installs that already have shortcuts keep them.
-- **The weather places for the bar** are edited in the weather block's
-  popover in the edit mode.
-- **"Set Location"** in a weather widget without a place starts the edit
-  mode, where the widget's popover holds its places.
+- Settings overhaul: split toggles merged into choices, new Region, Hover,
+  Notifications and Sounds pages, sortable launcher search sources, and modes
+  (Full Shell, Bar Only, Launcher Only). Existing settings are migrated.
+- Hot corners are respected automatically: hover triggers stay out of assigned
+  corners and follow changes live. Stage Manager and tiled window margins are
+  taken into account.
+- A bar corner squares off while a panel is attached at that end, so bar and
+  panel read as one shape.
+- The performance dashboard only redraws values that visibly change.
 
 ### Fixed
 
-- **The cover follows a song change while the dashboard was closed.** It
-  used to keep the old cover (with the new title) until the next change.
-- **Info toasts keep their symbol in themes that turn the toast light on a
-  dark Mac** (Clay does). The symbol and its tile followed the system's dark
-  colours, white on the light toast; they now take the toast's text colour.
-- **Safari shows up in the launcher.** /Applications only holds a hidden
-  symlink to it, which the search skipped; the launcher now also looks where
-  Safari really lives.
+- With the bar at the top or bottom, windows are now shortened to fit instead
+  of reaching under the bar.
+- Settings no longer lag: changing a setting only wakes the parts that use
+  it (it rebuilt every bar and toggled the media keys), and pages with many
+  choice menus, such as Sounds, lay out about 25 times faster.
+- Less idle work on the main thread: bars are no longer rebuilt on every
+  Space switch or wake, the dock coalesces app launch bursts, and the
+  fullscreen and Wi-Fi checks run in the background.
 
-### License
+## [0.2.3] - 2026-12-07
 
-- **ApolloShell is now under the Mozilla Public License 2.0** instead of MIT.
-  It can still be used in any project, open or closed; changes to
-  ApolloShell's own files have to stay open when they are passed on.
-  0.1.3.1 and everything before it remain available under MIT.
+### Fixed
 
-### Removed
+- Opening the launcher no longer freezes the shell when macOS hangs while
+  checking an app. The app list is now scanned off the main thread, and app
+  names come from the bundle's Info.plist and localization instead of a
+  file system name lookup.
 
-- **The Nexus window.** Its settings are in the menu bar item, the shortcuts
-  in their own window, the pinned apps in the launcher. The System page (links
-  into System Settings, chip, OS, uptime) and the About page go without
-  replacement; "Open System Settings" and "About ApolloShell" stay in the
-  menu.
-- **The block list of Nexus > Bar** with its presets.
-- **The bar background setting.** Without a theme the bar is the system
-  material again, whatever was chosen before; Liquid Glass changed colour
-  with every window that moved under it. A theme that wants glass lets
-  light through its bar colour (`--apollo-bar-opacity` below 1).
-- **Nexus' Dashboard and Quick Actions pages** with their editors and
-  templates (dashboard: Caelestia, Compact, Calendar & Weather; control
-  centre: Standard, Minimal, Sound & Devices, Everything). The edit mode and
-  "Restore default pages" take their place.
+## [0.2.2] - 2026-12-07
+
+### Fixed
+
+- Clicking an app in the bar dock, or showing it in its folder, no longer
+  freezes the whole shell when macOS hangs while opening it. The call now runs
+  off the main thread.
+
+## [0.2.1] - 2026-12-03
+
+The menu bar icon opens a small panel with the most used switches and a
+theme picker.
+
+### Added
+
+- Clicking the menu bar icon opens a panel with Settings, About, Restart and Quit, switches for the bar, dashboard and Quick Actions, and a theme picker. Right-click still shows the full menu.
+
+### Fixed
+
+- The bar disappeared while dragging anything, such as an image in a browser.
+  macOS puts a screen-sized window above everything during a drag, and the
+  bar took it for a full-screen game.
+
+## [0.2.0] - 2026-12-03
+
+The bar can sit at the top or bottom of the screen, and the bar, Quick Actions
+and the Dashboard are now edited right where they are. Nexus is sorted by the
+part each setting changes.
+
+### Added
+
+- **Bar at the top or bottom** (#13): Nexus > Bar > Placement > Position now
+  offers Top and Bottom next to Left and Right. The bar runs across the whole
+  screen; the dock, spaces, clock and status icons lay out in a row, and
+  popouts and dock stacks open toward the screen.
+- **Over Menu Bar**: with the bar at the top, it sits below the macOS menu bar
+  by default or covers it when this is on. On a Mac with a camera notch,
+  nothing sits under the notch: the dock splits around it.
+- Panels at the bar's edge come out of the bar instead of the screen edge:
+  the Dashboard with the bar at the top, Quick Actions and the Launcher with
+  the bar at the bottom. Toasts and the desktop clock move up above a bottom
+  bar.
+- Keep Windows Clear works for the top and bottom edge as well.
+- **Edit the bar in place**: Edit Bar (Nexus > Bar, right-click the bar, or
+  the menu bar icon) frames every building block with a dashed outline. Drag
+  to move, − or drag off the bar to remove, click for options. Fixed spacers
+  have a handle to drag them longer or shorter right in the bar.
+- **Edit Quick Actions in place**: the panel opens and stays open with dashed
+  frames on its cards and buttons. Drag to reorder, also from one row to the
+  next, − or drag out to hide a card or remove a button, click a button for
+  its options.
+- **One way to edit**: the bar, Quick Actions and the Dashboard share the same
+  toolbar (+, presets, Cancel, Done), the same red − on every block, and the
+  same Esc: it closes an open popover first and asks before throwing away
+  changes. A dragged block follows the pointer while the others make room.
+- **Appearance** (was Themes): light or dark, accent color, Liquid Glass on or
+  off, bar thickness, text size, card corners and animation speed. They sit on
+  top of the chosen theme.
+- **Desktop clock**: corner, size and date on or off.
+- How long the **OSD** and **toasts** stay.
+- **Dashboard size** in Nexus, and **Launcher size** from Compact to Extra
+  Large.
+- **Temperature unit** for weather: like macOS, Celsius or Fahrenheit.
+- Right-click the bar, Quick Actions or the Dashboard for "Edit…" and
+  "Settings…", which opens Nexus at the right page.
+
+### Changed
+
+- The Marketplace no longer uses the keychain, so opening it never asks for
+  your login password. The sign-in session lives in a file in Application
+  Support that only your account can read. Existing sign-ins need one new
+  sign-in.
+- **Nexus is sorted by part**: every setting now sits on the page of the thing
+  it changes. Turning the bar, Dashboard or Quick Actions on and off, and
+  opening them on hover, moved from Desktop to their own pages. Timer Sound
+  moved to Dashboard, Menu Bar Icon to General. Desktop keeps the clock, OSD
+  and toasts.
+- **New Advanced page** with Launcher Only, backup, reset and uninstall,
+  which were hidden at the bottom of About.
+- On the Bar page, Position comes before the building blocks. The Launcher
+  page leads with size and search.
+- The previews and block lists in Nexus are gone; editing happens on the real
+  bar and panel.
+- The bar's Utilities button is now called Quick Actions, like its panel.
+- The Dashboard no longer wobbles while editing; its widgets get the same
+  dashed frames as the bar and Quick Actions.
+- Settings are written to disk a quarter second after the last change instead
+  of on every step of a slider or drag.
+
+### Fixed
+
+- The CPU ring in the bar, the logo in the session menu, the Media card and
+  a few check marks used the macOS accent color instead of the theme's.
+  They now follow the theme, like the rest of the shell.
+- Panels (Dashboard, Quick Actions, Launcher) ignored the theme's
+  `--apollo-panel-blur`, so windows behind a see-through panel stayed sharp
+  and readable. They are blurred now, like behind the bar.
+
+## [0.1.9.2] - 2026-11-29
+
+Switches for the parts people asked to turn off, plus ten more that were
+missing. Everything is on by default, so nothing changes until you flip one.
+
+### Added
+
+- **Nexus > Desktop > Shell**: turn off the **Bar**, the **Dashboard**,
+  **Quick Actions** or the **Menu Bar Icon** entirely. Each takes effect at
+  once. Without the Dashboard or Quick Actions their bar buttons, hover edge
+  and shortcut go away too; without the bar, shortcuts and the menu bar icon
+  still reach everything.
+- **Nexus > Bar > Behavior**: **Hide in Full Screen**, **Popouts on Hover**
+  (status icons and folder stacks then open only on click), **Window
+  Previews** and **App Badges**.
+- **Nexus > Launcher > Search**: **Clipboard History** (off stops recording
+  and clears what was kept), **File Search** and **Math in Search**.
+- **Nexus > Desktop > Timer Sound**.
+
+## [0.1.9.1] - 2026-11-24
+
+Fixes from a user report (#12) and a CPU fix for desktop lyrics.
+
+### Fixed
+
+- **The bar now steps aside for games and players that fill the screen
+  without a full-screen Space** - borderless windows the size of the screen
+  and exclusive full screen (Civ 6 and others,
+  [#12](https://github.com/Silvertree2010/ApolloShell/issues/12)). It comes
+  back as soon as another app's window is in front. Transparent overlays of
+  tools running in the background don't count, and the window guard no
+  longer tries to push such a window out of the bar's strip.
+- Desktop lyrics kept redrawing at the full display rate while windows
+  covered them, which kept ApolloShell near 50 % CPU during playback. They
+  pause while covered now, and lyrics animate at most at 60 fps.
+
+## [0.1.9] - 2026-11-13
+
+Lyrics and glitter: synced lyrics, and a Nexus rebuilt from the ground up.
+Lyrics are off until you turn them on in Nexus > Lyrics.
+
+### Added
+- **Synced lyrics.** Lyrics follow the song word by word where
+  [LRCLIB](https://lrclib.net) has word timings, and line by line
+  otherwise. The current line fills as it is sung, the others blur with
+  distance, and clicking a line jumps there. They show in the Media tab
+  next to the player and in the new **Lyrics** widget.
+- **Desktop Lyrics.** The current line and the next one sit on the desktop,
+  above the wallpaper, at the bottom, centre or top. Lines move as one
+  springy column: the next line grows into place, no fades. Clicks go through.
+  **Above Windows** keeps them over everything.
+- **Timing that holds.** The position is extrapolated every frame and the
+  latency of the output device is taken off, so Bluetooth headphones no
+  longer run behind (AirPods Max report about 170 ms). Spotify reports its
+  position to macOS about 0.9 s late, so for Spotify and Music ApolloShell
+  reads the real position from the app (macOS asks once for permission).
+  Each song can be nudged in 0.1 s steps; the nudge is remembered.
+- **Auto Sync.** With Screen Recording access, ApolloShell listens to the
+  system audio, matches sung syllables against the word timings and corrects
+  the timing by up to ±0.35 s. It only steps in when the match is clear.
+- **Style by Mood.** Font, weight, size and motion follow the song: rap is
+  condensed, upper case and hits hard, metal shakes, ballads are thin and
+  drift, electronic is monospaced. The genre comes from Apple Intelligence
+  on this Mac when it is on, otherwise from the iTunes catalogue; the energy
+  comes from the beats it hears.
+- **Live Pulse.** Lines react to loudness and beats.
+
+- **A new Nexus.** The settings window is no longer a copy of System
+  Settings. A narrow rail with a search field on the left, dense cards on
+  the right, and three looks to pick from (Graphite, Glass, Plain) under
+  Themes.
+- **Search finds single settings.** Type "desk ly" and Desktop Lyrics is the
+  first hit, with its switch right in the list. Return jumps to the row and
+  highlights it, ⌘Return switches it without leaving the search. The rail
+  shows how many hits each page has.
+- **You see what you changed.** A dot marks every setting that differs from a
+  fresh install, each row has its own reset, and "modified" at the bottom of
+  the rail (or `@modified` in the search) lists them all with Reset All.
+- **Keyboard first.** ⌘F focuses the search, ⌘1 to ⌘0 switch pages, the arrow
+  keys move through pages and results, Esc clears. Hold ⌘P (or the eye) to
+  see the desktop behind Nexus while you tune something on it.
+- **Help where you need it.** The explanation sits under each setting
+  instead of behind an ⓘ.
+- **Settings in the Launcher.** `>` followed by a few letters switches a
+  setting directly ("> desk ly" turns Desktop Lyrics on) or opens Nexus at
+  it. `ApolloShell --settings lyrics.desktop` does the same from a script.
+- **Shortcut recorder.** Keys show as chips while you press them. A
+  combination that is taken turns red and Return hands it over.
+- Lyrics have their own page in Nexus.
+
+### Changed
+- Nexus fits itself to small screens instead of running off the edge.
+
+### Privacy
+- Each new song asks lrclib.net once (and itunes.apple.com for its genre
+  when Apple Intelligence is off); answers are cached in
+  ~/Library/Caches/ApolloShell/lyrics. Audio is analysed in memory and
+  never recorded.
+
+## [0.1.8] - 2026-11-04
+
+### Added
+- **The Dashboard as a bento grid.** Each page holds widgets you place
+  freely, in several sizes and display modes: an analogue clock, CPU and
+  GPU as a graph or a gauge, memory and storage as bars, the battery as a
+  ring, the hourly weather as a curve, the next days as a list, and more.
+  New widgets: weather overview, hourly and next days, CPU, GPU, storage,
+  network, memory, battery, connection, apps, photos, clipboard, recent
+  files, drives, sun and moon.
+- **Edit the Dashboard in place.** Edit Dashboard in Nexus > Dashboard or
+  in the menu bar icon pins the Dashboard open with a toolbar and a
+  gallery. Drag widgets, resize them, open their options, add, rename and
+  reorder pages, and scale the whole Dashboard. Cancel leaves everything as
+  it was.
+- **Timer with stopwatch and pomodoro**, with a toast and a sound at the
+  end, even with the Dashboard closed.
+- Each weather widget has its own places.
+- Homebrew installs update themselves: once a day ApolloShell checks for a
+  new release and runs `brew upgrade apolloshell` in the background. When the
+  upgrade is done, **Restart now** in Nexus > About starts the new version.
+  On by default; **Install updates automatically** turns it off. **Upgrade
+  now** starts it by hand.
+
+### Changed
+- Your Dashboard from 0.1.7.1 carries over on the first start: tabs become
+  pages, cards become widgets at the same places with the same options.
+  Hidden tabs are left out; Restore Default Pages in Nexus > Dashboard
+  brings them back.
+- Nexus > Dashboard: the card editor makes way for Edit Dashboard, the
+  weather source and Restore Default Pages.
+- The player tells music from video and shapes its card after it.
+
+## [0.1.7.1] - 2026-10-31
+
+Fixes and an option from user reports (#8, #9, #10, #11).
+
+### Added
+
+- **12-hour clock in the bar.** Nexus > Bar > Clock > 12-Hour Time. Shows
+  AM or PM under the minutes.
+
+### Fixed
+
+- Drag to reorder did nothing in Nexus: bar building blocks, Quick Actions
+  cards, pinned launcher apps, Dashboard tabs and cards, and weather
+  favorites can be dragged again. The context menu still has Move Up and
+  Move Down.
+- `--apollo-bar-radius` had no effect. The inner corners of the bar are now
+  rounded with it. `--apollo-panel-radius` is only for panels.
+- The percentage in the OSD could slip out of its circle while holding the
+  volume or brightness key.
+
+## [0.1.7] - 2026-10-30
+
+Fixes and options from user reports.
+
+### Added
+
+- **Replace macOS OSD.** Nexus > Desktop > OSD. ApolloShell now handles the
+  volume and brightness keys itself, so only its own OSD shows instead of both.
+  It also hides the macOS keyboard layout and Caps Lock popup (a logout may be
+  needed for that one). Needs Accessibility; without it both OSDs still show.
+  Shift+Option with the keys moves in quarter steps, like macOS.
+- **The OSD can be turned off.** Nexus > Desktop > OSD > Show OSD, for people
+  who use another OSD app.
+- **Open on hover can be turned off** for the Dashboard and Quick Actions,
+  separately. Nexus > Desktop > Open on Hover. Useful with hot corners or a
+  notch app. The bar buttons and shortcuts keep working.
+
+### Fixed
+
+- `--apollo-bar-blur` had no effect. A translucent bar now blurs what is
+  behind it, with the radius from the theme.
+
+## [0.1.6.1] - 2026-10-26
+
+A patch on 0.1.6 with two options for the bar, both asked for by users.
+
+### Added
+
+- **The bar can sit on the right.** Nexus > Bar > Placement > Position. The
+  status popouts open to the left, and the panels that used to slide in from
+  the right edge (Quick Actions, the power menu, the volume and brightness
+  display, notifications) and the desktop clock move to the left side.
+- **Keep Windows Clear can be turned off.** Nexus > Bar > Placement. When it
+  is off, ApolloShell no longer moves windows out from under the bar, so it
+  works with window managers that place windows themselves, such as tiling
+  or scrolling ones.
+
+## [0.1.6] - 2026-10-23
+
+A small release with one new option and two fixes in the Media tab.
+
+### Added
+
+- **Uninstall ApolloShell.** Nexus > Advanced removes ApolloShell completely:
+  it restores Apple's Dock, removes the lid-closed sleep rule, the login item,
+  its permissions, settings, themes and caches, moves the app to the Trash and
+  quits. Homebrew installs keep the app and show the `brew uninstall` command.
+
+### Fixed
+
+- The Media tab sometimes kept the cover of an earlier track after reopening
+  the Dashboard.
+
+### Changed
+
+- The Media tab no longer draws a blurred cover behind it, so it fits every
+  theme.
+
+## [0.1.5] - 2026-10-10
+
+A feature release: a Dock that stays tidy with any number of apps, a launcher
+that does more than open apps, and a calmer Nexus.
+
+### Added
+
+- **Smart groups in the Dock.** With more than nine apps, related ones share
+  a group (notes and writing, developer tools, design, media, chat, web …),
+  so the Dock never shows more than nine places. Your most used apps stay
+  single. Hovering a group opens a second bar next to it with its apps.
+  ApolloShell also learns which apps you use together, on your Mac only.
+  Nexus > Bar > Dock turns it off.
+- **Files, folders and the Trash in the Dock.** Drop files or folders on an
+  empty spot to pin them; folders open as a stack in the second bar. Drop a
+  file on a folder to move it there, or on the Trash to delete it. Right-click
+  the Trash to empty it.
+- **Window previews.** Hovering a running app in the Dock lists its windows;
+  a click brings one to the front. With Screen Recording permission the list
+  shows thumbnails.
+- **A busier launcher.** `=` is a calculator (simple sums work without it),
+  `>` runs actions like Lock Screen, Sleep, Dark Mode or Screenshot, and `:`
+  lists the last 40 copied texts, kept in memory only. Searching also finds
+  files from your Desktop, Documents, Downloads and iCloud Drive.
+- **Sound in the status icons.** A new speaker icon opens volume, output and
+  input, like the Quick Actions card.
+- **Status popouts open on hover** and close when the pointer leaves; a
+  click keeps them open.
+- **Wi-Fi: speed test and saved networks.** The Wi-Fi popout measures
+  download, upload and responsiveness with Apple's networkQuality and shows
+  the numbers live. It lists your saved networks to join with one click,
+  all of them in a menu. No Location Services needed.
+- **More on-screen displays:** brightness, keyboard layout and Caps Lock.
+- **Timer card** for the Dashboard: countdown with presets, Pomodoro and a
+  stopwatch, with a toast and a sound at the end.
+- **Liquid Glass everywhere.** One native look for the bar, popouts, panels
+  and toasts: clear glass with a light fill on the bar, so it keeps its
+  color when a popout opens, and blurring glass behind the Dashboard,
+  Utilities, launcher and session menu, so text behind them stays out of
+  sight. The old bar background choices are gone; existing settings move
+  to the new look on their own.
+- **Menu bar icon** with Settings, Edit Bar, Themes, Marketplace, updates,
+  Start at Login, Restart and Quit. Opening ApolloShell a second time shows
+  this menu too.
+- **Nexus: backup and reset.** Export and import all settings as JSON,
+  restore defaults per page, and a Launcher Only switch, under About >
+  Advanced.
+
+### Changed
+
+- **Nexus is tidier.** Nine pages instead of thirteen: Providers, Updates,
+  System Settings and Toasts moved into General, Dashboard, About and
+  Desktop. Smaller page headers, a wider sidebar, and explanations only
+  where they help, as info tooltips.
+- Nexus no longer links into macOS System Settings.
+- A status popout opened with a click stays put while the pointer passes
+  other status icons; clicking another icon still switches.
+- Status popouts taller than the screen scroll instead of being cut off.
+- **A new introduction.** On a fresh install the bar, Dock hiding and
+  shortcuts wait until the introduction is done, then the bar slides in. The
+  welcome page shows what the shell does, and the last step asks whether to
+  start at login and hide Apple's Dock.
+
+### Fixed
+
+- The restart helper passes the app path as an argument instead of building
+  a shell command from it.
+- The calendar card was still called "Kalender" in the card gallery, and the
+  System Events permission prompt was German.
+
+## [0.1.4.3] - 2026-10-06
+
+A patch on 0.1.4: leftover German text, and weather in the units set in macOS.
+
+### Added
+
+- **Weather follows the units set in macOS.** Temperature uses the
+  Temperature setting from System Settings > General > Language & Region,
+  so a US Mac shows Fahrenheit. Wind is in mph where the measurement system
+  is US or UK, and sunrise, sunset and the hourly forecast use the Mac's
+  12- or 24-hour time.
+
+### Fixed
+
+- **No more German in the English interface.** Several labels in Nexus and
+  the Utilities panel were still German ("Vorlage laden …", "Platz",
+  "Verschieben nach", "Quellenangabe", "Sperren", "Einstellungen" and
+  others). Place names from the location search now come back in English
+  as well.
+- **English sample data in the previews.** The Dashboard and Quick Actions
+  previews in Nexus showed German sample names ("Alex Beispiel", "Musik",
+  "Lautsprecher", "Mikrofon").
 
 ## [0.1.4.2] - 2026-09-23
 

@@ -1,15 +1,15 @@
 import ApolloShellCore
 import Testing
 
-@Suite("Text on the accent color")
+@Suite("Schrift auf Akzentfarbe")
 struct AccentContrastTests {
-    @Test("Yellow gets dark text")
+    @Test("Gelb bekommt dunkle Schrift")
     func yellowIsDark() {
         #expect(AccentContrast.prefersDarkForeground(red: 1, green: 0.773, blue: 0))
         #expect(AccentContrast.prefersDarkForeground(red: 1, green: 0.839, blue: 0.039))
     }
 
-    @Test("Blue, green, orange, red and graphite keep white text")
+    @Test("Blau, Gruen, Orange, Rot, Graphit bleiben weiss beschriftet")
     func otherAccentsAreLight() {
         #expect(!AccentContrast.prefersDarkForeground(red: 0, green: 0.478, blue: 1))
         #expect(!AccentContrast.prefersDarkForeground(red: 0.204, green: 0.780, blue: 0.349))
@@ -18,7 +18,7 @@ struct AccentContrastTests {
         #expect(!AccentContrast.prefersDarkForeground(red: 0.557, green: 0.557, blue: 0.576))
     }
 
-    @Test("Edge values")
+    @Test("Randwerte")
     func extremes() {
         #expect(AccentContrast.luminance(red: 0, green: 0, blue: 0) == 0)
         #expect(abs(AccentContrast.luminance(red: 1, green: 1, blue: 1) - 1) < 1e-9)

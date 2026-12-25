@@ -40,9 +40,9 @@ public struct GeocodingPlace: Equatable, Sendable, Identifiable {
 public enum OpenMeteoGeocoding {
     /// How many hits, and in which language the names come.
     public static let count = 5
-    public static let language = "de"
-    /// Below two characters the interface delivers nothing usable (documented:
-    /// 1 character = an empty list, 2 = exact hits).
+    public static let language = "en"
+    /// Unter zwei Zeichen liefert die Schnittstelle nichts Brauchbares
+    /// (dokumentiert: 1 Zeichen = leere Liste, 2 = exakte Treffer).
     public static let minimumQueryLength = 2
     /// Wait this long after the last key press before searching - otherwise
     /// four requests would go out for "Oslo".

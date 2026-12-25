@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Toasts: the battery warning levels")
+@Suite("Kurzmeldungen: Akku-Warnstufen")
 struct BatteryToastTrackerTests {
-    /// Only the level of the warning, 0 = no warning.
+    /// Nur die Stufe der Warnung, 0 = keine Warnung.
     private func warnedLevel(_ events: [BatteryToastEvent]) -> Int {
         for event in events {
             if case .warning(let level) = event { return level.level }
@@ -12,7 +12,7 @@ struct BatteryToastTrackerTests {
         return 0
     }
 
-    @Test("Crossing downwards on battery", arguments: [
+    @Test("Kreuzen nach unten im Akkubetrieb", arguments: [
         (100, 20, 20), (21, 20, 20), (20, 19, 0), (25, 8, 10), (11, 4, 5), (6, 5, 5), (5, 4, 0), (30, 25, 0),
     ])
     func crossing(last: Int, new: Int, expected: Int) {
@@ -21,7 +21,7 @@ struct BatteryToastTrackerTests {
         #expect(warnedLevel(events) == expected)
     }
 
-    @Test("On the power adapter never a warning, not even below 5 %")
+    @Test("Am Netzteil nie eine Warnung, auch nicht unter 5 %")
     func noWarningOnAC() {
         var tracker = BatteryToastTracker(percent: 30, onBattery: false)
         let events = tracker.update(percent: 4, onBattery: false)
@@ -29,27 +29,27 @@ struct BatteryToastTrackerTests {
         #expect(tracker.reference == 4)
     }
 
-    @Test("Level 5 is critical and therefore an error, 20 and 10 are warnings")
+    @Test("Stufe 5 ist kritisch und damit ein Fehler, 20 und 10 Warnungen")
     func kinds() {
         let levels = BatteryWarningLevel.caelestiaDefaults
         #expect(levels.map(\.level) == [20, 10, 5])
         #expect(levels.map(\.kind) == [.warning, .warning, .error])
     }
 
-    @Test("The levels are sorted upwards, however they come")
+    @Test("Stufen werden aufsteigend sortiert, egal wie sie kommen")
     func sortedLevels() {
         let tracker = BatteryToastTracker(percent: 50, onBattery: true)
         #expect(tracker.levels.map(\.level) == [5, 10, 20])
     }
 
-    @Test("The start is no event: at 15 % on battery no toast")
+    @Test("Start ist kein Ereignis: bei 15 % im Akkubetrieb keine Meldung")
     func noToastForInitialState() {
         var tracker = BatteryToastTracker(percent: 15, onBattery: true)
         let events = tracker.update(percent: 15, onBattery: true)
         #expect(events.isEmpty)
     }
 
-    @Test("The same state reported again: nothing")
+    @Test("Gleicher Stand noch einmal gemeldet: nichts")
     func samePercentIgnored() {
         var tracker = BatteryToastTracker(percent: 21, onBattery: true)
         let first = tracker.update(percent: 20, onBattery: true)
@@ -58,19 +58,19 @@ struct BatteryToastTrackerTests {
         #expect(again.isEmpty)
     }
 
-    @Test("Plugging in reports the charger and sets the comparison to 100")
+    @Test("Einstecken meldet Ladegeraet und setzt den Vergleich auf 100")
     func plugResets() {
         var tracker = BatteryToastTracker(percent: 15, onBattery: true)
         let plugged = tracker.update(percent: 15, onBattery: false)
         #expect(plugged == [.chargerConnected])
         #expect(tracker.reference == 100)
-        // Unplugging right away again: the warning for 15 % comes once more.
+        // Gleich wieder abziehen: Warnung fuer 15 % kommt noch einmal.
         let events = tracker.update(percent: 15, onBattery: true)
         #expect(events.first == .chargerDisconnected)
         #expect(warnedLevel(events) == 20)
     }
 
-    @Test("When it goes on charging after plugging in, the new state counts (as in Caelestia)")
+    @Test("Laedt es nach dem Einstecken weiter, zaehlt der neue Stand (wie Caelestia)")
     func chargingMovesReference() {
         var tracker = BatteryToastTracker(percent: 15, onBattery: true)
         _ = tracker.update(percent: 15, onBattery: false)
@@ -79,7 +79,7 @@ struct BatteryToastTrackerTests {
         #expect(events == [.chargerDisconnected])
     }
 
-    @Test("Unplugging with a full battery: only the toast, no warning")
+    @Test("Abziehen bei vollem Akku: nur die Meldung, keine Warnung")
     func unplugHigh() {
         var tracker = BatteryToastTracker(percent: 80, onBattery: false)
         let events = tracker.update(percent: 80, onBattery: true)
@@ -87,7 +87,7 @@ struct BatteryToastTrackerTests {
     }
 }
 
-@Suite("Toasts: the queue")
+@Suite("Kurzmeldungen: Warteschlange")
 struct ToastQueueTests {
     private let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
 
@@ -100,20 +100,20 @@ struct ToastQueueTests {
         return queue
     }
 
-    @Test("The newest first, at most 4 visible")
+    @Test("Neueste zuerst, hoechstens 4 sichtbar")
     func maxVisible() {
         let queue = queue(count: 6)
         #expect(queue.visible().map(\.title) == ["T5", "T4", "T3", "T2"])
         #expect(queue.entries.count == 6)
     }
 
-    @Test("Whoever falls out of the visible area is marked as hidden")
+    @Test("Wer aus dem sichtbaren Bereich faellt, ist als ausgeblendet markiert")
     func hiddenFlag() {
         let queue = queue(count: 5)
         #expect(queue.entries.map(\.hasBeenHidden) == [false, false, false, false, true])
     }
 
-    @Test("All of them live 5 s, warnings and errors too (Caelestia's default value)")
+    @Test("Alle leben 5 s, auch Warnung und Fehler (Caelestia-Vorgabewert)")
     func timeout() {
         var queue = ToastQueue()
         let warning = queue.push(title: "W", message: "", symbol: nil, kind: .warning, now: start)
@@ -122,7 +122,7 @@ struct ToastQueueTests {
         #expect(error.deadline == start.addingTimeInterval(5))
     }
 
-    @Test("The oldest run out first, the hidden ones run out along with them")
+    @Test("Aelteste laufen zuerst ab, die ausgeblendeten laufen mit ab")
     func expiryOrder() {
         var queue = queue(count: 6) // T0 bei +0 s ... T5 bei +5 s
         #expect(queue.nextDeadline == start.addingTimeInterval(5))
@@ -134,7 +134,7 @@ struct ToastQueueTests {
         #expect(queue.nextDeadline == start.addingTimeInterval(7))
     }
 
-    @Test("A click closes it, the next one moves up and is marked as having been hidden")
+    @Test("Klick schliesst, die naechste rueckt nach und ist als ausgeblendet gewesen markiert")
     func dismissPromotes() {
         var queue = queue(count: 5)
         let middle = queue.visible()[1].id
@@ -147,14 +147,14 @@ struct ToastQueueTests {
         #expect(!removedAgain)
     }
 
-    @Test("Full screen: nothing visible, the list stays")
+    @Test("Vollbild: nichts sichtbar, die Liste bleibt")
     func fullscreen() {
         let queue = queue(count: 2)
         #expect(queue.visible(fullscreen: true).isEmpty)
         #expect(queue.entries.count == 2)
     }
 
-    @Test("Without a symbol the one of the kind", arguments: [
+    @Test("Ohne Symbol das der Art", arguments: [
         (ToastKind.info, "info.circle.fill"),
         (ToastKind.success, "checkmark.circle.fill"),
         (ToastKind.warning, "exclamationmark.triangle.fill"),
@@ -168,7 +168,7 @@ struct ToastQueueTests {
         #expect(custom.symbol == "mic.fill")
     }
 
-    @Test("The stack height: the toasts plus the gaps between them", arguments: [
+    @Test("Stapelhoehe: Meldungen plus Abstaende dazwischen", arguments: [
         (0, 0.0), (1, 56.0), (3, 184.0), (4, 248.0),
     ])
     func stackHeight(count: Int, height: Double) {
@@ -176,9 +176,9 @@ struct ToastQueueTests {
     }
 }
 
-@Suite("Toasts: texts and devices")
+@Suite("Kurzmeldungen: Texte und Geraete")
 struct ToastTextTests {
-    @Test("The charger on and off")
+    @Test("Ladegeraet an und ab")
     func charger() {
         #expect(ToastText.chargerConnected.title == "Charger Connected")
         #expect(ToastText.chargerConnected.message == "Battery is charging")
@@ -186,7 +186,7 @@ struct ToastTextTests {
         #expect(ToastText.chargerDisconnected.message == "Battery is discharging")
     }
 
-    @Test("Audio: the device name in the message, empty = unknown")
+    @Test("Audio: Geraetename in der Nachricht, leer = unbekannt")
     func audio() {
         #expect(ToastText.audioOutput("AirPods Pro").message == "Now using AirPods Pro")
         #expect(ToastText.audioOutput("AirPods Pro").symbol == "speaker.wave.2.fill")
@@ -194,7 +194,7 @@ struct ToastTextTests {
         #expect(ToastText.audioInput("X").title == "Audio Input Changed")
     }
 
-    @Test("Battery events become texts, level 5 as an error")
+    @Test("Akku-Ereignisse werden zu Texten, Stufe 5 als Fehler")
     func batteryTexts() {
         #expect(ToastText.battery(.chargerConnected) == ToastText.chargerConnected)
         let critical = BatteryWarningLevel.caelestiaDefaults[2]
@@ -203,7 +203,7 @@ struct ToastTextTests {
         #expect(ToastText.battery(.warning(BatteryWarningLevel.caelestiaDefaults[0])).kind == .warning)
     }
 
-    @Test("A device change: the first name does not count, the same one does not either")
+    @Test("Geraetewechsel: erster Name zaehlt nicht, gleicher auch nicht")
     func deviceTracker() {
         var tracker = ToastDeviceTracker()
         let initial = tracker.update(name: "MacBook Pro-Lautsprecher")

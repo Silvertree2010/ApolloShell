@@ -1,7 +1,6 @@
 # Third-party notices
 
-ApolloShell itself is licensed under the Mozilla Public License 2.0 (see
-[LICENSE](LICENSE)). This file lists
+ApolloShell itself is MIT-licensed (see [LICENSE](LICENSE)). This file lists
 bundled third-party code, the services it talks to, and design credits.
 
 ## mediaremote-adapter (bundled code)
@@ -51,7 +50,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## Weather data
 
 ApolloShell requests forecasts from the one provider you choose in Nexus. The
-dashboard names the source ("Weather data: …") under the data it shows. Every
+dashboard names the source ("Wetterdaten: …") under the data it shows. Every
 request carries the User-Agent `ApolloShell/<version> (+<project URL>)`.
 
 ### Open-Meteo (default)

@@ -1,35 +1,41 @@
 import Foundation
 
-// The Utilities panel as a building-kit: which cards in which order, which
-// quick toggles in which order. The edit mode of the shell arranges it
-// +, presets), the panel draws it and sizes its height accordingly.
+// Das Utilities-Panel als Baukasten: welche Karten in welcher Reihenfolge,
+// welche Schnellschalter in welcher Reihenfolge. Nexus > Schnellaktionen
+// bearbeitet es (ziehen, +, Vorlagen), das Panel zeichnet es und richtet
+// seine Hoehe danach.
 //
-// Unlike the bar (`BarLayout`), the cards are ALWAYS all in the list, each
-// with `enabled`: there are three fixed ones, none appears twice, and
-// whoever turns one off should find it in the same spot when turning it
-// back on. The quick toggles, on the other hand, are an open list like the
-// bar: disabled = not present (Caelestia: utilities.quickToggles).
+// Anders als die Leiste (`BarLayout`) stehen die Karten IMMER alle in der
+// Liste, jede mit `enabled`: es sind drei feste, keine kommt doppelt vor, und
+// wer eine ausschaltet, soll sie beim Wiedereinschalten an derselben Stelle
+// finden. Die Schnellschalter dagegen sind wie die Leiste eine offene Liste:
+// ausgeschaltet = nicht drin (Caelestia: utilities.quickToggles).
 
-// MARK: - Cards
+// MARK: - Karten
 
-/// The panel's cards. The raw value is stored in settings.json - never
-/// rename, only add new ones.
+/// Die Karten des Panels. Der Rohwert steht in settings.json - nie
+/// umbenennen, hoechstens neue dazu.
 public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifiable {
     case keepAwake, audio, quickToggles
-    // Newly added, off by default (`defaultEnabledWhenMissing`): whoever
-    // wants them turns them on in Nexus or the gallery.
-    case brightness, nowPlaying, timer
+    case sensors, drives, mixer
 
     public var id: Self { self }
+
+    public var enabledByDefault: Bool {
+        switch self {
+        case .keepAwake, .audio, .quickToggles: true
+        case .sensors, .drives, .mixer: false
+        }
+    }
 
     public var title: String {
         switch self {
         case .keepAwake: KeepAwakeText.title
         case .audio: UtilitiesAudioText.title
         case .quickToggles: UtilitiesToggleText.cardTitle
-        case .brightness: UtilitiesBrightnessText.title
-        case .nowPlaying: UtilitiesNowPlayingText.title
-        case .timer: String(localized: "Timer")
+        case .sensors: String(localized: "Temperatures")
+        case .drives: String(localized: "Drives")
+        case .mixer: String(localized: "App Volume")
         }
     }
 
@@ -38,9 +44,9 @@ public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifi
         case .keepAwake: "Keep the Mac awake, even with the lid closed if you want."
         case .audio: "Volume, mute, output and input."
         case .quickToggles: "Switches and actions, five per row."
-        case .brightness: "The brightness of the built-in and connected displays."
-        case .nowPlaying: "Cover, title, artist and the transport buttons."
-        case .timer: "The shell's timer, with quick starts for 5, 15 and 25 minutes."
+        case .sensors: "Temperatures and fan speed, display only."
+        case .drives: "Space per volume, eject external ones."
+        case .mixer: "Apps playing sound, mute each one."
         }
     }
 
@@ -49,25 +55,14 @@ public enum UtilitiesCardKind: String, CaseIterable, Codable, Sendable, Identifi
         case .keepAwake: "cup.and.saucer.fill"
         case .audio: "speaker.wave.2.fill"
         case .quickToggles: "square.grid.3x3.fill"
-        case .brightness: "sun.max.fill"
-        case .nowPlaying: "music.note"
-        case .timer: "timer"
-        }
-    }
-
-    /// Whether an entry appended for this kind (a settings file that does
-    /// not have it yet) starts enabled. The three old cards did, so an
-    /// older file keeps looking the way it always did; the new ones start
-    /// off - nobody asked for them to just appear.
-    var defaultEnabledWhenMissing: Bool {
-        switch self {
-        case .keepAwake, .audio, .quickToggles: true
-        case .brightness, .nowPlaying, .timer: false
+        case .sensors: "thermometer.medium"
+        case .drives: "externaldrive.fill"
+        case .mixer: "slider.vertical.3"
         }
     }
 }
 
-/// A card and whether it is shown. In the file:
+/// Eine Karte und ob sie zu sehen ist. In der Datei:
 /// `{"kind": "audio", "enabled": true}`.
 public struct UtilitiesCardEntry: Codable, Equatable, Identifiable, Sendable {
     public var kind: UtilitiesCardKind
@@ -75,26 +70,30 @@ public struct UtilitiesCardEntry: Codable, Equatable, Identifiable, Sendable {
 
     public var id: UtilitiesCardKind { kind }
 
-    public init(_ kind: UtilitiesCardKind, enabled: Bool = true) {
+    public init(_ kind: UtilitiesCardKind) {
+        self.init(kind, enabled: kind.enabledByDefault)
+    }
+
+    public init(_ kind: UtilitiesCardKind, enabled: Bool) {
         self.kind = kind
         self.enabled = enabled
     }
 
-    /// Unknown kind: error, `UtilitiesLayout` skips the entry.
-    /// Missing `enabled` or not a Bool: on.
+    /// Unbekannte Art: Fehler, `UtilitiesLayout` uebergeht den Eintrag.
+    /// Fehlt `enabled` oder ist es kein Bool: an.
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let raw: String = c.lenient(.kind), let kind = UtilitiesCardKind(rawValue: raw) else {
-            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown card")
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unbekannte Karte")
         }
         self.kind = kind
         enabled = c.lenient(.enabled) ?? true
     }
 }
 
-// MARK: - Quick toggles: kinds
+// MARK: - Schnellschalter: Arten
 
-/// What the gallery groups the kinds by.
+/// Wofuer die Galerie die Arten gruppiert.
 public enum UtilitiesToggleGroup: String, CaseIterable, Sendable, Identifiable {
     case switches, actions, custom
 
@@ -102,7 +101,7 @@ public enum UtilitiesToggleGroup: String, CaseIterable, Sendable, Identifiable {
 
     public var title: String {
         switch self {
-        case .switches: "Switches"
+        case .switches: "Toggles"
         case .actions: "Actions"
         case .custom: "Custom Buttons"
         }
@@ -113,34 +112,31 @@ public enum UtilitiesToggleGroup: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
-/// The buttons that exist. The raw value is stored in settings.json
-/// ("kind") - never rename. Unknown kinds (newer version, typo) are
-/// dropped on read, the rest stays.
+/// Welche Knoepfe es gibt. Der Rohwert steht in settings.json ("kind") -
+/// nie umbenennen. Unbekannte Arten (neuere Fassung, Tippfehler) fallen
+/// beim Lesen weg, der Rest bleibt.
 public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Identifiable {
-    // The ten from the previous fixed grid, in its order.
+    // Die zehn des bisherigen festen Rasters, in seiner Reihenfolge.
     case wifi, microphone, bluetooth, darkMode, nightShift
     case screenshot, showDesktop, colorPicker, lockScreen, settings
-    // Newly added.
+    // Neu dazu.
     case displaySleep, hideApps
     case openApp, openLink, runShortcut
-    // Newly added again: mute, hidden files and low power as switches with
-    // a state; empty trash, Mission Control, Launchpad and AirDrop as
-    // actions without one.
-    case mute, hiddenFiles, lowPower
-    case emptyTrash, missionControl, launchpad, airDrop
+    case muteOutput, ejectAll, sleepNow, screenSaver
 
     public var id: Self { self }
 
-    /// Custom buttons (app, link, shortcut) may appear more than once -
-    /// each with a different target. All others at most once: two Wi-Fi
-    /// switches would toggle the same thing.
+    /// Eigene Knoepfe (App, Link, Kurzbefehl) darf es mehrmals geben - jeder
+    /// mit anderem Ziel. Alle anderen hoechstens einmal: zwei WLAN-Schalter
+    /// schalteten dasselbe.
     public var isUnique: Bool { group != .custom }
 
     public var group: UtilitiesToggleGroup {
         switch self {
-        case .wifi, .microphone, .bluetooth, .darkMode, .nightShift, .mute, .hiddenFiles, .lowPower: .switches
-        case .screenshot, .showDesktop, .colorPicker, .lockScreen, .settings, .displaySleep, .hideApps,
-             .emptyTrash, .missionControl, .launchpad, .airDrop: .actions
+        case .wifi, .microphone, .bluetooth, .darkMode, .nightShift: .switches
+        case .muteOutput: .switches
+        case .screenshot, .showDesktop, .colorPicker, .lockScreen, .settings, .displaySleep, .hideApps: .actions
+        case .ejectAll, .sleepNow, .screenSaver: .actions
         case .openApp, .openLink, .runShortcut: .custom
         }
     }
@@ -162,17 +158,14 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: "Open App"
         case .openLink: "Open Link"
         case .runShortcut: "Shortcut"
-        case .mute: "Mute"
-        case .hiddenFiles: "Hidden Files"
-        case .lowPower: "Low Power Mode"
-        case .emptyTrash: "Empty Trash"
-        case .missionControl: "Mission Control"
-        case .launchpad: "Launchpad"
-        case .airDrop: "AirDrop"
+        case .muteOutput: "Mute"
+        case .ejectAll: "Eject All"
+        case .sleepNow: "Sleep"
+        case .screenSaver: "Screen Saver"
         }
     }
 
-    /// A line for the gallery behind the +.
+    /// Eine Zeile fuer die Galerie hinter dem +.
     public var summary: String {
         switch self {
         case .wifi: "Turn Wi-Fi on and off."
@@ -190,18 +183,15 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: "Launches a chosen app or brings it to the front."
         case .openLink: "Opens an address in the default browser."
         case .runShortcut: "Runs a shortcut, e.g. to toggle a Focus."
-        case .mute: "Mute the default audio output."
-        case .hiddenFiles: "Shows hidden files in the Finder."
-        case .lowPower: "Throttles the Mac to save battery."
-        case .emptyTrash: "Empties the trash - asks once before it does."
-        case .missionControl: "Opens Mission Control."
-        case .launchpad: "Opens Launchpad, or the Apps overview where that replaced it."
-        case .airDrop: "Opens the AirDrop window."
+        case .muteOutput: "Mute the sound output."
+        case .ejectAll: "Ejects every external drive."
+        case .sleepNow: "Puts the Mac to sleep."
+        case .screenSaver: "Starts the screen saver."
         }
     }
 
-    /// SF Symbol for the gallery and default look. `nil` = the Bluetooth
-    /// rune (no SF Symbol, see `QuickToggleLook.symbol`).
+    /// SF Symbol fuer Galerie und Standardaussehen. `nil` = Bluetooth-Rune
+    /// (kein SF Symbol, siehe `QuickToggleLook.symbol`).
     public var symbol: String? {
         switch self {
         case .wifi: "wifi"
@@ -219,31 +209,28 @@ public enum UtilitiesToggleKind: String, CaseIterable, BlockKind, Sendable, Iden
         case .openApp: UtilitiesAppOptions.fallbackSymbol
         case .openLink: UtilitiesLinkOptions.fallbackSymbol
         case .runShortcut: UtilitiesShortcutOptions.fallbackSymbol
-        case .mute: "speaker.slash.fill"
-        case .hiddenFiles: "eye.fill"
-        case .lowPower: "leaf.fill"
-        case .emptyTrash: "trash.fill"
-        case .missionControl: "square.stack.3d.up.fill"
-        case .launchpad: "square.grid.3x3.fill"
-        case .airDrop: "wave.3.right.circle.fill"
+        case .muteOutput: "speaker.slash.fill"
+        case .ejectAll: "eject.fill"
+        case .sleepNow: "powersleep"
+        case .screenSaver: "sparkles.tv"
         }
     }
 }
 
-// MARK: - Quick toggles: options
+// MARK: - Schnellschalter: Optionen
 
-// All options are read leniently: if a key is missing or has the wrong
-// type, the default applies for just that one. Empty strings mean
-// "automatic" (the app's name, address, default symbol).
+// Alle Optionen lesen nachsichtig: fehlt ein Schluessel oder hat er den
+// falschen Typ, gilt fuer genau diesen die Vorgabe. Leere Texte heissen
+// "automatisch" (Name der App, Adresse, Standardsymbol).
 
 public struct UtilitiesAppOptions: Codable, Equatable, Sendable {
     public static let fallbackSymbol = "app.fill"
 
-    /// Empty until an app is chosen in Nexus.
+    /// Leer, bis in Nexus eine App gewaehlt ist.
     public var bundleID: String
-    /// Tooltip and VoiceOver; empty = the app's name.
+    /// Tooltip und VoiceOver; leer = Name der App.
     public var title: String
-    /// Empty = the app's own icon.
+    /// Leer = das Symbol der App selbst.
     public var symbol: String
 
     public init(bundleID: String = "", title: String = "", symbol: String = "") {
@@ -260,14 +247,14 @@ public struct UtilitiesAppOptions: Codable, Equatable, Sendable {
         c.lenient(.symbol, into: &symbol)
     }
 
-    /// Without its own SF Symbol, the button shows the app's icon.
+    /// Ohne eigenes SF Symbol zeigt der Knopf das App-Symbol.
     public var usesAppIcon: Bool { symbol.trimmed.isEmpty }
 }
 
 public struct UtilitiesLinkOptions: Codable, Equatable, Sendable {
     public static let fallbackSymbol = "link"
 
-    /// As entered; `UtilitiesLink.url(from:)` turns it into the address.
+    /// Wie eingegeben; `UtilitiesLink.url(from:)` macht daraus die Adresse.
     public var url: String
     public var title: String
     public var symbol: String
@@ -287,9 +274,9 @@ public struct UtilitiesLinkOptions: Codable, Equatable, Sendable {
     }
 }
 
-/// A shortcut from Apple's Shortcuts app. Both are kept: the identifier
-/// survives renaming, the name is readable and the fallback if the
-/// identifier (hand-edited file, different Mac) does not match.
+/// Ein Kurzbefehl aus Apples Kurzbefehle-App. Beide gemerkt: die Kennung
+/// ueberlebt Umbenennen, der Name ist lesbar und der Ersatz, falls die
+/// Kennung (Datei von Hand, anderer Mac) nicht passt.
 public struct UtilitiesShortcutOptions: Codable, Equatable, Sendable {
     public static let fallbackSymbol = "square.2.layers.3d.fill"
 
@@ -316,7 +303,7 @@ public struct UtilitiesShortcutOptions: Codable, Equatable, Sendable {
 }
 
 public struct UtilitiesHideAppsOptions: Codable, Equatable, Sendable {
-    /// The frontmost app stays visible (like Option-Command-H "Hide Others").
+    /// Die App vorne bleibt stehen (wie ⌥⌘H "Andere ausblenden").
     public var keepFrontmost: Bool
 
     public init(keepFrontmost: Bool = false) { self.keepFrontmost = keepFrontmost }
@@ -328,9 +315,9 @@ public struct UtilitiesHideAppsOptions: Codable, Equatable, Sendable {
     }
 }
 
-// MARK: - Quick toggles: button
+// MARK: - Schnellschalter: Knopf
 
-/// Kind and options in one: only the kinds with options carry any.
+/// Art und Optionen in einem: nur die Arten mit Optionen tragen welche.
 public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
     case wifi, microphone, bluetooth, darkMode, nightShift
     case screenshot, showDesktop, colorPicker, lockScreen, settings
@@ -339,16 +326,15 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
     case openApp(UtilitiesAppOptions)
     case openLink(UtilitiesLinkOptions)
     case runShortcut(UtilitiesShortcutOptions)
-    case mute, hiddenFiles, lowPower
-    case emptyTrash, missionControl, launchpad, airDrop
+    case muteOutput, ejectAll, sleepNow, screenSaver
 
-    /// With the kind's defaults.
+    /// Mit den Vorgaben der Art.
     public init(_ kind: UtilitiesToggleKind) {
         self.init(kind: kind, options: nil)
     }
 
-    /// Kind and (if present) parsed options - the one switch for both,
-    /// like `BarModule.init(kind:options:)`.
+    /// Art und (falls vorhanden) gelesene Optionen - der eine Switch fuer
+    /// beides, wie `BarModule.init(kind:options:)`.
     fileprivate init(kind: UtilitiesToggleKind, options c: KeyedDecodingContainer<UtilitiesToggleEntry.CodingKeys>?) {
         self = switch kind {
         case .wifi: .wifi
@@ -366,13 +352,10 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
         case .openApp: .openApp(Self.decoded(c, forKey: .options, default: .init()))
         case .openLink: .openLink(Self.decoded(c, forKey: .options, default: .init()))
         case .runShortcut: .runShortcut(Self.decoded(c, forKey: .options, default: .init()))
-        case .mute: .mute
-        case .hiddenFiles: .hiddenFiles
-        case .lowPower: .lowPower
-        case .emptyTrash: .emptyTrash
-        case .missionControl: .missionControl
-        case .launchpad: .launchpad
-        case .airDrop: .airDrop
+        case .muteOutput: .muteOutput
+        case .ejectAll: .ejectAll
+        case .sleepNow: .sleepNow
+        case .screenSaver: .screenSaver
         }
     }
 
@@ -393,18 +376,15 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
         case .openApp: .openApp
         case .openLink: .openLink
         case .runShortcut: .runShortcut
-        case .mute: .mute
-        case .hiddenFiles: .hiddenFiles
-        case .lowPower: .lowPower
-        case .emptyTrash: .emptyTrash
-        case .missionControl: .missionControl
-        case .launchpad: .launchpad
-        case .airDrop: .airDrop
+        case .muteOutput: .muteOutput
+        case .ejectAll: .ejectAll
+        case .sleepNow: .sleepNow
+        case .screenSaver: .screenSaver
         }
     }
 
-    /// This button's options, `nil` for a kind without any. Backs
-    /// `hasOptions` (see `BlockModule`) and writing in
+    /// Optionen dieses Knopfs, `nil` bei einer Art ohne welche. Traegt
+    /// `hasOptions` (siehe `BlockModule`) und das Schreiben in
     /// `UtilitiesToggleEntry`.
     public var options: (any Encodable)? {
         switch self {
@@ -422,11 +402,11 @@ public enum UtilitiesToggle: BlockModule, Equatable, Sendable {
     public var hideApps: UtilitiesHideAppsOptions? { if case .hideApps(let o) = self { o } else { nil } }
 }
 
-/// A slot in the grid. The identifier stays the same across reordering and
-/// changes - SwiftUI relies on it for animation and selection.
+/// Ein Platz im Raster. Die Kennung bleibt beim Umsortieren und Aendern
+/// gleich - SwiftUI haelt daran Animation und Auswahl fest.
 ///
-/// In the file: `{"id": "wifi", "kind": "wifi", "options": {...}}`;
-/// `options` is missing for kinds without options.
+/// In der Datei: `{"id": "wifi", "kind": "wifi", "options": {...}}`;
+/// `options` fehlt bei Arten ohne Optionen.
 public struct UtilitiesToggleEntry: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var toggle: UtilitiesToggle
@@ -438,7 +418,7 @@ public struct UtilitiesToggleEntry: Codable, Equatable, Identifiable, Sendable {
         self.toggle = toggle
     }
 
-    /// With defaults; identifier = the kind's name (made unique by
+    /// Mit Vorgaben; Kennung = Name der Art (eindeutig gemacht von
     /// `UtilitiesLayout`).
     public init(_ kind: UtilitiesToggleKind, id: String? = nil) {
         self.init(id: id ?? kind.rawValue, toggle: UtilitiesToggle(kind))
@@ -448,14 +428,14 @@ public struct UtilitiesToggleEntry: Codable, Equatable, Identifiable, Sendable {
         self.init(id: id ?? toggle.kind.rawValue, toggle: toggle)
     }
 
-    // `fileprivate`, not `private`: `UtilitiesToggle.init(kind:options:)`
-    // needs the same key type to read the options.
+    // `fileprivate`, nicht `private`: `UtilitiesToggle.init(kind:options:)`
+    // braucht denselben Schluesseltyp, um die Optionen zu lesen.
     fileprivate enum CodingKeys: String, CodingKey { case id, kind, options }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard let raw: String = c.lenient(.kind), let kind = UtilitiesToggleKind(rawValue: raw) else {
-            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unknown quick toggle")
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "unbekannter Schnellschalter")
         }
         id = c.lenient(.id) ?? ""
         toggle = UtilitiesToggle(kind: kind, options: c)
@@ -471,19 +451,19 @@ public struct UtilitiesToggleEntry: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
-/// For `BlockList<UtilitiesToggleEntry>`.
+/// Fuer `BlockList<UtilitiesToggleEntry>`.
 extension UtilitiesToggleEntry: Block {}
 
 // MARK: - Panel
 
-/// Cards and quick toggles. Always valid: every card exactly once,
-/// button identifiers unique and never empty, fixed buttons at most once -
-/// the initializers (including on read) and the mutations below take care
-/// of that, which is why both lists are read-only from outside.
+/// Karten und Schnellschalter. Immer gueltig: jede Karte genau einmal,
+/// Kennungen der Knoepfe eindeutig und nie leer, feste Knoepfe hoechstens
+/// einmal - dafuer sorgen die Initialisierer (auch beim Lesen) und die
+/// Aenderungen unten, deshalb sind beide Listen von aussen nur lesbar.
 ///
-/// In the file: `{"cards": [...], "quickToggles": [...]}`. If either list
-/// is missing (or is not one), the default applies to it; unreadable
-/// entries are dropped, the rest stays.
+/// In der Datei: `{"cards": [...], "quickToggles": [...]}`. Fehlt eine der
+/// beiden Listen (oder ist sie keine), gilt fuer sie die Vorgabe; unlesbare
+/// Eintraege fallen weg, der Rest bleibt.
 public struct UtilitiesLayout: Codable, Equatable, Sendable {
     public private(set) var cards: [UtilitiesCardEntry]
     private var toggleBlocks: BlockList<UtilitiesToggleEntry>
@@ -511,19 +491,15 @@ public struct UtilitiesLayout: Codable, Equatable, Sendable {
         try c.encode(toggleBlocks, forKey: .quickToggles)
     }
 
-    /// The panel before the building-kit: all three cards in Caelestia's
-    /// order, plus the two newer ones (brightness, now playing) - off, so
-    /// the standard panel looks exactly as it always did.
-    public static let standardCards: [UtilitiesCardEntry] = UtilitiesCardKind.allCases.map {
-        UtilitiesCardEntry($0, enabled: $0.defaultEnabledWhenMissing)
-    }
-    /// ... and the ten buttons: switches on top, actions below.
+    /// Das Panel vor dem Baukasten: alle drei Karten in Caelestias Reihenfolge ...
+    public static let standardCards: [UtilitiesCardEntry] = UtilitiesCardKind.allCases.map { UtilitiesCardEntry($0) }
+    /// ... und die zehn Knoepfe: oben die Schalter, unten die Aktionen.
     public static let standardToggles: [UtilitiesToggleEntry] = [
         .wifi, .microphone, .bluetooth, .darkMode, .nightShift,
         .screenshot, .showDesktop, .colorPicker, .lockScreen, .settings,
     ].map { UtilitiesToggleEntry($0) }
 
-    // MARK: Reading
+    // MARK: Lesen
 
     public subscript(toggle id: String) -> UtilitiesToggleEntry? {
         toggleBlocks[id: id]
@@ -537,30 +513,30 @@ public struct UtilitiesLayout: Codable, Equatable, Sendable {
         toggleBlocks.contains(kind)
     }
 
-    /// For the gallery: not a second Wi-Fi switch.
+    /// Fuer die Galerie: ein zweiter WLAN-Schalter nicht.
     public func canAdd(_ kind: UtilitiesToggleKind) -> Bool {
         toggleBlocks.canAdd(kind)
     }
 
-    /// What the panel shows, top to bottom. The quick-toggles card without
-    /// a single button drops out - an empty card with a heading would look
-    /// like a bug.
+    /// Was das Panel zeigt, von oben nach unten. Die Schnellschalter-Karte
+    /// ohne einen einzigen Knopf faellt weg - eine leere Karte mit
+    /// Ueberschrift saehe aus wie ein Fehler.
     public var visibleCards: [UtilitiesCardKind] {
         cards.filter { $0.enabled && ($0.kind != .quickToggles || !toggles.isEmpty) }.map(\.kind)
     }
 
-    /// The buttons in rows of `QuickToggles.columns`; the last one may be
-    /// shorter.
+    /// Die Knoepfe in Reihen zu `QuickToggles.columns`; die letzte darf
+    /// kuerzer sein.
     public var toggleRows: [[UtilitiesToggleEntry]] {
         stride(from: 0, to: toggles.count, by: QuickToggles.columns).map {
             Array(toggles[$0..<min($0 + QuickToggles.columns, toggles.count)])
         }
     }
 
-    /// Height of the panel in points - computed purely from the layout, not
-    /// measured. That way no state (a long device name, Keep Awake on) can
-    /// change it, and the panel knows its size before it has ever drawn.
-    /// The view holds every card to exactly this height.
+    /// Hoehe des Panels in Punkten - allein aus der Anordnung gerechnet,
+    /// nicht gemessen. So kann kein Zustand (langer Geraetename, Wach halten
+    /// an) sie aendern, und das Panel kennt seine Groesse, bevor es je
+    /// gezeichnet hat. Die Ansicht haelt jede Karte auf genau diese Hoehe.
     public var panelHeight: Double {
         let heights = visibleCards.map { UtilitiesMetrics.cardHeight($0, toggleRows: toggleRows.count) }
         guard !heights.isEmpty else { return 2 * UtilitiesMetrics.padding + UtilitiesMetrics.emptyCardHeight }
@@ -568,29 +544,29 @@ public struct UtilitiesLayout: Codable, Equatable, Sendable {
             + Double(heights.count - 1) * UtilitiesMetrics.spacing
     }
 
-    // MARK: Changing cards
+    // MARK: Karten aendern
 
     public mutating func setCard(_ kind: UtilitiesCardKind, enabled: Bool) {
         guard let index = cards.firstIndex(where: { $0.kind == kind }) else { return }
         cards[index].enabled = enabled
     }
 
-    /// Like SwiftUI's `onMove` (destination counted before the move).
+    /// Wie SwiftUIs `onMove` (Ziel vor dem Verschieben gezaehlt).
     public mutating func moveCards(fromOffsets source: IndexSet, toOffset destination: Int) {
         cards.move(fromOffsets: source, toOffset: destination)
     }
 
-    /// One spot up (-1) or down (+1); nothing at the edge.
+    /// Eine Stelle nach oben (-1) oder unten (+1); am Rand nichts.
     public mutating func moveCard(_ kind: UtilitiesCardKind, by step: Int) {
         guard let index = cards.firstIndex(where: { $0.kind == kind }), cards.indices.contains(index + step) else { return }
         cards.swapAt(index, index + step)
     }
 
-    // MARK: Changing buttons
+    // MARK: Knoepfe aendern
 
-    /// New button, appended at the end without `index` (as in Apple's
-    /// Control Center). Returns its identifier; `nil` if it may only exist
-    /// once and is already there.
+    /// Neuer Knopf, ohne `index` hinten angehaengt (wie in Apples
+    /// Kontrollzentrum). Gibt seine Kennung zurueck; `nil`, wenn es ihn nur
+    /// einmal geben darf und er schon da ist.
     @discardableResult
     public mutating func add(_ toggle: UtilitiesToggle, at index: Int? = nil) -> String? {
         toggleBlocks.add(UtilitiesToggleEntry(toggle: toggle), at: index ?? toggles.count)
@@ -605,7 +581,7 @@ public struct UtilitiesLayout: Codable, Equatable, Sendable {
         toggleBlocks.remove(id: id)
     }
 
-    /// Different options for a button; the kind stays the same.
+    /// Andere Optionen fuer einen Knopf; die Art bleibt.
     public mutating func update(toggle id: String, to toggle: UtilitiesToggle) {
         toggleBlocks.update(id: id, to: UtilitiesToggleEntry(id: id, toggle: toggle))
     }
@@ -614,67 +590,73 @@ public struct UtilitiesLayout: Codable, Equatable, Sendable {
         toggleBlocks.move(fromOffsets: source, toOffset: destination)
     }
 
-    /// One spot forward (-1) or back (+1); nothing at the edge.
+    /// Eine Stelle nach vorne (-1) oder hinten (+1); am Rand nichts.
     public mutating func moveToggle(_ id: String, by step: Int) {
         toggleBlocks.move(id: id, by: step)
     }
 
-    /// While dragging in the grid: the dragged button takes the spot of the
-    /// one the pointer is currently over; everything in between shifts by
-    /// one. That way it visibly moves along while dragging.
+    /// Beim Ziehen im Raster: der gezogene Knopf nimmt den Platz dessen ein,
+    /// ueber dem der Zeiger gerade ist; alles dazwischen rueckt eins weiter.
+    /// So wandert er beim Ziehen sichtbar mit.
     public mutating func moveToggle(_ id: String, onto target: String) {
         toggleBlocks.move(id: id, onto: target)
     }
 
-    // MARK: Rules
+    // MARK: Regeln
 
-    /// Every card exactly once (the first one counts); if one is missing -
-    /// a file from an older version with fewer cards, or one of the newer
-    /// ones nobody has turned on yet -, it is appended at the end, with
-    /// that kind's own default (`defaultEnabledWhenMissing`).
+    /// Jede Karte genau einmal (die erste zaehlt); fehlt eine - Datei aus
+    /// einer aelteren Fassung mit weniger Karten -, kommt sie eingeschaltet
+    /// ans Ende.
     static func normalizedCards(_ list: [UtilitiesCardEntry]) -> [UtilitiesCardEntry] {
         var seen = Set<UtilitiesCardKind>()
         var result = list.filter { seen.insert($0.kind).inserted }
         for kind in UtilitiesCardKind.allCases where !seen.contains(kind) {
-            result.append(UtilitiesCardEntry(kind, enabled: kind.defaultEnabledWhenMissing))
+            result.append(UtilitiesCardEntry(kind))
         }
         return result
     }
 }
 
-// MARK: - Metrics
+// MARK: - Masse
 
-/// The panel's dimensions, measured on the fixed panel before the
-/// building-kit (visual test 14.09.: 430 x 426, every card the same height
-/// in every state). The view sets every card to exactly this height;
-/// `panelHeight` computes with it. If a card changes, this number has to
-/// change too.
+/// Die Masse des Panels, am festen Panel vor dem Baukasten abgemessen
+/// (Bildprobe 14.09.: 430 x 426, jede Karte in jedem Zustand gleich hoch).
+/// Die Ansicht setzt jede Karte auf genau diese Hoehe; `panelHeight` rechnet
+/// damit. Aendert man eine Karte, muss die Zahl hier mit.
 public enum UtilitiesMetrics {
-    /// Caelestia: 430 wide, 16 margin, 12 between cards.
+    /// Caelestia: 430 breit, 16 Rand, 12 zwischen den Karten.
     public static let width = 430.0
     public static let padding = 16.0
     public static let spacing = 12.0
-    /// Inner margin of every card.
+    /// Innenrand jeder Karte.
     public static let cardPadding = 14.0
 
-    /// 40pt symbol chip plus inner margin.
+    /// 40er Symbol-Chip plus Innenrand.
     public static let keepAwakeHeight = 68.0
-    /// Heading 17, 10, slider row 32, 10, device buttons 44, plus inner margin.
+    /// Ueberschrift 17, 10, Regler-Zeile 32, 10, Geraeteknoepfe 44, plus Innenrand.
     public static let audioHeight = 141.0
-    /// Heading "Quick Toggles" (14 pt, one line).
+    /// Ueberschrift "Quick Toggles" (14 pt, eine Zeile).
     public static let toggleTitleHeight = 17.0
     public static let toggleTitleSpacing = 12.0
     public static let toggleHeight = 48.0
     public static let toggleRowSpacing = 8.0
-    /// Notice when nothing is shown: one line like "Keep Awake".
+    /// Hinweis, wenn nichts eingeblendet ist: eine Zeile wie "Keep Awake".
     public static let emptyCardHeight = 68.0
-    /// Heading 17, 10, slider row 32, plus inner margin - the sound card
-    /// without its device buttons. "Not available" stands in the heading.
-    public static let brightnessHeight = 87.0
-    /// 48pt cover, plus inner margin: one row, no second line needed.
-    public static let nowPlayingHeight = 76.0
-    /// 48pt ring, plus inner margin: one row like the now-playing card.
-    public static let timerHeight = 76.0
+    public static let headerHeight = 17.0
+    public static let headerSpacing = 10.0
+    public static let sensorTileHeight = 50.0
+    public static let listRowHeight = 30.0
+    public static let listRowSpacing = 6.0
+    public static let driveRows = 3
+    public static let mixerRows = 4
+
+    public static var sensorsHeight: Double { 2 * cardPadding + headerHeight + headerSpacing + sensorTileHeight }
+    public static var drivesHeight: Double { listCardHeight(rows: driveRows) }
+    public static var mixerHeight: Double { listCardHeight(rows: mixerRows) }
+
+    public static func listCardHeight(rows: Int) -> Double {
+        2 * cardPadding + headerHeight + headerSpacing + Double(rows) * listRowHeight + Double(rows - 1) * listRowSpacing
+    }
 
     public static func toggleCardHeight(rows: Int) -> Double {
         let rows = max(rows, 1)
@@ -687,17 +669,17 @@ public enum UtilitiesMetrics {
         case .keepAwake: keepAwakeHeight
         case .audio: audioHeight
         case .quickToggles: toggleCardHeight(rows: toggleRows)
-        case .brightness: brightnessHeight
-        case .nowPlaying: nowPlayingHeight
-        case .timer: timerHeight
+        case .sensors: sensorsHeight
+        case .drives: drivesHeight
+        case .mixer: mixerHeight
         }
     }
 }
 
-// MARK: - Presets
+// MARK: - Vorlagen
 
-/// Ready-made panels to load in Nexus. "Standard" is the default and
-/// exactly the panel before the building-kit.
+/// Fertige Panels zum Laden in Nexus. "Standard" ist die Vorgabe und genau
+/// das Panel vor dem Baukasten.
 public enum UtilitiesPreset: String, CaseIterable, Identifiable, Sendable {
     case standard, minimal, audio, everything
 
@@ -738,20 +720,20 @@ public enum UtilitiesPreset: String, CaseIterable, Identifiable, Sendable {
             )
         case .everything:
             UtilitiesLayout(toggles: [
-                .wifi, .microphone, .bluetooth, .darkMode, .nightShift, .mute, .hiddenFiles, .lowPower,
+                .wifi, .microphone, .bluetooth, .darkMode, .nightShift,
                 .screenshot, .showDesktop, .colorPicker, .lockScreen, .displaySleep,
-                .hideApps, .emptyTrash, .missionControl, .launchpad, .airDrop, .settings,
+                .hideApps, .muteOutput, .ejectAll, .sleepNow, .screenSaver, .settings,
             ].map { UtilitiesToggleEntry($0) })
         }
     }
 }
 
-/// For `LayoutPreset`: "Standard" is the default.
+/// Fuer `LayoutPreset`: "Standard" ist die Vorgabe.
 extension UtilitiesPreset: LayoutPreset {
     public static var `default`: UtilitiesPreset { .standard }
 }
 
-// MARK: - Text and look of the new buttons
+// MARK: - Texte und Aussehen der neuen Knoepfe
 
 public enum UtilitiesToggleText {
     public static let cardTitle = String(localized: "Quick Toggles")
@@ -759,25 +741,9 @@ public enum UtilitiesToggleText {
     public static let hideAppsSymbol = "eye.slash.fill"
 }
 
-/// The texts of the brightness card.
-public enum UtilitiesBrightnessText {
-    public static let title = String(localized: "Brightness")
-    public static let unavailable = String(localized: "No display found that supports this")
-
-    /// "45 %", the same spelling as the sound card's level.
-    public static func level(_ value: Float) -> String {
-        String(localized: "\(VolumeGlyphs.percent(value)) %")
-    }
-}
-
-/// The texts of the now-playing card.
-public enum UtilitiesNowPlayingText {
-    public static let title = String(localized: "Now Playing")
-}
-
 extension QuickToggles {
-    /// `appName`: name of the installed app; `nil` = not installed.
-    /// Not clickable without a chosen or installed app.
+    /// `appName`: Name der installierten App; `nil` = nicht installiert.
+    /// Ohne gewaehlte oder installierte App nicht klickbar.
     public static func openApp(_ options: UtilitiesAppOptions, appName: String?) -> QuickToggleLook {
         let symbol = options.symbol.trimmed.nonEmpty ?? UtilitiesAppOptions.fallbackSymbol
         guard !options.bundleID.trimmed.isEmpty else {
@@ -806,7 +772,7 @@ extension QuickToggles {
             return QuickToggleLook(symbol: symbol, active: false, enabled: false, help: String(localized: "No Shortcut Chosen Yet"))
         }
         let title = options.title.trimmed.nonEmpty ?? options.name.trimmed.nonEmpty ?? String(localized: "Shortcut")
-        return QuickToggleLook(symbol: symbol, active: false, enabled: true, help: String(localized: "Run Shortcut \u{201c}\(title)\u{201d}"))
+        return QuickToggleLook(symbol: symbol, active: false, enabled: true, help: String(localized: "Run Shortcut “\(title)”"))
     }
 
     public static let displaySleep = QuickToggleLook(
@@ -814,76 +780,39 @@ extension QuickToggles {
         help: String(localized: "Turn Off Display")
     )
 
+    public static func muteOutput(muted: Bool) -> QuickToggleLook {
+        QuickToggleLook(symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill", active: muted, enabled: true,
+                        help: muted ? String(localized: "Sound Muted") : String(localized: "Mute Sound"))
+    }
+
+    public static func ejectAll(count: Int) -> QuickToggleLook {
+        QuickToggleLook(symbol: "eject.fill", active: false, enabled: count > 0,
+                        help: count > 0 ? String(localized: "Eject \(count) Drives") : String(localized: "No External Drives"))
+    }
+
+    public static let sleepNow = QuickToggleLook(
+        symbol: "powersleep", active: false, enabled: true, help: String(localized: "Sleep Now")
+    )
+
+    public static let screenSaver = QuickToggleLook(
+        symbol: "sparkles.tv", active: false, enabled: true, help: String(localized: "Start Screen Saver")
+    )
+
     public static func hideApps(_ options: UtilitiesHideAppsOptions) -> QuickToggleLook {
         QuickToggleLook(symbol: UtilitiesToggleText.hideAppsSymbol, active: false, enabled: true,
                         help: options.keepFrontmost ? String(localized: "Hide Other Apps") : String(localized: "Hide All Apps"))
     }
-
-    /// `muted == nil`: no default output found (should not really happen -
-    /// there is always some default device - but the panel stays calm
-    /// about it instead of crashing). Lights up like the microphone: "not
-    /// muted" reads as "on".
-    public static func mute(muted: Bool?, settable: Bool) -> QuickToggleLook {
-        guard let muted else {
-            return QuickToggleLook(symbol: "speaker.slash.fill", active: false, enabled: false, help: String(localized: "No Output"))
-        }
-        let state = muted ? String(localized: "Output Muted") : String(localized: "Output On")
-        return QuickToggleLook(
-            symbol: muted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-            active: !muted, enabled: settable,
-            help: settable ? state : state + String(localized: " (not switchable)")
-        )
-    }
-
-    /// `nil`: not read yet.
-    public static func hiddenFiles(on: Bool?) -> QuickToggleLook {
-        switch on {
-        case true?: QuickToggleLook(symbol: "eye.fill", active: true, enabled: true, help: String(localized: "Hidden Files Shown"))
-        case false?: QuickToggleLook(symbol: "eye.fill", active: false, enabled: true, help: String(localized: "Hidden Files Not Shown"))
-        case nil: QuickToggleLook(symbol: "eye.fill", active: false, enabled: false, help: String(localized: "Hidden Files"))
-        }
-    }
-
-    /// Always readable (`ProcessInfo`), hence no `nil` case, unlike Night
-    /// Shift and the like.
-    public static func lowPower(on: Bool) -> QuickToggleLook {
-        QuickToggleLook(symbol: "leaf.fill", active: on, enabled: true,
-                        help: on ? String(localized: "Low Power Mode On") : String(localized: "Low Power Mode Off"))
-    }
-
-    /// The two-step "empty trash": the first click only arms it (red,
-    /// "Empty?"), the second within a few seconds actually empties it -
-    /// see `UtilitiesModel.emptyTrash`. `danger` on `QuickToggleLook` picks
-    /// the red look instead of the accent color while armed.
-    public static func emptyTrash(armed: Bool) -> QuickToggleLook {
-        QuickToggleLook(symbol: armed ? "trash.slash.fill" : "trash.fill", active: armed, enabled: true,
-                        help: armed ? String(localized: "Click Again to Empty the Trash") : String(localized: "Empty Trash"),
-                        danger: armed)
-    }
-
-    public static let missionControl = QuickToggleLook(
-        symbol: "square.stack.3d.up.fill", active: false, enabled: true, help: String(localized: "Mission Control")
-    )
-
-    public static let launchpad = QuickToggleLook(
-        symbol: "square.grid.3x3.fill", active: false, enabled: true, help: String(localized: "Launchpad")
-    )
-
-    public static let airDrop = QuickToggleLook(
-        symbol: "wave.3.right.circle.fill", active: false, enabled: true, help: String(localized: "AirDrop")
-    )
 }
 
 // MARK: - Links
 
 public enum UtilitiesLink {
-    /// From the input field to an address:
-    /// - with a scheme (https:, mailto:, x-apple.systempreferences: ...) as
-    ///   entered; http(s) needs a host.
-    /// - without a scheme, but with a dot or "localhost" ("example.com",
-    ///   "localhost:8080"): https:// prepended - the way one usually types
-    ///   addresses.
-    /// - empty, with whitespace, or otherwise unrecognizable: `nil`.
+    /// Aus dem Eingabefeld eine Adresse:
+    /// - mit Schema (https:, mailto:, x-apple.systempreferences: ...) wie
+    ///   eingegeben; http(s) braucht einen Host.
+    /// - ohne Schema, aber mit Punkt oder "localhost" ("example.com",
+    ///   "localhost:8080"): https:// davor - so tippt man Adressen.
+    /// - leer, mit Leerzeichen oder sonst nichts Erkennbares: `nil`.
     public static func url(from input: String) -> URL? {
         let text = input.trimmed
         guard !text.isEmpty, !text.contains(where: \.isWhitespace) else { return nil }
@@ -900,8 +829,8 @@ public enum UtilitiesLink {
         return url
     }
 
-    /// Short form for tooltips: without scheme, without "www." and without
-    /// a trailing slash ("example.com/docs"). Other schemes shown in full.
+    /// Kurz fuer Tooltips: ohne Schema, ohne "www." und ohne Schraegstrich
+    /// am Ende ("example.com/docs"). Andere Schemata ganz.
     public static func displayText(_ url: URL) -> String {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
               var host = url.host()
@@ -911,9 +840,9 @@ public enum UtilitiesLink {
         return path.isEmpty || path == "/" ? host : host + (path.hasSuffix("/") ? String(path.dropLast()) : path)
     }
 
-    /// Scheme per RFC 3986 (letter, then letters, digits, + . -) before the
-    /// first colon - unless what follows is digits only: that is
-    /// "host:port" without a scheme.
+    /// Schema nach RFC 3986 (Buchstabe, dann Buchstaben, Ziffern, + . -) vor
+    /// dem ersten Doppelpunkt - ausser danach kommen nur Ziffern: das ist
+    /// "host:port" ohne Schema.
     private static func scheme(of text: String) -> String? {
         guard let colon = text.firstIndex(of: ":") else { return nil }
         let head = text[..<colon]
@@ -926,9 +855,9 @@ public enum UtilitiesLink {
     }
 }
 
-// MARK: - Shortcuts
+// MARK: - Kurzbefehle
 
-/// An entry from `shortcuts list --show-identifiers`.
+/// Ein Eintrag aus `shortcuts list --show-identifiers`.
 public struct UtilitiesShortcut: Equatable, Sendable, Identifiable {
     public var name: String
     public var identifier: String
@@ -941,18 +870,17 @@ public struct UtilitiesShortcut: Equatable, Sendable, Identifiable {
     }
 }
 
-/// Apple's Shortcuts via the bundled tool /usr/bin/shortcuts: public, no
-/// permission dialog, and the only way to e.g. toggle a Focus ("Do Not
-/// Disturb") without private interfaces.
+/// Apples Kurzbefehle ueber das mitgelieferte Werkzeug /usr/bin/shortcuts:
+/// oeffentlich, ohne Freigabe-Dialog, und der einzige Weg, z. B. einen
+/// Fokus ("Nicht stoeren") zu schalten, ohne private Schnittstellen.
 public enum UtilitiesShortcuts {
     public static let tool = "/usr/bin/shortcuts"
     public static let listArguments = ["list", "--show-identifiers"]
 
-    /// Every line "Name (IDENTIFIER)" - the identifier is a UUID in
-    /// parentheses at the end of the line (measured 14.09., macOS 26.6).
-    /// Names may themselves contain parentheses, hence read from the back.
-    /// Lines without an identifier: just the name. Sorted by name as in the
-    /// Shortcuts app.
+    /// Jede Zeile "Name (KENNUNG)" - die Kennung ist eine UUID in Klammern
+    /// am Zeilenende (gemessen 14.09., macOS 26.6). Namen duerfen selbst
+    /// Klammern enthalten, deshalb von hinten. Zeilen ohne Kennung: nur der
+    /// Name. Sortiert nach Namen wie in der Kurzbefehle-App.
     public static func parse(_ output: String) -> [UtilitiesShortcut] {
         output.split(whereSeparator: \.isNewline).compactMap { raw -> UtilitiesShortcut? in
             let line = String(raw).trimmed
@@ -960,7 +888,7 @@ public enum UtilitiesShortcuts {
             if line.hasSuffix(")"), let open = line.lastIndex(of: "(") {
                 let candidate = String(line[line.index(after: open)..<line.index(before: line.endIndex)])
                 if UUID(uuidString: candidate) != nil {
-                    // Just an identifier without a name: nothing one could pick.
+                    // Nur eine Kennung ohne Namen: nichts, was man waehlen koennte.
                     let name = String(line[..<open]).trimmed
                     return name.isEmpty ? nil : UtilitiesShortcut(name: name, identifier: candidate)
                 }
@@ -970,8 +898,8 @@ public enum UtilitiesShortcuts {
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    /// Arguments for `shortcuts run`: prefer the identifier (survives
-    /// renaming), otherwise the name. `nil`: nothing chosen.
+    /// Argumente fuer `shortcuts run`: lieber die Kennung (ueberlebt
+    /// Umbenennen), sonst der Name. `nil`: nichts gewaehlt.
     public static func runArguments(_ options: UtilitiesShortcutOptions) -> [String]? {
         if let id = options.identifier.trimmed.nonEmpty { return ["run", id] }
         if let name = options.name.trimmed.nonEmpty { return ["run", name] }
@@ -980,7 +908,7 @@ public enum UtilitiesShortcuts {
 }
 
 extension ToastText {
-    /// `shortcuts run` ended with an error (shortcut deleted, cancelled).
+    /// `shortcuts run` endete mit Fehler (Kurzbefehl geloescht, abgebrochen).
     public static func shortcutFailed(_ name: String) -> Content {
         Content(title: String(localized: "Shortcut Failed"),
                 message: name.trimmed.nonEmpty ?? String(localized: "Unknown Shortcut"),
@@ -988,12 +916,12 @@ extension ToastText {
     }
 }
 
-// MARK: - Hiding apps
+// MARK: - Apps ausblenden
 
 public enum UtilitiesHideApps {
-    /// Which app gets hidden: only regular apps (with a Dock icon), never
-    /// the shell itself - otherwise the bar and panels would disappear -,
-    /// and not the frontmost one when `keepFrontmost` is set.
+    /// Welche App ausgeblendet wird: nur normale Apps (mit Dock-Symbol),
+    /// nie die Shell selbst - sonst verschwaenden Leiste und Panels -, und
+    /// bei `keepFrontmost` nicht die vordere.
     public static func shouldHide(pid: Int32, isRegular: Bool, ownPID: Int32, frontmostPID: Int32?,
                                   keepFrontmost: Bool) -> Bool {
         guard isRegular, pid != ownPID else { return false }
@@ -1001,10 +929,10 @@ public enum UtilitiesHideApps {
     }
 }
 
-// MARK: - Symbols
+// MARK: - Symbole
 
-/// The small selection in Nexus for custom buttons. Every one of these
-/// exists on macOS 26 (the visual test checks it); a custom name also works.
+/// Die kleine Auswahl in Nexus fuer eigene Knoepfe. Jedes davon gibt es auf
+/// macOS 26 (Bildprobe prueft es); ein eigener Name geht zusaetzlich.
 public enum UtilitiesSymbols {
     public static let choices: [String] = [
         "app.fill", "link", "globe", "square.2.layers.3d.fill", "star.fill", "heart.fill", "bolt.fill",
@@ -1017,7 +945,7 @@ public enum UtilitiesSymbols {
     ]
 }
 
-// MARK: - Helpers
+// MARK: - Hilfen
 
 private extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }

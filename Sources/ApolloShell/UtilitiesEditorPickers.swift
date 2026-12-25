@@ -1,15 +1,15 @@
 import ApolloShellCore
 import SwiftUI
 
-// The two small pick dialogs behind a button's options
-// (UtilitiesEditorOptions.swift): the symbol and the shortcut.
+// Die zwei kleinen Ausw-Dialoge hinter den Optionen eines Knopfs
+// (UtilitiesEditorOptions.swift): das Symbol und der Kurzbefehl.
 
-// MARK: - Choose symbol
+// MARK: - Symbol waehlen
 
-/// The small symbol picker: "automatic", the list from
-/// `UtilitiesSymbols` (only the ones that exist on this macOS) and a field
-/// for any other SF Symbol name - which is only accepted once it
-/// actually exists.
+/// Die kleine Symbolauswahl: "automatisch", die Liste aus
+/// `UtilitiesSymbols` (nur die, die es auf diesem macOS gibt) und ein Feld
+/// fuer jeden anderen SF-Symbol-Namen - der wird erst angenommen, wenn es
+/// ihn gibt.
 struct UtilitiesSymbolPicker: View {
     let current: String
     let automatic: String
@@ -26,13 +26,11 @@ struct UtilitiesSymbolPicker: View {
                         .opacity(current.isEmpty ? 1 : 0)
                     Text(automatic)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            // `Grid` instead of `LazyVGrid`: the lazy version estimated its height
-            // at over 1000 pt (screenshot 14.09.) - the popover would have gotten
-            // that tall. 48 symbols can be drawn without laziness too.
+            // `Grid` statt `LazyVGrid`: die faule Fassung schaetzte ihre Hoehe
+            // auf ueber 1000 pt (Bildprobe 14.09.) - das Popover waere so
+            // hoch geworden. 48 Symbole zeichnet man auch ohne Faulheit.
             let symbols = UtilitiesSymbols.choices.filter(UtilitiesSymbolCheck.exists)
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 ForEach(Array(stride(from: 0, to: symbols.count, by: Self.columns)), id: \.self) { start in
@@ -78,19 +76,19 @@ struct UtilitiesSymbolPicker: View {
     }
 }
 
-// MARK: - Choose shortcut
+// MARK: - Kurzbefehl waehlen
 
-/// The user's shortcuts with search. Reads only the list on open
-/// (`UtilitiesShortcutCatalog`); nothing here actually runs.
+/// Die Kurzbefehle des Benutzers mit Suche. Liest beim Oeffnen nur die Liste
+/// (`UtilitiesShortcutCatalog`); ausgefuehrt wird hier nichts.
 struct UtilitiesShortcutPicker: View {
     let current: UtilitiesShortcutOptions
     let onPick: (UtilitiesShortcut) -> Void
     let onCancel: () -> Void
     @State private var query = ""
-    /// `nil`: still being read.
+    /// `nil`: wird noch gelesen.
     @State private var shortcuts: [UtilitiesShortcut]?
 
-    /// `shortcuts` given (screenshot test): no loading.
+    /// `shortcuts` vorgegeben (Bildprobe): kein Einlesen.
     init(current: UtilitiesShortcutOptions, shortcuts: [UtilitiesShortcut]? = nil,
          onPick: @escaping (UtilitiesShortcut) -> Void, onCancel: @escaping () -> Void) {
         self.current = current
@@ -110,13 +108,13 @@ struct UtilitiesShortcutPicker: View {
     }
 
     var body: some View {
-        SearchSheet(title: "Choose Shortcut", subtitle: "From the Shortcuts app. It only runs when clicked in the panel.",
+        NexusSearchSheet(title: "Choose Shortcut", subtitle: "From the Shortcuts app. It only runs when clicked in the panel.",
                          searchPrompt: "Search Shortcuts", query: $query, onCancel: onCancel) {
             if shortcuts == nil {
                 ProgressView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if results.isEmpty {
-                Text(query.isEmpty ? String(localized: "No Shortcuts Found") : String(localized: "No Match"))
+                Text(query.isEmpty ? String(localized: "Keine Kurzbefehle gefunden") : String(localized: "Kein Treffer"))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {

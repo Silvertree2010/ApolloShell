@@ -9,91 +9,43 @@ import SwiftUI
 /// Which tab the gallery shows. Not `WidgetSurface`: that says where a
 /// widget is at home, and no widget is at home in the sidebar.
 enum GalleryTab: String, CaseIterable, Identifiable {
-    case dashboard, controlCentre, bar
+    case dashboard
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .dashboard: String(localized: "Dashboard")
-        case .controlCentre: String(localized: "Control Centre")
-        // The sidebar and the menu bar: blocks go where the selection is.
-        case .bar: String(localized: "Bar")
         }
     }
 }
 
 /// Payload for dragging a sidebar block out of the gallery.
-enum BarModuleDragPayload {
-    static let prefix = "apolloshell.bar:"
-    static func string(for kind: BarModuleKind) -> String { prefix + kind.rawValue }
-    static func kind(from string: String) -> BarModuleKind? {
-        guard string.hasPrefix(prefix) else { return nil }
-        return BarModuleKind(rawValue: String(string.dropFirst(prefix.count)))
-    }
-}
 
 /// Payload for dragging a quick toggle from the gallery into the control
 /// center panel (target follows in task 5).
-enum UtilitiesToggleDragPayload {
-    static let prefix = "apolloshell.toggle:"
-    static func string(for kind: UtilitiesToggleKind) -> String { prefix + kind.rawValue }
-    static func kind(from string: String) -> UtilitiesToggleKind? {
-        guard string.hasPrefix(prefix) else { return nil }
-        return UtilitiesToggleKind(rawValue: String(string.dropFirst(prefix.count)))
-    }
-}
 
 /// Payload for dragging a control center card out of the gallery.
-enum UtilitiesCardDragPayload {
-    static let prefix = "apolloshell.card:"
-    static func string(for kind: UtilitiesCardKind) -> String { prefix + kind.rawValue }
-    static func kind(from string: String) -> UtilitiesCardKind? {
-        guard string.hasPrefix(prefix) else { return nil }
-        return UtilitiesCardKind(rawValue: String(string.dropFirst(prefix.count)))
-    }
-}
 
 /// Toolbar bottom center: **+** (open/close the gallery), **Cancel**,
 /// **Done**. With unsaved changes and Esc (task 6), a confirmation prompt
 /// briefly takes its place.
 struct EditToolbarView: View {
     @Bindable var editor: ShellEditor
-    @Environment(\.shellStyle) private var style
 
     var body: some View {
-        Group {
-            if editor.pendingCancelConfirmation {
-                cancelConfirmation
-            } else {
-                controls
-            }
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 10)
-        .fixedSize()
-        .animation(.easeOut(duration: 0.15), value: editor.pendingCancelConfirmation)
-    }
-
-    private var controls: some View {
-        HStack(spacing: 14) {
+        EditToolbarShell(confirming: editor.pendingCancelConfirmation,
+                         cancel: { editor.confirmCancel() }, done: { editor.done() },
+                         keep: { editor.dismissCancelConfirmation() }) {
             Button {
                 editor.galleryVisible.toggle()
             } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 15, weight: .semibold))
-                    .frame(width: 34, height: 34)
-                    // The whole circle, not just the plus sign.
-                    .contentShape(Circle())
+                EditPlusLabel()
             }
             .buttonStyle(.plain)
-            .background(.thinMaterial, in: .circle)
-            .help("Add Element")
-            .accessibilityLabel("Add")
+            .help("Add Widget")
+            .accessibilityLabel("Add Widget")
 
-            // Size of the Dashboard (formerly Nexus > Dashboard): the
-            // pinned Dashboard grows and shrinks along with it right away,
-            // it is only saved with "Done".
             HStack(spacing: 8) {
                 Image(systemName: "square.resize")
                     .foregroundStyle(.secondary)
@@ -110,36 +62,6 @@ struct EditToolbarView: View {
             .help("Dashboard size")
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Dashboard size")
-
-            Button("Cancel") {
-                editor.cancel()
-            }
-            .buttonStyle(.bordered)
-
-            Button("Done") {
-                editor.done()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(style.accent)
-        }
-    }
-
-    /// "Discard changes?" - Esc with unsaved changes
-    /// (`ShellEditor.handleEscape`) shows this instead of the three
-    /// buttons above, until a decision is made.
-    private var cancelConfirmation: some View {
-        HStack(spacing: 14) {
-            Text("Discard changes?")
-                .font(.callout.weight(.medium))
-            Button("Keep Editing") {
-                editor.dismissCancelConfirmation()
-            }
-            .buttonStyle(.bordered)
-            Button("Discard", role: .destructive) {
-                editor.confirmCancel()
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
         }
     }
 }
@@ -234,7 +156,7 @@ private struct GalleryCheckbox: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                    .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 Text(title)
                     .font(.callout)
                     .foregroundStyle(.primary)
@@ -298,7 +220,6 @@ struct EditGalleryView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            GallerySurfaceTabs(selection: $editor.galleryTab)
 
             // Only on the dashboard tab: it is the one list that hides
             // something (widgets that are at home somewhere else). The
@@ -342,11 +263,7 @@ struct EditGalleryView: View {
                                                              margin: galleryMargin, tile: galleryTileWidth,
                                                              spacing: gallerySpacing, maximum: galleryMaximumColumns),
                     spacing: gallerySpacing, width: editor.galleryPanelWidth - 2 * galleryMargin) {
-            switch editor.galleryTab {
-            case .dashboard: dashboardTiles
-            case .controlCentre: controlCentreTiles
-            case .bar: barTiles
-            }
+            dashboardTiles
         }
         .padding(.vertical, 4)
     }
@@ -362,45 +279,6 @@ struct EditGalleryView: View {
                 let places = WeatherFavorites.loadLive()
                 if editor.dashboard.addAtFirstFreeSpot(kind, places: places) == nil {
                     show(notice: String(localized: "No room on this page"))
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var controlCentreTiles: some View {
-        ForEach(UtilitiesCardKind.allCases) { kind in
-            let already = editor.utilities?.layout.isEnabled(kind) ?? true
-            EditGalleryTile(symbol: kind.symbol, title: kind.title, detail: nil, tooltip: kind.summary,
-                            payload: UtilitiesCardDragPayload.string(for: kind), isDisabled: already) {
-                editor.setCard(kind, enabled: true)
-            }
-        }
-        ForEach(UtilitiesToggleGroup.allCases) { group in
-            ForEach(group.kinds) { kind in
-                let already = editor.utilities.map { !$0.layout.canAdd(kind) } ?? false
-                EditGalleryTile(symbol: kind.symbol ?? "circle", title: kind.title, detail: nil, tooltip: kind.summary,
-                                payload: UtilitiesToggleDragPayload.string(for: kind), isDisabled: already) {
-                    if editor.addToggle(kind) == nil {
-                        show(notice: String(localized: "Already there"))
-                    }
-                }
-            }
-        }
-    }
-
-    /// Every block of the bars. A click puts it into the zone of the selected
-    /// menu bar block, otherwise into the sidebar (`galleryBarPlace`). A kind
-    /// that may exist only once and is already in that bar stays greyed out,
-    /// like a card that is on.
-    private var barTiles: some View {
-        let place = editor.galleryBarPlace
-        return ForEach(BarModuleKind.allCases) { kind in
-            let already = editor.bar.map { !$0.canAdd(kind, to: place) } ?? false
-            EditGalleryTile(symbol: kind.symbol, title: kind.title, detail: nil, tooltip: kind.summary,
-                            payload: BarModuleDragPayload.string(for: kind), isDisabled: already) {
-                if editor.addBarModule(kind, to: place) == nil {
-                    show(notice: String(localized: "Already there"))
                 }
             }
         }

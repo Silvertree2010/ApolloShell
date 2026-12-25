@@ -1,153 +1,108 @@
 import CoreGraphics
 
-/// How much of the top and left screen edges the shell reserves, in
-/// accessibility coordinates: the menu bar at the top, the sidebar at the
-/// left. No bar sits at the bottom or the right, so those edges are never
-/// reserved. An edge left at 0 is left alone entirely by `WindowClamp`,
-/// rather than pulling in a window that merely happens to sit off-screen
-/// there.
-public struct ReservedInsets: Equatable, Sendable {
-    public var top: CGFloat
-    public var left: CGFloat
-
-    public init(top: CGFloat = 0, left: CGFloat = 0) {
-        self.top = top
-        self.left = left
-    }
-
-    public static let zero = ReservedInsets()
-
-    public var isZero: Bool {
-        top == 0 && left == 0
-    }
-
-    /// The larger reservation per edge. The window watch knows screens by
-    /// `ScreenInfo.key`, which two identical screens share; when their bars
-    /// differ, keeping the larger strip on both never lets a window run
-    /// under a bar (the sidebar alone did the same with its set of keys).
-    public func union(_ other: ReservedInsets) -> ReservedInsets {
-        ReservedInsets(top: max(top, other.top), left: max(left, other.left))
-    }
-}
-
-/// Geometry for the window watch: other apps' windows should not run under
-/// the left bar, just as they do not run under the Dock.
+/// Geometrie fuer die Fensterwache: fremde Fenster sollen nicht unter die
+/// linke Leiste laufen, so wie sie auch nicht unter den Dock laufen.
 ///
-/// macOS knows no interface for reserving screen space (`visibleFrame`
-/// belongs to the Dock and the menu bar alone). The app therefore pushes
-/// windows aside afterwards through the accessibility API; only the plain
-/// arithmetic lives here, so it is testable without windows.
+/// macOS kennt keine Schnittstelle, um Bildschirmplatz zu reservieren (der
+/// `visibleFrame` gehoert allein Dock und Menueleiste). Die App schiebt
+/// Fenster deshalb nachtraeglich per Bedienungshilfen zur Seite; hier steht
+/// nur die reine Rechnung, damit sie ohne Fenster testbar ist.
 ///
-/// All rectangles in ONE coordinate system. The app works in accessibility
-/// coordinates (origin at the top left of the main screen, y downwards),
-/// because window position and size arrive that way. For the nudging itself
-/// the direction of y does not matter: it only changes x and the width.
+/// Alle Rechtecke in EINEM Koordinatensystem. Die App rechnet in
+/// Bedienungshilfen-Koordinaten (Ursprung oben links am Hauptbildschirm, y
+/// nach unten), weil Fensterposition und -groesse dort so ankommen. Fuer das
+/// Zurechtruecken selbst spielt die Richtung von y keine Rolle: es aendert
+/// nur x und Breite.
 public enum WindowClamp {
-    /// Ignore fractions of a point: apps like to round positions to whole
-    /// points, otherwise a window at x = 43.5 would be pushed forever.
+    /// Bruchteile eines Punkts ignorieren: Apps runden Positionen gern auf
+    /// ganze Punkte, sonst wuerde ein Fenster bei x = 43.5 ewig nachgeschoben.
     public static let tolerance: CGFloat = 0.5
 
-    /// A new frame for a window that reaches into the reserved strip at the
-    /// left edge of `screen`, or `nil` when there is nothing to do.
+    /// Neuer Rahmen fuer ein Fenster, das in den reservierten Streifen am
+    /// linken Rand von `screen` ragt, oder `nil`, wenn nichts zu tun ist.
     ///
-    /// Kept as a thin wrapper: the left bar was the first bar the watch grew,
-    /// and its callers and tests should not have to learn `ReservedInsets`
-    /// just to reserve one edge.
+    /// Zwei Faelle, weil sie verschieden entstanden sind:
+    /// - Linke Kante genau am Bildschirmrand: das hat das System oder die App
+    ///   so gelegt (Zoomen, "Fuellen", Kacheln links, Maximieren). Dann bleibt
+    ///   die rechte Kante stehen und das Fenster wird schmaler - so wie diese
+    ///   Befehle mit einem links angedockten Dock rechnen. Sonst wuerde eine
+    ///   linke Kachel in die rechte hineingeschoben.
+    /// - Sonst (von Hand halb daruntergezogen, links ueber den Rand
+    ///   haengend): verschieben und die Groesse behalten. Nur wenn es dabei
+    ///   rechts ueber den Bildschirm hinauslaufen wuerde, schmaler machen -
+    ///   aber nie weiter nach rechts reichen lassen, als es schon reichte.
+    ///
+    /// `minWidth` ist die kleinste Breite, die die App zulaesst (gelernt aus
+    /// einer abgelehnten Verkleinerung, sonst 0). Schmaler wird es nie; dann
+    /// wird eben nur verschoben und das Fenster reicht weiter nach rechts.
+    ///
+    /// Steht die Leiste rechts (`side`), gilt dasselbe gespiegelt; oben und
+    /// unten mit vertauschten Achsen. Dort ist `minWidth` die kleinste Hoehe
+    /// und `window`/`screen` muessen y nach unten zaehlen (Bedienungshilfen).
     public static func clampedFrame(
         window: CGRect,
         screen: CGRect,
         reservedWidth: CGFloat,
-        minWidth: CGFloat = 0
+        side: BarSide = .left,
+        minWidth: CGFloat = 0,
+        edgeGap: CGFloat = 0
     ) -> CGRect? {
-        clampedFrame(
-            window: window,
-            screen: screen,
-            insets: ReservedInsets(left: reservedWidth),
-            minSize: CGSize(width: minWidth, height: 0)
-        )
-    }
-
-    /// A new frame for a window that reaches into the strip reserved at the
-    /// top (menu bar) or the left (sidebar) of the screen, or `nil` when
-    /// there is nothing to do. Both at once work too: a maximised window
-    /// ends up exactly in the free rect below the menu bar and right of the
-    /// sidebar.
-    ///
-    /// Coordinates are accessibility coordinates (origin top left, y
-    /// downwards): `insets.top` therefore limits `minY` just as
-    /// `insets.left` limits `minX`.
-    ///
-    /// Each axis follows the same two-case rule:
-    /// - The window's edge exactly at the screen edge: the system or the
-    ///   app put it there (zoom, "fill", tile, maximise). Then the opposite
-    ///   edge stays put and the window shrinks - the way those commands
-    ///   reckon with a bar docked at that edge. Otherwise a left tile would
-    ///   be pushed into the right one.
-    /// - Otherwise (dragged halfway under it by hand, hanging over the
-    ///   edge): move it and keep the size. Only when it would then run past
-    ///   the opposite screen edge, make it smaller - but never let it reach
-    ///   further than it already did.
-    ///
-    /// `minSize` is the smallest size the app allows (learned from a
-    /// refused shrink, otherwise `.zero`). Neither dimension ever gets
-    /// smaller than that; then the window is only moved and reaches further
-    /// in the direction it was shrinking towards.
-    public static func clampedFrame(
-        window: CGRect,
-        screen: CGRect,
-        insets: ReservedInsets,
-        minSize: CGSize = .zero
-    ) -> CGRect? {
-        guard !insets.isZero, window.width > 0, window.height > 0 else { return nil }
-
-        let x = clampedAxis(
-            windowLow: window.minX, windowHigh: window.maxX,
-            screenLow: screen.minX, screenHigh: screen.maxX,
-            inset: insets.left, minLength: minSize.width
-        )
-        let y = clampedAxis(
-            windowLow: window.minY, windowHigh: window.maxY,
-            screenLow: screen.minY, screenHigh: screen.maxY,
-            inset: insets.top, minLength: minSize.height
-        )
-        guard x != nil || y != nil else { return nil }
-
-        let result = CGRect(
-            x: x?.low ?? window.minX,
-            y: y?.low ?? window.minY,
-            width: x?.length ?? window.width,
-            height: y?.length ?? window.height
-        )
-        return isSameFrame(result, window) ? nil : result
-    }
-
-    /// One axis (x with the sidebar, or y with the menu bar) of
-    /// `clampedFrame`. `nil` when this axis needs no change. An `inset` of 0
-    /// means no bar sits at that edge, so it is never a reason to move or
-    /// shrink the window.
-    private static func clampedAxis(
-        windowLow: CGFloat,
-        windowHigh: CGFloat,
-        screenLow: CGFloat,
-        screenHigh: CGFloat,
-        inset: CGFloat,
-        minLength: CGFloat
-    ) -> (low: CGFloat, length: CGFloat)? {
-        let limit = screenLow + inset
-        guard inset > 0, windowLow < limit - tolerance else { return nil }
-
-        let pinnedLength = windowHigh - limit
-        if abs(windowLow - screenLow) <= tolerance, pinnedLength > 0 {
-            return (limit, max(pinnedLength, minLength))
+        if side.isHorizontal {
+            let t = clampedFrame(window: BarSide.transposed(window), screen: BarSide.transposed(screen),
+                                 reservedWidth: reservedWidth, side: side.vertical, minWidth: minWidth, edgeGap: edgeGap)
+            guard var r = t.map(BarSide.transposed) else { return nil }
+            if side == .bottom {
+                r.origin.y = max(r.minY, min(screen.minY, window.minY))
+                if isSameFrame(r, window) { return nil }
+            }
+            return r
         }
-        let bound = max(screenHigh, windowHigh)
-        return (limit, max(min(windowHigh - windowLow, bound - limit), minLength))
+        if side == .right {
+            let m = clampedFrame(window: BarSide.mirrored(window, in: screen), screen: screen,
+                                 reservedWidth: reservedWidth, minWidth: minWidth, edgeGap: edgeGap)
+            return m.map { BarSide.mirrored($0, in: screen) }
+        }
+        guard reservedWidth > 0, window.width > 0, window.height > 0 else { return nil }
+        let limit = screen.minX + reservedWidth
+        guard window.minX < limit - tolerance else { return nil }
+
+        var result = window
+        result.origin.x = limit
+
+        let gap = window.minX - screen.minX
+        let pinned = gap >= -tolerance && gap <= max(edgeGap, 0) + tolerance
+        let inset = gap > tolerance ? gap : 0
+        let pinnedWidth = window.maxX - limit - inset
+        if pinned, pinnedWidth > 0 {
+            result.origin.x = limit + inset
+            result.size.width = max(pinnedWidth, minWidth)
+        } else {
+            let rightLimit = max(screen.maxX, window.maxX)
+            result.size.width = max(min(window.width, rightLimit - limit), minWidth)
+        }
+        return result
     }
 
-    /// Index of the screen that holds the largest part of the window, or
-    /// `nil` when it lies on none. Only windows of the main screen are
-    /// nudged; one that reaches over with just a corner from a screen to the
-    /// left belongs to that one.
+    public static func area(frame: CGRect, visible: CGRect, side: BarSide, overMenuBar: Bool) -> CGRect {
+        var minX = frame.minX, maxX = frame.maxX, minY = frame.minY, maxY = frame.maxY
+        if !(side == .top && overMenuBar) { maxY = visible.maxY }
+        switch side {
+        case .left: maxX = min(maxX, visible.maxX)
+        case .right: minX = max(minX, visible.minX)
+        case .top: minY = max(minY, visible.minY)
+        case .bottom: break
+        }
+        return CGRect(x: minX, y: minY, width: max(maxX - minX, 0), height: max(maxY - minY, 0))
+    }
+
+    public static func resizes(_ target: CGRect, from current: CGRect) -> Bool {
+        abs(target.width - current.width) > tolerance || abs(target.height - current.height) > tolerance
+    }
+
+    /// Index des Bildschirms, auf dem der groesste Teil des Fensters liegt,
+    /// oder `nil`, wenn es auf keinem liegt. Nur Fenster des Hauptbildschirms
+    /// werden zurechtgerueckt; eines, das nur mit einem Zipfel von einem
+    /// Bildschirm links daneben herueberragt, gehoert zu jenem.
     public static func dominantScreen(for window: CGRect, among screens: [CGRect]) -> Int? {
         var best: (index: Int, area: CGFloat)?
         for (index, screen) in screens.enumerated() {
@@ -161,32 +116,32 @@ public enum WindowClamp {
         return best?.index
     }
 
-    /// AppKit (origin at the bottom left, y upwards) <-> accessibility
-    /// (origin at the top left of the main screen, y downwards). The mapping
-    /// is its own inverse, hence one function for both directions.
-    /// `primaryHeight` is the height of the screen with the menu bar.
+    /// AppKit (Ursprung unten links, y nach oben) <-> Bedienungshilfen
+    /// (Ursprung oben links am Hauptbildschirm, y nach unten). Die Abbildung
+    /// ist ihre eigene Umkehrung, deshalb eine Funktion fuer beide Richtungen.
+    /// `primaryHeight` ist die Hoehe des Bildschirms mit der Menueleiste.
     public static func flipped(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    /// Equal but for rounding.
+    /// Gleich bis auf Rundung.
     public static func isSameFrame(_ a: CGRect, _ b: CGRect) -> Bool {
         abs(a.minX - b.minX) <= tolerance && abs(a.minY - b.minY) <= tolerance
             && abs(a.width - b.width) <= tolerance && abs(a.height - b.height) <= tolerance
     }
 }
 
-/// Remembers per window what the watch did last, so it does not lock itself
-/// into a loop with an app or with itself.
+/// Merkt sich pro Fenster, was die Wache zuletzt getan hat, damit sie sich
+/// nicht mit einer App oder mit sich selbst in eine Schleife verbeisst.
 ///
-/// - Echo: our own move sets off "moved" notifications again. When the window
-///   still stands exactly where it stood after the last intervention, nobody
-///   moved it - do nothing. What is stored is the frame READ afterwards, not
-///   the wanted one: an app that only half gives in (a minimum width, say)
-///   should not be nudged over and over.
-/// - Resistance: some apps put their window straight back. More than
-///   `maxAttempts` interventions within `period` seconds, then quiet until
-///   the deadline has passed.
+/// - Echo: Das eigene Verschieben loest wieder "bewegt"-Meldungen aus. Steht
+///   das Fenster noch genau dort, wo es nach dem letzten Eingriff stand, hat
+///   es niemand bewegt - nichts tun. Gespeichert wird der danach GELESENE
+///   Rahmen, nicht der gewuenschte: eine App, die nur halb nachgibt (z.B.
+///   Mindestbreite), soll nicht immer wieder angestossen werden.
+/// - Gegenwehr: Manche Apps legen ihr Fenster sofort zurueck. Mehr als
+///   `maxAttempts` Eingriffe innerhalb von `period` Sekunden, dann Ruhe, bis
+///   die Frist abgelaufen ist.
 public struct ClampLedger<Key: Hashable> {
     public var maxAttempts: Int
     public var period: Double
@@ -199,26 +154,26 @@ public struct ClampLedger<Key: Hashable> {
         self.period = period
     }
 
-    /// May the window (with this current frame) be touched right now?
-    /// `now` in seconds on any monotonically rising clock.
+    /// Darf das Fenster (mit diesem aktuellen Rahmen) jetzt angefasst werden?
+    /// `now` in Sekunden auf einer beliebigen, monoton steigenden Uhr.
     public mutating func shouldClamp(_ key: Key, current: CGRect, now: Double) -> Bool {
         if let last = lastFrames[key], WindowClamp.isSameFrame(last, current) {
             return false
         }
-        // Throw away expired attempts; do not store empty entries in the
-        // first place, otherwise the book grows with every window ever seen.
+        // Abgelaufene Versuche wegwerfen; leere Eintraege gar nicht erst
+        // speichern, sonst waechst das Buch mit jedem je gesehenen Fenster.
         let recent = (attempts[key] ?? []).filter { now - $0 < period }
         attempts[key] = recent.isEmpty ? nil : recent
         return recent.count < maxAttempts
     }
 
-    /// After an intervention: remember the frame read afterwards.
+    /// Nach einem Eingriff: den danach gelesenen Rahmen merken.
     public mutating func record(_ key: Key, result: CGRect, now: Double) {
         lastFrames[key] = result
         attempts[key, default: []].append(now)
     }
 
-    /// Window closed or app ended.
+    /// Fenster geschlossen oder App beendet.
     public mutating func forget(_ key: Key) {
         lastFrames[key] = nil
         attempts[key] = nil
@@ -229,6 +184,6 @@ public struct ClampLedger<Key: Hashable> {
         for key in attempts.keys where predicate(key) { attempts[key] = nil }
     }
 
-    /// How many windows are remembered right now (for tests and the log).
+    /// Wie viele Fenster gerade gemerkt sind (fuer Tests und das Log).
     public var count: Int { Set(lastFrames.keys).union(attempts.keys).count }
 }

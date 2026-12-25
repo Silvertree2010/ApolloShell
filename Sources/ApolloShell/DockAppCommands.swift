@@ -4,23 +4,21 @@ import ApplicationServices
 import CoreGraphics
 import SwiftUI
 
-/// The app's commands from its menu bar, see `DockCommandFilter`.
+/// Befehle der App aus ihrer Menueleiste, siehe `DockCommandFilter`.
 enum DockAppCommands {
     struct Command {
         let title: String
         let kind: DockCommandKind
         let element: AXUIElement
-        /// Plain ⌘N (`DockCommandFilter.isNewWindow`).
-        var isNewWindow = false
     }
 
-    /// The app's commands for the Dock menu: new windows and the
-    /// settings.
+    /// Die Befehle der App fuers Dock-Menue: neue Fenster und die
+    /// Einstellungen.
     ///
-    /// Two menus of the menu bar are read - the app menu (where the
-    /// settings live) and the first one after it (File, where the
-    /// new windows are). What counts as an entry is decided by `DockCommandFilter`
-    /// by keyboard shortcut, and only then by text.
+    /// Gelesen werden zwei Menues der Menueleiste - das App-Menue (dort
+    /// stehen die Einstellungen) und das erste danach (File/Ablage, dort die
+    /// neuen Fenster). Was ein Eintrag ist, entscheidet `DockCommandFilter`
+    /// am Tastenkuerzel und erst dann am Text.
     @MainActor
     static func commands(pid: pid_t) -> [Command] {
         guard AXIsProcessTrusted() else { return [] }
@@ -30,7 +28,7 @@ enum DockAppCommands {
               CFGetTypeID(barValue) == AXUIElementGetTypeID()
         else { return [] }
         let bar = unsafeDowncast(barValue, to: AXUIElement.self)
-        // 0 = Apple menu, 1 = app menu, 2 = File (kitty: Shell).
+        // 0 = Apple-Menue, 1 = App-Menue, 2 = File/Ablage (kitty: Shell).
         let menus = AX.elements(bar, kAXChildrenAttribute)
         var commands: [Command] = []
         var seen: Set<String> = []
@@ -38,35 +36,41 @@ enum DockAppCommands {
             guard let menu = AX.elements(menus[index], kAXChildrenAttribute).first else { continue }
             let items = AX.elements(menu, kAXChildrenAttribute)
             for item in items {
-                // Terminal keeps its ⌘N one level down ("New Window ▸
-                // Basic"): look into a "New …" submenu for the plain one.
-                if let title = AX.string(item, kAXTitleAttribute), DockCommandFilter.isNewCommand(title),
-                   let submenu = AX.elements(item, kAXChildrenAttribute).first {
-                    for child in AX.elements(submenu, kAXChildrenAttribute)
-                    where DockCommandFilter.isNewWindow(shortcut(of: child)) {
-                        let childTitle = AX.string(child, kAXTitleAttribute) ?? title
-                        if seen.insert(childTitle).inserted {
-                            commands.append(Command(title: childTitle, kind: .newItem, element: child, isNewWindow: true))
-                        }
-                    }
-                    continue
-                }
-                let keys = shortcut(of: item)
                 guard let title = AX.string(item, kAXTitleAttribute),
                       (AX.copy(item, kAXEnabledAttribute) as? NSNumber)?.boolValue ?? false,
-                      let kind = DockCommandFilter.kind(title: title, shortcut: keys),
+                      let kind = DockCommandFilter.kind(title: title, shortcut: shortcut(of: item)),
                       seen.insert(title).inserted
                 else { continue }
-                commands.append(Command(title: title, kind: kind, element: item,
-                                        isNewWindow: DockCommandFilter.isNewWindow(keys)))
+                commands.append(Command(title: title, kind: kind, element: item))
             }
         }
-        // New windows first, then settings - like in Apple's Dock menu,
-        // where the app's commands appear in this order.
+        // Erst die neuen Fenster, dann die Einstellungen - wie im Dock-Menue
+        // von Apple, wo die Befehle der App in dieser Reihenfolge stehen.
         return commands.filter { $0.kind == .newItem } + commands.filter { $0.kind == .settings }
     }
 
-    /// The keyboard shortcut of a menu item, `nil` if it has none.
+    @MainActor
+    static func plainNewWindow(pid: pid_t) -> Command? {
+        guard AXIsProcessTrusted() else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.3)
+        guard let v = AX.copy(app, kAXMenuBarAttribute), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
+        let menus = AX.elements(unsafeDowncast(v, to: AXUIElement.self), kAXChildrenAttribute)
+        for i in [1, 2] where menus.count > i {
+            guard let menu = AX.elements(menus[i], kAXChildrenAttribute).first else { continue }
+            for item in AX.elements(menu, kAXChildrenAttribute) {
+                let sub = AX.elements(item, kAXChildrenAttribute).first
+                for x in sub.map({ AX.elements($0, kAXChildrenAttribute) }) ?? [item] {
+                    guard let k = shortcut(of: x), k.modifiers == 0, k.character.uppercased() == "N",
+                          (AX.copy(x, kAXEnabledAttribute) as? NSNumber)?.boolValue ?? false else { continue }
+                    return Command(title: AX.string(x, kAXTitleAttribute) ?? "", kind: .newItem, element: x)
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Das Tastenkuerzel eines Menuepunkts, `nil` wenn er keines hat.
     @MainActor
     private static func shortcut(of item: AXUIElement) -> MenuShortcut? {
         guard let character = AX.string(item, kAXMenuItemCmdCharAttribute), !character.isEmpty else { return nil }
@@ -74,8 +78,8 @@ enum DockAppCommands {
         return MenuShortcut(character: character, modifiers: modifiers)
     }
 
-    /// App to the front, then select the menu item - like through its
-    /// menu bar, so the new window ends up on the current desktop.
+    /// App nach vorne, dann den Menuepunkt auswaehlen - wie ueber ihre
+    /// Menueleiste, das neue Fenster kommt also auf dem aktuellen Schreibtisch.
     @MainActor
     static func press(_ command: Command, of app: NSRunningApplication) {
         app.activate()

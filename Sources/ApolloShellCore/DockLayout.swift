@@ -1,6 +1,6 @@
 import Foundation
 
-/// A slot in the bar's Dock.
+/// Ein Platz im Dock der Leiste.
 public struct DockSlot: Equatable, Sendable {
     public var bundleID: String
     public var pinned: Bool
@@ -13,15 +13,15 @@ public struct DockSlot: Equatable, Sendable {
     }
 }
 
-/// Order for the Dock in the bar, like Apple's Dock: pinned apps
-/// first in their order, then the remaining running ones in
-/// launch order. Every app only once (some run multiple times).
+/// Reihenfolge fuer das Dock in der Leiste, wie bei Apples Dock: erst die
+/// angehefteten Apps in ihrer Reihenfolge, dann die uebrigen laufenden in
+/// Startreihenfolge. Jede App nur einmal (manche laufen mehrfach).
 public enum DockLayout {
-    /// `isAvailable`: does the app still exist? Pinned but deleted apps
-    /// drop out instead of staying as an empty icon. `hidden`: never
-    /// show, even if it is running (Finder is always running but should be gone).
-    /// `alwaysRunning`: always show a dot - the file manager, like Finder in
-    /// Apple's Dock, which always has one there (e.g. ForkLift).
+    /// `isAvailable`: gibt es die App noch? Angeheftete, aber geloeschte Apps
+    /// fallen weg, statt als leeres Symbol stehen zu bleiben. `hidden`: nie
+    /// zeigen, auch wenn sie laeuft (Finder laeuft immer, soll aber weg).
+    /// `alwaysRunning`: Punkt immer zeigen - der Dateimanager wie Finder im
+    /// Apple-Dock, der dort immer einen hat (z. B. ForkLift).
     public static func slots(pinned: [String], running: [String], hidden: Set<String> = [],
                              alwaysRunning: Set<String> = [],
                              isAvailable: (String) -> Bool) -> [DockSlot] {

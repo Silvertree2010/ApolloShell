@@ -1,25 +1,25 @@
 import Foundation
 
-/// What the emblem in the middle of the session menu is reacting to.
+/// Worauf das Emblem in der Mitte des Sitzungsmenues gerade reagiert.
 ///
-/// The emblem is a small planet in the accent color with a moon circling it on
-/// a tilted orbit. Every reaction is only a different motion of the same
-/// figure.
+/// Das Emblem ist ein kleiner Planet in der Akzentfarbe, um den ein Mond auf
+/// einer geneigten Bahn kreist. Jede Reaktion ist nur eine andere Bewegung
+/// derselben Figur.
 public enum EmblemReaction: String, CaseIterable, Sendable {
-    /// The menu opens: the planet grows, the moon swings in quickly and
-    /// settles at the resting speed.
+    /// Menue geht auf: der Planet waechst an, der Mond schwingt schnell ein
+    /// und pendelt sich auf die Ruhegeschwindigkeit ein.
     case greet
-    /// At rest: a slow orbit, the glow of the planet breathes.
+    /// Ruhe: langsamer Umlauf, der Schein des Planeten atmet.
     case idle
-    /// Sleep: the night side draws in, stars appear, the moon slows down and
-    /// comes to a stop.
+    /// Ruhezustand: die Nachtseite zieht auf, Sterne erscheinen, der Mond
+    /// wird langsamer und bleibt stehen.
     case sleep
-    /// Shut down and restart: one quick lap, the planet bounces.
+    /// Ausschalten und Neustart: eine schnelle Runde, der Planet federt.
     case farewell
-    /// Log out: the orbit wobbles, three dots on the planet are thinking.
+    /// Abmelden: die Bahn kippelt, drei Punkte auf dem Planeten denken nach.
     case think
 
-    /// The reaction to the button under the mouse or the keyboard selection.
+    /// Reaktion auf den Knopf unter der Maus oder die Tastatur-Auswahl.
     public static func reacting(to action: SessionAction?) -> EmblemReaction {
         switch action {
         case nil: .idle
@@ -29,13 +29,13 @@ public enum EmblemReaction: String, CaseIterable, Sendable {
         }
     }
 
-    /// What stays after a one-off motion, as long as `action` is active.
+    /// Was nach einer Einmal-Bewegung bleibt, solange `action` aktiv ist.
     public static func resting(for action: SessionAction?) -> EmblemReaction {
         let reaction = reacting(to: action)
         return reaction.isOneShot ? .idle : reaction
     }
 
-    /// The length of the one-off motions in seconds; `nil` for loops.
+    /// Dauer der Einmal-Bewegungen in Sekunden; `nil` fuer Schleifen.
     public var duration: Double? {
         switch self {
         case .greet: EmblemPose.greetDuration
@@ -47,61 +47,61 @@ public enum EmblemReaction: String, CaseIterable, Sendable {
     public var isOneShot: Bool { duration != nil }
 }
 
-/// A snapshot of the emblem. Plain numbers, the drawing happens in the app.
+/// Eine Momentaufnahme des Emblems. Reine Zahlen, gezeichnet wird in der App.
 public struct EmblemPose: Equatable, Sendable {
-    /// The position of the moon on the orbit in radians. `sin > 0`: in front
-    /// of the planet, otherwise behind it.
+    /// Position des Mondes auf der Bahn im Bogenmass. `sin > 0`: vor dem
+    /// Planeten, sonst dahinter.
     public var moonAngle: Double
-    /// The angular speed in rad/s; from about twice the resting speed on, the
-    /// moon draws a trail.
+    /// Winkelgeschwindigkeit in rad/s; ab etwa dem Doppelten der Ruhe zieht
+    /// der Mond eine Spur.
     public var moonSpeed: Double = EmblemPose.idleSpeed
     public var moonOpacity: Double = 1
     public var orbitOpacity: Double = 1
-    /// The extra tilt of the orbit in degrees (the wobble while thinking).
+    /// Zusaetzliche Neigung der Bahn in Grad (Kippeln beim Nachdenken).
     public var orbitTilt: Double = 0
     public var planetScale: Double = 1
-    /// The strength of the glow around the planet, 0...1.
+    /// Staerke des Scheins um den Planeten, 0...1.
     public var glow: Double = EmblemPose.restGlow
-    /// 0 = fully lit, 1 = only a crescent left.
+    /// 0 = voll beleuchtet, 1 = nur noch eine Sichel.
     public var night: Double = 0
-    /// The brightness of the three stars, 0...1.
+    /// Helligkeit der drei Sterne, 0...1.
     public var stars: [Double] = [0, 0, 0]
-    /// The opacity of the three thinking dots, 0...1.
+    /// Deckkraft der drei Denk-Punkte, 0...1.
     public var dots: [Double] = [0, 0, 0]
-    /// The one-off motion has arrived at its end.
+    /// Einmal-Bewegung am Ende angekommen.
     public var finished = false
 
     public init(moonAngle: Double) {
         self.moonAngle = moonAngle
     }
 
-    // MARK: - Constants
+    // MARK: - Konstanten
 
-    /// One orbit in nine seconds: visible, but calm.
+    /// Ein Umlauf in neun Sekunden: sichtbar, aber ruhig.
     public static let idleSpeed = 2 * Double.pi / 9
     public static let restGlow = 0.45
-    /// In sleep only a breath; more gives a pale halo on a light ground.
+    /// Im Schlaf nur ein Hauch; mehr gibt auf hellem Grund einen blassen Hof.
     static let sleepGlow = 0.04
     public static let greetDuration = 1.4
     public static let farewellDuration = 1.1
-    /// This is how long the moon takes to come to a stop in sleep.
+    /// So lange braucht der Mond im Ruhezustand bis zum Stillstand.
     public static let sleepSettle = 2.6
-    /// Down to here the moon slows while thinking.
+    /// Bis hierhin bremst der Mond beim Nachdenken ab.
     static let thinkSettle = 0.8
     static let thinkSpeedFactor = 0.3
     static let wobbleDegrees = 7.0
     static let wobblePeriod = 2.8
     static let dotPeriod = 1.2
 
-    // MARK: - Motion
+    // MARK: - Bewegung
 
-    /// The pose `time` seconds after the reaction began, with the moon at
-    /// `startAngle` at the start. Every reaction but the opening begins in the
-    /// resting pose, so that a switch only changes the motion, not the figure.
+    /// Pose `time` Sekunden nach Beginn der Reaktion, mit dem Mond anfangs
+    /// bei `startAngle`. Alle Reaktionen ausser dem Oeffnen beginnen in der
+    /// Ruhepose, damit ein Wechsel nur die Bewegung aendert, nicht die Figur.
     public static func at(_ reaction: EmblemReaction, time: Double, startAngle: Double) -> EmblemPose {
         let t = max(0, time)
         var pose = EmblemPose(moonAngle: angle(reaction, t, startAngle))
-        // A central difference; before t = 0 the pose stands, hence one-sided.
+        // Mittlere Ableitung; vor t = 0 steht die Pose, deshalb einseitig.
         let h = 0.01
         pose.moonSpeed = (angle(reaction, t + h, startAngle) - angle(reaction, max(0, t - h), startAngle))
             / (t + h - max(0, t - h))
@@ -120,7 +120,7 @@ public struct EmblemPose: Equatable, Sendable {
             pose.finished = t >= greetDuration
 
         case .farewell:
-            // Press in first, then overshoot slightly and come back.
+            // Erst eindruecken, dann leicht ueberschiessen und zurueck.
             let dip = t < 0.35 ? sin(.pi * t / 0.35) : 0
             let rebound = t >= 0.35 ? sin(.pi * clamp01((t - 0.35) / 0.55)) : 0
             pose.planetScale = 1 - 0.1 * dip + 0.04 * rebound
@@ -146,7 +146,7 @@ public struct EmblemPose: Equatable, Sendable {
             pose.orbitTilt = wobbleDegrees * sin(2 * .pi * t / wobblePeriod) * ramp
             pose.glow = restGlow + 0.08 * sin(2 * .pi * t / dotPeriod) * ramp
             pose.dots = (0..<3).map { i in
-                // The dots light up one after another, as while typing.
+                // Die Punkte leuchten nacheinander auf, wie beim Tippen.
                 var phase = (t / dotPeriod - Double(i) * 0.16).truncatingRemainder(dividingBy: 1)
                 if phase < 0 { phase += 1 }
                 return ramp * (0.35 + 0.65 * max(0, sin(2 * .pi * phase)))
@@ -155,8 +155,8 @@ public struct EmblemPose: Equatable, Sendable {
         return pose
     }
 
-    /// A standing pose for "reduce motion": the same statement, no motion, the
-    /// moon always in the same place.
+    /// Stehende Pose fuer "Bewegung reduzieren": gleiche Aussage, keine
+    /// Bewegung, der Mond immer an derselben Stelle.
     public static func still(_ reaction: EmblemReaction) -> EmblemPose {
         var pose = EmblemPose(moonAngle: EmblemTimeline.restAngle)
         pose.moonSpeed = 0
@@ -176,21 +176,21 @@ public struct EmblemPose: Equatable, Sendable {
         return pose
     }
 
-    /// The moon position; continuous and without a kink at every change of
-    /// reaction, because every reaction begins at the resting speed (and the
-    /// one-off motions end at it).
+    /// Mondposition; stetig und ohne Knick an jedem Reaktionswechsel, weil
+    /// jede Reaktion mit Ruhegeschwindigkeit beginnt (und die Einmal-
+    /// Bewegungen mit ihr enden).
     static func angle(_ reaction: EmblemReaction, _ t: Double, _ start: Double) -> Double {
         let w = idleSpeed
         switch reaction {
         case .idle:
             return start + w * t
         case .greet:
-            // One and a quarter extra laps that run out gently.
+            // Eineinviertel Extrarunden, die sanft auslaufen.
             return start + w * t + 2 * .pi * 1.25 * easeOutCubic(clamp01(t / greetDuration))
         case .farewell:
             return start + w * t + 2 * .pi * easeInOutCubic(clamp01(t / farewellDuration))
         case .sleep:
-            // Slow evenly down to a standstill.
+            // Gleichmaessig bis zum Stillstand abbremsen.
             let p = clamp01(t / sleepSettle)
             return start + w * sleepSettle / 2 * (1 - (1 - p) * (1 - p))
         case .think:
@@ -200,7 +200,7 @@ public struct EmblemPose: Equatable, Sendable {
         }
     }
 
-    // MARK: - Curves
+    // MARK: - Kurven
 
     static func clamp01(_ x: Double) -> Double { min(max(x, 0), 1) }
     static func easeOutCubic(_ x: Double) -> Double { 1 - pow(1 - x, 3) }
@@ -209,14 +209,14 @@ public struct EmblemPose: Equatable, Sendable {
     }
     static func easeInOutSine(_ x: Double) -> Double { (1 - cos(.pi * x)) / 2 }
 
-    /// The curve the menu comes in with: cubic-bezier(0.38, 1.21, 0.22, 1),
-    /// slightly overshooting.
+    /// Die Kurve, mit der das Menue hereinfaehrt: cubic-bezier(0.38, 1.21,
+    /// 0.22, 1), leicht ueberschiessend.
     static func menuCurve(_ x: Double) -> Double {
         let curve = MotionCurve.spatial
         return cubicBezier(x, curve.x1, curve.y1, curve.x2, curve.y2)
     }
 
-    /// y(x) of a CSS bezier curve; x out of the curve parameter through Newton.
+    /// y(x) einer CSS-Bezierkurve; x per Newton aus dem Kurvenparameter.
     static func cubicBezier(_ x: Double, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> Double {
         func coordinate(_ s: Double, _ a: Double, _ b: Double) -> Double {
             3 * (1 - s) * (1 - s) * s * a + 3 * (1 - s) * s * s * b + s * s * s
@@ -235,16 +235,16 @@ public struct EmblemPose: Equatable, Sendable {
     }
 }
 
-/// The running reaction together with its start time. On a switch the new
-/// reaction takes over the current moon position, so the moon does not jump.
+/// Die laufende Reaktion samt Startzeit. Beim Wechsel uebernimmt die neue
+/// Reaktion die aktuelle Mondposition, damit der Mond nicht springt.
 public struct EmblemTimeline: Equatable, Sendable {
-    /// This is where the moon stands without motion: to the right of the
-    /// planet, just in front of it on the orbit.
+    /// Hier steht der Mond ohne Bewegung: rechts neben dem Planeten, knapp
+    /// vor ihm auf der Bahn.
     public static let restAngle = 0.12 * Double.pi
 
     public private(set) var reaction: EmblemReaction
     public private(set) var startAngle: Double
-    /// Seconds, on any time base (the app takes timeIntervalSinceReferenceDate).
+    /// Sekunden, Zeitbasis frei (die App nimmt timeIntervalSinceReferenceDate).
     public private(set) var startTime: Double
 
     public init(_ reaction: EmblemReaction, at time: Double, angle: Double = EmblemTimeline.restAngle) {
@@ -259,7 +259,7 @@ public struct EmblemTimeline: Equatable, Sendable {
 
     public var still: EmblemPose { EmblemPose.still(reaction) }
 
-    /// Switches to `next`; the same reaction goes on undisturbed.
+    /// Wechselt zu `next`; dieselbe Reaktion laeuft ungestoert weiter.
     public mutating func show(_ next: EmblemReaction, at time: Double) {
         guard next != reaction else { return }
         let angle = pose(at: time).moonAngle.truncatingRemainder(dividingBy: 2 * .pi)

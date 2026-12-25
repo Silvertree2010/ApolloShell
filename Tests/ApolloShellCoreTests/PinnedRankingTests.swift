@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Pinned apps")
+@Suite("Pinned Apps")
 struct PinnedRankingTests {
     let ranker = AppRanker()
     let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
@@ -11,7 +11,7 @@ struct PinnedRankingTests {
         AppEntry(name: name, url: URL(fileURLWithPath: "/Applications/\(name).app"), bundleID: "id.\(name)")
     }
 
-    @Test("without search text, pins are on top, in exactly their order")
+    @Test("ohne Suchtext stehen Pins oben, genau in ihrer Reihenfolge")
     func pinnedFirstInGivenOrder() {
         let apps = ["Affinity", "Blender", "Terminal", "Vivaldi", "Zed"].map(app)
         var stats = UsageStats()
@@ -21,15 +21,15 @@ struct PinnedRankingTests {
         #expect(names == ["Zed", "Affinity", "Terminal", "Blender", "Vivaldi"])
     }
 
-    @Test("Pins that no longer exist are skipped")
+    @Test("Pins, die es nicht (mehr) gibt, werden uebersprungen")
     func missingPinsAreIgnored() {
         let apps = ["Blender", "Zed"].map(app)
-        let names = ranker.rank(apps, query: "", usage: UsageStats(), pinned: ["id.DoesNotExist", "id.Zed"], now: now)
+        let names = ranker.rank(apps, query: "", usage: UsageStats(), pinned: ["id.Gibtsnicht", "id.Zed"], now: now)
             .map(\.name)
         #expect(names == ["Zed", "Blender"])
     }
 
-    @Test("a duplicate pin appears only once, in the first position")
+    @Test("doppelter Pin erscheint nur einmal, an der ersten Stelle")
     func duplicatePinsOnce() {
         let apps = ["Blender", "Zed"].map(app)
         let names = ranker.rank(apps, query: "", usage: UsageStats(), pinned: ["id.Zed", "id.Blender", "id.Zed"], now: now)
@@ -37,7 +37,7 @@ struct PinnedRankingTests {
         #expect(names == ["Zed", "Blender"])
     }
 
-    @Test("pins have no special role while searching")
+    @Test("beim Suchen haben Pins keine Sonderrolle")
     func pinsIgnoredWhileSearching() {
         let apps = ["Firefox", "Zed"].map(app)
         let names = ranker.rank(apps, query: "fire", usage: UsageStats(), pinned: ["id.Zed"], now: now)

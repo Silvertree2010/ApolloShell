@@ -47,7 +47,7 @@ final class MarketplaceStore {
 
     init(themeStore: ThemeStore) {
         self.themeStore = themeStore
-        client = MarketplaceClient(baseURL: Self.baseURL, session: MarketplaceKeychain.load())
+        client = MarketplaceClient(baseURL: Self.baseURL, session: MarketplaceSession.load())
         installed = MarketInstallIndex.load(from: indexURL)
     }
 
@@ -199,7 +199,7 @@ final class MarketplaceStore {
         signIn = .starting
         do {
             let result = try await client.signIn(gitHubToken: gitHubToken)
-            MarketplaceKeychain.save(result.session)
+            MarketplaceSession.save(result.session)
             client.session = result.session
             user = result.user
             signIn = .idle
@@ -225,7 +225,7 @@ final class MarketplaceStore {
     }
 
     private func forgetSession() {
-        MarketplaceKeychain.delete()
+        MarketplaceSession.delete()
         client.session = nil
         user = nil
         mine = []

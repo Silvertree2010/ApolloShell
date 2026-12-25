@@ -33,11 +33,11 @@ final class TWMController {
         didSet { onRunningChange(engine != nil) }
     }
 
-    /// What the bars cover per screen key (`ScreenInfo.key`), from the
+    /// What the bars cover per display, from the
     /// sidebar. Set by the AppDelegate on every change.
-    private var barReserved: [String: ReservedInsets] = [:]
+    private var barReserved: [CGDirectDisplayID: ReservedInsets] = [:]
 
-    func setReserved(_ reserved: [String: ReservedInsets]) {
+    func setReserved(_ reserved: [CGDirectDisplayID: ReservedInsets]) {
         guard reserved != barReserved else { return }
         barReserved = reserved
         guard let engine else { return }
@@ -49,9 +49,9 @@ final class TWMController {
     private func reservedByDisplay() -> [String: NSEdgeInsets] {
         var result: [String: NSEdgeInsets] = [:]
         for screen in ShellScreens.current() {
-            guard let insets = barReserved[screen.info.key],
+            guard let insets = barReserved[screen.displayID],
                   let uuid = ShellScreens.uuid(of: screen.displayID) else { continue }
-            result[uuid] = NSEdgeInsets(top: insets.top, left: insets.left, bottom: 0, right: 0)
+            result[uuid] = NSEdgeInsets(top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right)
         }
         return result
     }
@@ -60,7 +60,7 @@ final class TWMController {
         self.settings = settings
         self.layoutFile = layoutFile
         observation = Task { [weak self, settings] in
-            for await twm in Observations({ settings.settings.twm }) {
+            for await twm in Observations({ settings.settings.twm }).distinct() {
                 self?.apply(twm)
             }
         }

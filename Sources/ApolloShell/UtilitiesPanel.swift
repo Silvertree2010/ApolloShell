@@ -3,162 +3,98 @@ import ApolloShellCore
 import Observation
 import SwiftUI
 
-/// Utilities panel at the bottom right (Caelestia: modules/utilities in the
-/// bottom right corner). Opens with SUPER+U, through the symbol in the bar
-/// and, as in Caelestia, when the mouse hits the edge at the bottom right -
-/// only not right in the corner, which macOS takes as a hot corner for the
-/// quick note out of the box (`EdgeHoverArea.cornerGap`).
+/// Utilities-Panel unten rechts (Caelestia: modules/utilities in der Ecke
+/// rechts unten). Oeffnet per SUPER+U, ueber das Symbol in der Leiste und
+/// wie bei Caelestia, wenn die Maus unten rechts an den Rand stoesst - nur
+/// nicht ganz in der Ecke, wenn macOS dort eine aktive Ecke hat (`HotCorners`).
 ///
-/// Cards and quick toggles come out of the control centre's arrangement
-/// (settings.utilities.layout). Every change takes hold right away: the panel
-/// draws the new arrangement and takes the height `UtilitiesLayout.panelHeight`
-/// works out for it.
+/// Karten und Schnellschalter kommen aus Nexus > Schnellaktionen
+/// (settings.utilities.layout). Jede Aenderung gilt sofort: das Panel
+/// zeichnet die neue Anordnung und nimmt die Hoehe an, die
+/// `UtilitiesLayout.panelHeight` dafuer rechnet.
 @MainActor
 final class UtilitiesPanel {
-    private let settings: ShellSettingsStore
-    /// Only asked whether the edit mode runs: that one still shows the panel
-    /// when it is switched off.
-    private weak var editor: ShellEditor?
-    private let model: UtilitiesModel
-    /// Now Playing: the adapter process only runs while the panel is open,
-    /// the same way `Dashboard.swift` runs its own instance.
-    private let media = MediaModel()
+    let model: UtilitiesModel
     private let state: UtilitiesLayoutState
     private let drawer: EdgeDrawer<UtilitiesPanelView>
     private var observation: Task<Void, Never>?
-    private var editingObservation: Task<Void, Never>?
+    private var hoverObservation: Task<Void, Never>?
     private var lidObservation: Task<Void, Never>?
-    /// Follows the on/off switch in the Nexus panel.
-    private var enabledObservation: Task<Void, Never>?
-    /// Open or closed - the toasts then move up out of the way
-    /// (Caelestia hangs them on `utilities.top`).
+    /// Auf oder zu - die Kurzmeldungen weichen dann nach oben aus
+    /// (Caelestia haengt sie an `utilities.top`).
     var onVisibilityChange: (_ open: Bool) -> Void = { _ in }
-    /// The new height after a change in Nexus - for the toasts that sit above
-    /// the panel.
+    /// Neue Hoehe nach einer Aenderung in Nexus - fuer die Kurzmeldungen,
+    /// die ueber dem Panel sitzen.
     var onHeightChange: (_ height: CGFloat) -> Void = { _ in }
-    /// Settings button: open Nexus.
+    /// Einstellungs-Knopf: Nexus oeffnen.
     var onOpenSettings: () -> Void = {}
-    /// Show a toast (the color picker: "Color Copied"). LauncherApp sets it as
-    /// soon as the toaster exists - that comes about after the panel, because
-    /// its window needs the panel height.
+    /// Kurzmeldung zeigen (Farbpipette: "Color Copied"). Setzt LauncherApp,
+    /// sobald es den Toaster gibt - der entsteht erst nach dem Panel, weil
+    /// sein Fenster die Panelhoehe braucht.
     var onToast: (ToastText.Content) -> Void = { _ in }
 
-    /// The visible height of the panel.
+    /// Sichtbare Hoehe des Panels.
     var height: CGFloat { drawer.size.height }
-    /// The frame of the open panel (edit mode: the toolbar and the gallery get
-    /// out of its way when they would cover it otherwise).
-    var openFrame: NSRect? { drawer.openFrame }
-    #if DEBUG
-    var debugLevel: Int? { drawer.debugLevel }
-    var debugWindow: NSWindow { drawer.debugWindow }
-    func debugClose() { drawer.close() }
-    /// `point` measured from the top edge of the window.
-    func debugClick(fromTop point: CGPoint) {
-        let height = drawer.debugWindowHeight
-        drawer.debugClick(atWindowPoint: NSPoint(x: point.x, y: height - point.y))
-    }
-    var debugFrames: String { drawer.debugFrames }
-    var debugWindowHeight: CGFloat { drawer.debugWindowHeight }
-    func debugRelayout() { drawer.debugRelayout() }
-    #endif
 
-    /// `model`: for image samples a preview model that reads nothing and
-    /// switches nothing; otherwise the real one. `editor`: the global edit
-    /// mode (task 5) - the panel pins itself while an editing session runs and
-    /// shows the working copy instead of the saved arrangement.
-    /// Anordnung.
-    init(settings: ShellSettingsStore, editor: ShellEditor, model injected: UtilitiesModel? = nil) {
+    /// `model`: fuer Bildproben ein Vorschau-Modell, das nichts liest und
+    /// nichts schaltet; sonst das echte.
+    private let settings: ShellSettingsStore
+
+    init(settings: ShellSettingsStore, model injected: UtilitiesModel? = nil) {
         self.settings = settings
-        self.editor = editor
         model = injected ?? UtilitiesModel(lidAllowed: { settings.settings.keepAwake.lidClosed })
         let layout = settings.settings.utilities.layout
         state = UtilitiesLayoutState(layout: layout)
-        let view = UtilitiesPanelView(model: model, state: state, media: media, editor: editor)
-        // The height is worked out, not measured: every card has a fixed
-        // height (UtilitiesMetrics) and the view sticks to it. No state (a
-        // long device name, Keep Awake on) changes it.
+        let view = UtilitiesPanelView(model: model, state: state)
+        // Hoehe gerechnet, nicht gemessen: jede Karte hat eine feste Hoehe
+        // (UtilitiesMetrics), die Ansicht haelt sich daran. Kein Zustand
+        // (langer Geraetename, Wach halten an) aendert sie.
         drawer = EdgeDrawer(edge: .bottomRight, size: Self.size(for: layout), cornerRadius: 25, rootView: view)
-        drawer.opensOnHover = true
         drawer.onOpen = { [weak self] in
-            self?.model.start()
-            self?.media.start()
+            self?.model.acquire()
             self?.onVisibilityChange(true)
         }
         drawer.onClose = { [weak self] in
-            self?.model.stop()
-            self?.media.stop()
+            self?.model.release()
             self?.onVisibilityChange(false)
+            if QAEdit.shared.isOn { QAEdit.shared.done() }
         }
-        // Close the panel on purpose, then open Nexus. Do not wait for it to
-        // close itself on the focus change: that hangs on the order in which
-        // macOS switches the windows.
+        // Panel ausdruecklich zu, dann Nexus auf. Nicht darauf warten, dass
+        // es sich beim Fokuswechsel selbst schliesst: das haengt an der
+        // Reihenfolge, in der macOS die Fenster umschaltet.
         model.onOpenSettings = { [weak self] in
             self?.drawer.close()
             self?.onOpenSettings()
         }
-        // Actions that need the screen or the keyboard (screenshot, desktop,
-        // color picker, lock, apps, links): only once the panel is fully
-        // gone.
+        // Aktionen, die den Bildschirm oder die Tastatur brauchen
+        // (Bildschirmfoto, Schreibtisch, Pipette, Sperren, Apps, Links):
+        // erst wenn das Panel ganz weg ist.
         model.closePanel = { [weak self] then in
             self?.drawer.close(then: then)
         }
         model.onToast = { [weak self] content in
             self?.onToast(content)
         }
-        // Delivers the current value first (the same, so nothing to do), then
-        // every change out of Nexus. Lives as long as the app.
+        // Liefert zuerst den aktuellen Wert (gleich, also nichts zu tun),
+        // danach jede Aenderung aus Nexus. Lebt so lange wie die App.
         observation = Task { [weak self, settings] in
-            for await layout in Observations({ settings.settings.utilities.layout }) {
+            for await layout in Observations({ settings.settings.utilities.layout }).distinct() {
                 self?.apply(layout)
             }
         }
-        // "With the lid closed too" in Nexus: takes hold right away, in
-        // the middle of "Keep Awake" too. The first value comes on the start.
+        // "Also With the Lid Closed" in Nexus: gilt sofort, auch mitten
+        // in "Keep Awake". Der erste Wert kommt beim Start (dann ist es aus).
+        hoverObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.shown }).distinct() {
+                guard let self else { return }
+                self.drawer.opensOnHover = f.utilities && f.utilitiesHover
+                if !f.utilities { self.drawer.close() }
+            }
+        }
         lidObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.keepAwake.lidClosed }) {
+            for await _ in Observations({ settings.settings.keepAwake.lidClosed }).distinct() {
                 self?.model.lidSettingChanged()
             }
-        }
-        // Switched off in the Nexus panel: no hover at the bottom right, no
-        // shortcut, no bar button. The edit mode still shows it.
-        enabledObservation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.features.utilities }) {
-                guard let self else { return }
-                self.drawer.opensOnHover = on
-                if !on, self.editor?.isEditing != true { self.drawer.close() }
-            }
-        }
-        // While an editing session runs (task 5): every change to the working
-        // copy (a card off/on, a button added/removed/moved) fits the window
-        // size right away, exactly as above for the saved arrangement. `nil`
-        // (the editing ends) is caught synchronously by `addEndHandler` below
-        // - there `store.settings` already stands on the end result (see
-        // `ShellEditor.done()`), here it would not yet on the first frame
-        // after "Done".
-        editingObservation = Task { [weak self, editor] in
-            for await layout in Observations({ editor.utilities?.layout }) {
-                guard let layout else { continue }
-                self?.apply(layout)
-            }
-        }
-        // The editing begins: pin the window, switch to the working copy
-        // (already in `editor.utilities`, `begin` calls the listeners only
-        // afterwards), open it if needed - like `Dashboard.editor.onBegin`.
-        editor.addBeginHandler { [weak self, editor] screen in
-            guard let self, let layout = editor.utilities?.layout else { return }
-            let alreadyOpen = drawer.isOpen
-            drawer.isPinned = true
-            apply(layout)
-            if !alreadyOpen { drawer.open(on: screen) }
-        }
-        // The editing ends ("Done" or "Cancel"): unpin, straight back to the
-        // (now current) saved arrangement - do not wait for the async
-        // observation above, which reacts only one turn later and would leave
-        // the window standing at the wrong size for a moment.
-        editor.addEndHandler { [weak self] in
-            guard let self else { return }
-            drawer.isPinned = false
-            apply(settings.settings.utilities.layout)
         }
     }
 
@@ -166,14 +102,12 @@ final class UtilitiesPanel {
         NSSize(width: UtilitiesView.width, height: CGFloat(layout.panelHeight))
     }
 
-    /// Content and frame in the same pass: SwiftUI draws the new arrangement
-    /// in the next frame, and by then the window already has the right size -
-    /// so nothing jumps halfway while it is open. Checks the window size apart
-    /// from the content comparison: while an editing session runs, `drawer.size`
-    /// can be bigger than `state.layout` although both stayed the same (see
-    /// `editingObservation`/`addEndHandler`).
+    /// Inhalt und Rahmen im selben Durchgang: SwiftUI zeichnet die neue
+    /// Anordnung im naechsten Bild, das Fenster hat bis dahin schon die
+    /// passende Groesse - offen springt also nichts halb.
     private func apply(_ layout: UtilitiesLayout) {
-        if layout != state.layout { state.layout = layout }
+        guard layout != state.layout else { return }
+        state.layout = layout
         let size = Self.size(for: layout)
         guard size != drawer.size else { return }
         drawer.resize(to: size)
@@ -181,29 +115,31 @@ final class UtilitiesPanel {
     }
 
     func toggle() {
-        guard settings.settings.features.utilities || editor?.isEditing == true else { return }
+        guard settings.settings.shown.utilities else { return }
         drawer.toggle()
     }
 
-    /// When the app ends: let go of Keep Awake (with the lid closed too)
-    /// cleanly, and do not let the adapter's perl process keep running
-    /// orphaned if the panel is currently open.
-    func shutdown() {
-        model.shutdown()
-        media.stop()
+    /// Beim Beenden der App: Wach halten (auch zugeklappt) sauber loesen.
+    func setEditing(_ on: Bool) {
+        if on, !drawer.isOpen { drawer.open() }
+        drawer.isPinned = on
     }
 
-    /// From `FullscreenMonitor`: these screens are in full screen, and the
-    /// mouse opens nothing at the bottom right there. At the edges of the
-    /// other screens opening by mouse stays.
+    func shutdown() {
+        model.shutdown()
+    }
+
+    /// Von `FullscreenMonitor`: auf diesen Bildschirmen ist Vollbild, dort
+    /// oeffnet die Maus unten rechts nichts. An den Kanten der uebrigen
+    /// Bildschirme bleibt es beim Aufklappen per Maus.
     func setFullscreen(_ screens: Set<CGDirectDisplayID>) {
         drawer.suspendedScreens = screens
     }
 }
 
-/// The arrangement the panel shows right now. A copy of its own instead of
-/// `ShellSettingsStore` straight away: that way the content and the window
-/// frame change in the same call (`UtilitiesPanel.apply`).
+/// Die Anordnung, die das Panel gerade zeigt. Eigene Kopie statt direkt
+/// `ShellSettingsStore`: so aendern sich Inhalt und Fensterrahmen im selben
+/// Aufruf (`UtilitiesPanel.apply`), nicht der Inhalt ein Bild vor dem Rahmen.
 @MainActor
 @Observable
 final class UtilitiesLayoutState {
@@ -214,23 +150,12 @@ final class UtilitiesLayoutState {
     }
 }
 
-/// The root in the edge window: the quiet view with the saved arrangement,
-/// and while an editing session runs (task 5) the working copy in the editing
-/// area (`EditableUtilitiesView`).
+/// Wurzel im Kantenfenster: das Panel mit der aktuellen Anordnung.
 struct UtilitiesPanelView: View {
-    /// The coordinate space of the editing area - only for the self-test.
-    static let rootSpace = "utilitiesRoot"
     let model: UtilitiesModel
     let state: UtilitiesLayoutState
-    let media: MediaModel
-    @Bindable var editor: ShellEditor
 
     var body: some View {
-        if let layout = editor.utilities?.layout {
-            EditableUtilitiesView(editor: editor, layout: layout)
-                .coordinateSpace(name: Self.rootSpace)
-        } else {
-            UtilitiesView(model: model, layout: state.layout, media: media)
-        }
+        UtilitiesView(model: model, layout: state.layout)
     }
 }

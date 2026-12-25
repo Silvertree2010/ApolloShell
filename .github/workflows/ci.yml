@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'release/**']
+    branches: [main, ApolloShell-TWM]
   pull_request:
 
 permissions:
@@ -39,6 +39,9 @@ jobs:
 
       - name: Test
         run: swift test
+
+      - name: Test the window manager
+        run: swift test --package-path TWM
 
       - name: Assemble and verify the app bundle
         run: |

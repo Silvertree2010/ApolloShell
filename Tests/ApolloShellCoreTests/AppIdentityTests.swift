@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("The app id")
+@Suite("App-Kennung")
 struct AppIdentityTests {
-    @Test("The bundle ID in Support/Info.plist is the same as in the code")
+    @Test("Bundle-ID in Support/Info.plist ist dieselbe wie im Code")
     func matchesInfoPlist() throws {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent() // ApolloShellCoreTests
@@ -15,7 +15,7 @@ struct AppIdentityTests {
         #expect(plist["CFBundleIdentifier"] as? String == AppIdentity.bundleID)
     }
 
-    @Test("The log subsystem and the derived ids hang on the bundle ID")
+    @Test("Log-Subsystem und abgeleitete Kennungen haengen an der Bundle-ID")
     func derived() {
         #expect(AppIdentity.logSubsystem == AppIdentity.bundleID)
         #expect(AppIdentity.scoped("bluetooth") == AppIdentity.bundleID + ".bluetooth")

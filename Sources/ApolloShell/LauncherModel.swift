@@ -2,46 +2,39 @@ import AppKit
 import ApolloShellCore
 import Observation
 
-/// State of the list: search text, sorted apps, selection.
 @MainActor
 @Observable
 final class LauncherModel {
     var query = "" {
-        didSet {
-            armed = nil
-            applyFilter()
-        }
+        didSet { applyFilter() }
     }
-    private(set) var results: [LauncherRow] = []
-    /// An action that asks first (log out, restart, shut down) and was chosen
-    /// once: the next Return or click runs it. Any typing disarms it.
-    var armed: LauncherAction?
+    private(set) var results: [LauncherItem] = []
     var selectedIndex = 0
-    /// Counts up on every opening, so the view refocuses the search field
-    /// (onAppear only runs once, the panel stays alive).
     private(set) var openCount = 0
 
-    /// Set from outside: act on a row (start an app, run an action) or
-    /// close the launcher.
-    @ObservationIgnored var onActivate: (LauncherRow) -> Void = { _ in }
+    @ObservationIgnored var onActivate: (LauncherItem) -> Void = { _ in }
     @ObservationIgnored var onClose: () -> Void = {}
-    /// Right-click on a row: the controller builds the menu (the app's own,
-    /// see `AppleDockMenu`) and opens it at this view.
     @ObservationIgnored var onRightClick: (AppEntry, NSView) -> Void = { _, _ in }
-    /// A pinned row dropped onto another pinned row (bundle IDs).
-    @ObservationIgnored var onMovePin: (String, String) -> Void = { _, _ in }
 
     @ObservationIgnored private var all: [AppEntry] = []
     @ObservationIgnored private var usage = UsageStats()
-    private(set) var pinned: [String] = []
+    @ObservationIgnored private var pinned: [String] = []
     @ObservationIgnored private let ranker = AppRanker()
     @ObservationIgnored private var iconCache: [URL: NSImage] = [:]
-    /// The themes for `>theme`: identifier (`nil` = none), title, current.
-    @ObservationIgnored var themes: () -> [(id: String?, title: String, current: Bool)] = { [] }
-    /// Read once per opening, and only when `>wallpaper` asks for them.
-    @ObservationIgnored private var wallpapers: [AppleWallpaper]?
+    @ObservationIgnored private var files: [URL] = []
+    @ObservationIgnored private let search = LauncherFileSearch()
+    @ObservationIgnored let clips: ClipboardHistory
 
-    var selected: LauncherRow? {
+    init(clips: ClipboardHistory = .shared) {
+        self.clips = clips
+        search.onResults = { [weak self] r in
+            guard let self else { return }
+            self.files = r
+            self.applyFilter(keep: true)
+        }
+    }
+
+    var selected: LauncherItem? {
         results.indices.contains(selectedIndex) ? results[selectedIndex] : nil
     }
 
@@ -49,85 +42,98 @@ final class LauncherModel {
         all = apps
         self.usage = usage
         self.pinned = pinned
-        wallpapers = nil
+        files = []
         query = ""
         applyFilter()
         openCount += 1
     }
 
-    /// The pins changed (right click, dragging): sort anew, but keep the
-    /// search text and the selected app.
-    func setPinned(_ ids: [String]) {
-        let selectedID = selected?.id
-        pinned = ids
-        results = rows(for: query)
-        selectedIndex = results.firstIndex { $0.id == selectedID } ?? 0
-    }
-
-    func isPinned(_ app: AppEntry) -> Bool {
-        app.bundleID.map(pinned.contains) ?? false
-    }
-
-    /// Pins can only be dragged while they stand on top as a block - with
-    /// search text the order is the one of the hits.
-    func canDragPin(_ app: AppEntry) -> Bool {
-        query.trimmingCharacters(in: .whitespaces).isEmpty && isPinned(app)
+    func update(_ apps: [AppEntry]) {
+        guard apps != all else { return }
+        all = apps
+        applyFilter()
     }
 
     func moveSelection(by delta: Int) {
         guard !results.isEmpty else { return }
-        selectedIndex = min(max(selectedIndex + delta, 0), results.count - 1)
+        var i = selectedIndex
+        repeat {
+            i += delta
+        } while results.indices.contains(i) && !results[i].selectable
+        if results.indices.contains(i) { selectedIndex = i }
     }
 
     func launchSelected() {
-        if let row = selected { onActivate(row) }
+        if let s = selected, s.selectable { onActivate(s) }
     }
 
     func icon(for app: AppEntry) -> NSImage {
-        if let cached = iconCache[app.url] { return cached }
-        let image = NSWorkspace.shared.icon(forFile: app.url.path)
-        iconCache[app.url] = image
-        return image
+        icon(app.url)
     }
 
-    private func applyFilter() {
-        results = rows(for: query)
-        selectedIndex = 0
-    }
-
-    /// Apps without a prefix; after `>` the action mode (`LauncherQuery`).
-    private func rows(for text: String) -> [LauncherRow] {
-        switch LauncherQuery.parse(text) {
-        case .apps(let query):
-            return ranker.rank(all, query: query, usage: usage, pinned: pinned).map(LauncherRow.app)
-        case .actions(let filter):
-            return LauncherAction.matching(filter).map(LauncherRow.action)
-        case .calculator(let expression):
-            guard !expression.isEmpty else { return [.note(String(localized: "Type a sum, like 2*(3+4)"))] }
-            guard let value = LauncherCalculator.evaluate(expression) else {
-                return [.note(String(localized: "Not a complete sum yet"))]
-            }
-            return [.calculation(result: LauncherCalculator.format(value))]
-        case .theme(let filter):
-            let needle = filter.lowercased()
-            return themes()
-                .filter { needle.isEmpty || $0.title.lowercased().contains(needle) }
-                .map { LauncherRow.theme(id: $0.id, title: $0.title, current: $0.current) }
-        case .wallpaper(let filter):
-            if wallpapers == nil { wallpapers = AppleWallpaper.all() }
-            let needle = filter.lowercased()
-            return (wallpapers ?? [])
-                .filter { needle.isEmpty || $0.name.lowercased().contains(needle) }
-                .map(LauncherRow.wallpaper)
-        }
-    }
-
-    /// A preview of a wallpaper, small and cached like the app icons.
-    func thumbnail(for wallpaper: AppleWallpaper) -> NSImage? {
-        guard let url = wallpaper.thumbnail else { return nil }
+    func icon(_ url: URL) -> NSImage {
         if let cached = iconCache[url] { return cached }
-        let image = NSImage(contentsOf: url)
+        let image = NSWorkspace.shared.icon(forFile: url.path)
         iconCache[url] = image
         return image
+    }
+
+    private func applyFilter(keep: Bool = false) {
+        let prev = selected?.id
+        var r: [LauncherItem] = []
+        switch LauncherMode.parse(query) {
+        case .calc(let e):
+            search.search("")
+            if let v = LauncherCalc.evaluate(e) {
+                r.append(.calc(e, LauncherCalc.format(v)))
+            } else {
+                r.append(.hint(String(localized: "Calculator"), String(localized: "Type an expression, e.g. =12*4+3")))
+            }
+        case .actions(let q):
+            search.search("")
+            r = LauncherAction.matching(q).map(LauncherItem.action)
+            if let st = LauncherActions.store, !q.isEmpty {
+                r += SettingsIndex.actions(q, in: st.settings).map { LauncherItem.setting($0.id) }
+            }
+        case .clipboard(let q):
+            search.search("")
+            let c = clips.items.filter { q.isEmpty || $0.text.localizedStandardContains(q) }
+            r = c.map(LauncherItem.clip)
+            if !ShellFlags.features.clipboardHistory {
+                r.append(.hint(String(localized: "Clipboard"), String(localized: "Clipboard History is off.")))
+            } else if clips.items.isEmpty {
+                r.append(.hint(String(localized: "Clipboard"), String(localized: "Copied text shows up here.")))
+            }
+        case .apps(let q):
+            var fs = false
+            for src in ShellFlags.settings.launcher.sources.active {
+                switch src {
+                case .calc:
+                    if LauncherCalc.looksLikeMath(q), let v = LauncherCalc.evaluate(q) { r.append(.calc(q, LauncherCalc.format(v))) }
+                case .apps:
+                    r += ranker.rank(all, query: q, usage: usage, pinned: pinned).map(LauncherItem.app)
+                case .files:
+                    guard !q.isEmpty else { continue }
+                    fs = true
+                    r += files.map(LauncherItem.file)
+                case .settings:
+                    guard q.count >= 2, let st = LauncherActions.store else { continue }
+                    r += SettingsIndex.actions(q, in: st.settings, limit: 4).map { LauncherItem.setting($0.id) }
+                case .clipboard:
+                    guard q.count >= 2, ShellFlags.features.clipboardHistory else { continue }
+                    r += clips.items.filter { $0.text.localizedStandardContains(q) }.prefix(3).map(LauncherItem.clip)
+                }
+            }
+            if q.isEmpty {
+                r.append(.hint(String(localized: "Tip"), String(localized: "= calculator   > actions   : clipboard")))
+            }
+            search.search(fs ? q : "")
+        }
+        results = r
+        if keep, let prev, let i = r.firstIndex(where: { $0.id == prev }) {
+            selectedIndex = i
+        } else {
+            selectedIndex = r.firstIndex(where: \.selectable) ?? 0
+        }
     }
 }

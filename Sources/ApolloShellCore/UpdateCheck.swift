@@ -1,9 +1,9 @@
 import Foundation
 
-/// The newest release the way GitHub reports it.
+/// Das neueste Release, wie GitHub es meldet.
 public struct ReleaseInfo: Equatable, Sendable {
     public let version: AppVersion
-    /// The page of the release with the notes.
+    /// Seite des Releases mit den Notizen.
     public let page: URL
 
     public init(version: AppVersion, page: URL) {
@@ -12,27 +12,28 @@ public struct ReleaseInfo: Equatable, Sendable {
     }
 }
 
-/// What a check came up with.
+/// Was eine Pruefung ergeben hat.
 public enum UpdateCheckOutcome: Equatable, Sendable {
-    /// The running version is the newest one (or even newer).
+    /// Die laufende Fassung ist die neueste (oder sogar neuer).
     case current
-    /// There is a newer version.
+    /// Es gibt eine neuere Fassung.
     case newer(ReleaseInfo)
-    /// The check did not get through. The text is for the display, not for
-    /// decisions.
+    /// Die Pruefung ist nicht durchgekommen. Der Text ist fuer die Anzeige,
+    /// nicht fuer Entscheidungen.
     case failed(String)
 }
 
-/// Asks GitHub for the newest release.
+/// Fragt GitHub nach dem neuesten Release.
 ///
-/// Used by the Homebrew build, which may not renew itself (see `InstallKind`),
-/// and by the "Check now" button while Sparkle is not in charge. The DMG build
-/// lets Sparkle check - two ways, but only one is active per installation.
+/// Wird von der Homebrew-Fassung benutzt, die sich nicht selbst erneuern darf
+/// (siehe `InstallKind`), und von der Schaltflaeche "Check now", solange
+/// Sparkle nicht zustaendig ist. Die DMG-Fassung laesst Sparkle pruefen -
+/// zwei Wege, aber nur einer ist pro Installation aktiv.
 ///
-/// The network access sits behind `Fetch`, so that the evaluation can be
-/// checked without a network.
+/// Der Netzzugriff steckt hinter `Fetch`, damit die Auswertung ohne Netz
+/// geprueft werden kann.
 public struct UpdateCheck: Sendable {
-    /// Loads the answer for an address.
+    /// Laedt die Antwort zu einer Adresse.
     public typealias Fetch = @Sendable (URL) async throws -> Data
 
     public static let latestReleaseURL =
@@ -46,7 +47,7 @@ public struct UpdateCheck: Sendable {
         self.fetch = fetch
     }
 
-    /// Asks and compares with `current`.
+    /// Fragt nach und vergleicht mit `current`.
     public func run(current: AppVersion?) async -> UpdateCheckOutcome {
         do {
             let data = try await fetch(url)
@@ -60,9 +61,10 @@ public struct UpdateCheck: Sendable {
         }
     }
 
-    /// Reads `tag_name` and `html_url` out of the answer of the GitHub API.
-    /// Drafts and prereleases are passed over: GitHub delivers only finished
-    /// ones under `releases/latest` anyway, but we do not want to rely on that.
+    /// Liest `tag_name` und `html_url` aus der Antwort der GitHub-API.
+    /// Entwuerfe und Vorabfassungen werden uebergangen: GitHub liefert unter
+    /// `releases/latest` ohnehin nur fertige, aber verlassen wollen wir uns
+    /// darauf nicht.
     public static func release(from data: Data) -> ReleaseInfo? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         if object["draft"] as? Bool == true || object["prerelease"] as? Bool == true { return nil }
@@ -72,7 +74,7 @@ public struct UpdateCheck: Sendable {
         return ReleaseInfo(version: version, page: page)
     }
 
-    /// The default: real network access, with the identifier and a short time limit.
+    /// Die Vorgabe: echter Netzzugriff, mit Kennung und kurzem Zeitlimit.
     public static func live(session: URLSession = .shared) -> UpdateCheck {
         UpdateCheck { url in
             var request = URLRequest(url: url, timeoutInterval: 15)

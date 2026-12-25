@@ -1,14 +1,16 @@
 import ApolloShellCore
 import SwiftUI
 
-/// State of the volume display.
+/// Zustand der Lautstaerke-Anzeige.
 @MainActor
 @Observable
 final class OSDModel {
     var volume: Float = 0
     var muted = false
-    /// While the value is changing (and 500 ms after) the handle shows the
-    /// percentage instead of the symbol - like Caelestia.
+    var bright = false
+    var brightness: Float = 0
+    /// Waehrend sich der Wert aendert (und 500 ms danach) zeigt der Griff die
+    /// Prozentzahl statt des Symbols - wie Caelestia.
     var moving = false
     var hovered = false {
         didSet { if hovered != oldValue { onHoverChanged(hovered) } }
@@ -17,18 +19,18 @@ final class OSDModel {
     @ObservationIgnored var onHoverChanged: (Bool) -> Void = { _ in }
 }
 
-/// OSD like Caelestia (modules/osd): a vertical slider 30 x 150,
-/// inner padding 16, panel radius 28 (dimensions from the source). Only
-/// volume: brightness of the internal screen can't be read on Apple
-/// Silicon without private interfaces, and the microphone is off by
-/// default in Caelestia.
+/// OSD wie Caelestia (modules/osd): ein senkrechter Regler 30 x 150,
+/// Innenabstand 16, Radius des Panels 28 (Masse aus dem Quellcode). Nur die
+/// Lautstaerke: Helligkeit des internen Bildschirms laesst sich auf Apple
+/// Silicon ohne private Schnittstellen nicht lesen, das Mikrofon ist bei
+/// Caelestia ab Werk aus.
 struct OSDView: View {
     @Bindable var model: OSDModel
 
     static let sliderWidth: CGFloat = 30
     static let sliderHeight: CGFloat = 150
     static let padding: CGFloat = 16
-    /// Caelestia: slider width + padding.large + 2 x 3 px center offset.
+    /// Caelestia: Reglerbreite + padding.large + 2 x 3 px Mittenversatz.
     static var width: CGFloat { sliderWidth + padding + 6 }
     static var height: CGFloat { sliderHeight + 2 * padding }
 
@@ -36,7 +38,7 @@ struct OSDView: View {
         VolumeSlider(model: model)
             .frame(width: Self.sliderWidth, height: Self.sliderHeight)
             .frame(width: Self.width, height: Self.height)
-            // Mouse over the display keeps it open (Caelestia: hovered).
+            // Maus auf der Anzeige haelt sie offen (Caelestia: hovered).
             .background(HoverTracker { model.hovered = $0 })
     }
 }
@@ -50,10 +52,11 @@ private struct VolumeSlider: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let value = model.muted ? 0 : CGFloat(min(max(model.volume, 0), 1))
-            // At least as tall as the handle, otherwise it disappears at the bottom.
+            let value = model.bright ? CGFloat(min(max(model.brightness, 0), 1))
+                : (model.muted ? 0 : CGFloat(min(max(model.volume, 0), 1)))
+            // Mindestens so hoch wie der Griff, sonst verschwindet er unten.
             let fill = max(w, value * h)
-            // Caelestia: fill "StandardLarge" 600 ms, curve (0.2, 0, 0, 1).
+            // Caelestia: Fuellung "StandardLarge" 600 ms, Kurve (0.2, 0, 0, 1).
             let fillAnimation = Animation.timingCurve(0.2, 0, 0, 1, duration: 0.6)
 
             ZStack(alignment: .bottom) {
@@ -69,13 +72,13 @@ private struct VolumeSlider: View {
                     .animation(fillAnimation, value: fill)
             }
             .contentShape(.capsule)
-            // Dragging sets the volume (only on explicit request).
+            // Ziehen setzt die Lautstaerke (nur auf ausdruecklichen Wunsch).
             .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
                 model.onDrag(Float(1 - min(max(drag.location.y / h, 0), 1)))
             })
         }
         .accessibilityElement()
-        .accessibilityLabel("Volume \(VolumeGlyphs.percent(model.volume)) percent")
+        .accessibilityLabel(model.bright ? "Brightness \(VolumeGlyphs.percent(model.brightness)) percent" : "Volume \(VolumeGlyphs.percent(model.volume)) percent")
     }
 
     private func handle(diameter: CGFloat) -> some View {
@@ -84,10 +87,15 @@ private struct VolumeSlider: View {
                 .fill(style.color(.onAccent) ?? Color.white)
                 .shadow(color: .black.opacity(style.shadowOpacity(0.25)), radius: 1.5, y: 0.5)
             Group {
-                if model.moving {
+                if model.bright {
+                    Image(systemName: model.brightness < 0.5 ? "sun.min.fill" : "sun.max.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                } else if model.moving {
                     Text("\(VolumeGlyphs.percent(model.muted ? 0 : model.volume))")
                         .font(.system(size: 10, weight: .bold, design: .rounded))
                         .monospacedDigit()
+                        .contentTransition(.identity)
+                        .animation(nil, value: VolumeGlyphs.percent(model.muted ? 0 : model.volume))
                 } else {
                     ThemedIcon(model.muted ? "status-volume-muted" : "status-volume",
                                fallback: VolumeGlyphs.symbol(volume: model.volume, muted: model.muted))
@@ -97,8 +105,11 @@ private struct VolumeSlider: View {
             }
             .foregroundStyle(Color.black.opacity(0.8))
             .transition(.opacity)
+            .frame(width: diameter, height: diameter)
+            .clipShape(.circle)
         }
         .frame(width: diameter, height: diameter)
+        .compositingGroup()
         .animation(.easeOut(duration: 0.2), value: model.moving)
     }
 }

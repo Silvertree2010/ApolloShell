@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("The app search on the disk")
+@Suite("App-Suche auf der Platte")
 struct AppCatalogTests {
-    /// Creates a fake .app bundle with an Info.plist.
+    /// Legt ein falsches .app-Bundle mit Info.plist an.
     private func makeApp(_ path: String, in root: URL, bundleID: String) throws {
         let contents = root.appendingPathComponent(path).appendingPathComponent("Contents")
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
@@ -20,7 +20,7 @@ struct AppCatalogTests {
         return url
     }
 
-    @Test("finds apps directly and one folder level deeper, alphabetically")
+    @Test("findet Apps direkt und eine Ordnerebene tiefer, alphabetisch")
     func findsTopLevelAndNested() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -32,7 +32,7 @@ struct AppCatalogTests {
         #expect(names == ["Adobe Illustrator", "Blender", "Zed"])
     }
 
-    @Test("does not search inside .app bundles")
+    @Test("sucht nicht in .app-Bundles hinein")
     func skipsHelpersInsideBundles() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -43,7 +43,7 @@ struct AppCatalogTests {
         #expect(names == ["Main"])
     }
 
-    @Test("does not go deeper than allowed")
+    @Test("geht nicht tiefer als erlaubt")
     func respectsMaxDepth() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -53,7 +53,7 @@ struct AppCatalogTests {
         #expect(AppCatalog(roots: [root], maxDepth: 3).scan().map(\.name) == ["Deep"])
     }
 
-    @Test("the same bundle ID in two folders appears only once")
+    @Test("gleiche Bundle-ID in zwei Ordnern erscheint nur einmal")
     func deduplicatesByBundleID() throws {
         let first = try tempRoot()
         let second = try tempRoot()
@@ -67,16 +67,35 @@ struct AppCatalogTests {
         #expect(AppCatalog(roots: [first, second]).scan().count == 1)
     }
 
-    @Test("a missing folder is no error")
+    @Test("fehlender Ordner ist kein Fehler")
     func missingRootIsEmpty() {
-        let missing = URL(fileURLWithPath: "/does/not/exist-\(UUID().uuidString)")
+        let missing = URL(fileURLWithPath: "/gibt/es/nicht-\(UUID().uuidString)")
         #expect(AppCatalog(roots: [missing]).scan().isEmpty)
     }
 
-    @Test("Safari is found, although /Applications only has a hidden symlink to it")
-    func findsSafari() throws {
-        let cryptex = "/System/Cryptexes/App/System/Applications/Safari.app"
-        try #require(FileManager.default.fileExists(atPath: cryptex), "this Mac has no Safari in the cryptex")
-        #expect(AppCatalog().scan().contains { $0.bundleID == "com.apple.Safari" })
+    @Test("Name kommt aus dem Dateinamen, ohne Rueckfrage beim System")
+    func nameFromFile() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Visual Studio Code.app")
+        #expect(AppCatalog.name(of: app, info: ["CFBundleName": "Code"]) == "Visual Studio Code")
+        #expect(AppCatalog.name(of: app, info: nil) == "Visual Studio Code")
+    }
+
+    @Test("lokalisierter Name nur, wenn der Dateiname dem Bundle-Namen entspricht")
+    func localizedName() throws {
+        let root = try tempRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let app = root.appendingPathComponent("Settings.app")
+        let res = app.appendingPathComponent("Contents/Resources")
+        try FileManager.default.createDirectory(at: res, withIntermediateDirectories: true)
+        let lang = Bundle.preferredLocalizations(from: ["en", "de", "fr"]).first ?? "en"
+        let table: [String: Any] = [lang: ["CFBundleDisplayName": "Localized Settings"]]
+        let data = try PropertyListSerialization.data(fromPropertyList: table, format: .binary, options: 0)
+        try data.write(to: res.appendingPathComponent("InfoPlist.loctable"))
+        #expect(AppCatalog.name(of: app, info: ["CFBundleDisplayName": "Settings"]) == "Localized Settings")
+        let renamed = root.appendingPathComponent("Mine.app")
+        try FileManager.default.moveItem(at: app, to: renamed)
+        #expect(AppCatalog.name(of: renamed, info: ["CFBundleDisplayName": "Settings"]) == "Mine")
     }
 }

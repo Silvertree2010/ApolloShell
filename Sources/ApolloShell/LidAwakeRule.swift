@@ -1,24 +1,24 @@
 import AppKit
 import ApolloShellCore
 
-/// The sudo rule for "Keep Awake" with the lid closed too
-/// (`LidAwake.sudoersRule`) on this Mac: is it there, and getting rid of it.
+/// Die sudo-Regel fuer "Wach halten, auch zugeklappt"
+/// (`LidAwake.sudoersRule`) auf diesem Mac: ist sie da, und wieder weg damit.
 @MainActor
 enum LidAwakeRule {
-    /// The directory is readable by everyone, the file itself only by root -
-    /// that's enough to see whether it exists.
+    /// Der Ordner ist fuer alle lesbar, die Datei selbst nur fuer root - um
+    /// zu sehen, ob es sie gibt, reicht das.
     static var isInstalled: Bool {
         FileManager.default.fileExists(atPath: LidAwake.sudoersFile)
     }
 
-    /// Who to install the rule for when turning it on; `nil` if it's
-    /// already there.
+    /// Fuer wen die Regel beim Einschalten angelegt werden soll; `nil`, wenn
+    /// sie schon da ist.
     static var userToInstall: String? {
         isInstalled ? nil : NSUserName()
     }
 
-    /// macOS asks for an administrator. `done` gets whether the rule is
-    /// gone afterward (refused: no).
+    /// macOS fragt nach einem Administrator. `done` bekommt, ob die Regel
+    /// danach weg ist (abgelehnt: nein).
     static func remove(done: @escaping @MainActor (Bool) -> Void) {
         let started = Subprocess.launch(LidAwake.osascript, LidAwake.removeRuleArguments()) { _ in
             done(!isInstalled)

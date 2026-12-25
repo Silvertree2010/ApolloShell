@@ -1,52 +1,48 @@
 import Foundation
 
-/// Where ApolloShell puts its files, in one place:
-/// ~/Library/Application Support/ApolloShell/. Until now every file worked the
-/// folder out itself, partly through another one (`PinnedApps.url` out of
+/// Wo ApolloShell seine Dateien ablegt, an einer Stelle:
+/// ~/Library/Application Support/ApolloShell/. Bisher leitete jede Datei den
+/// Ordner selbst her, teils ueber eine andere (`PinnedApps.url` aus
 /// `UsageStore.defaultURL`).
 ///
-/// The names are part of the format: existing installations read exactly these
-/// files, and a test pins them down. Never rename them.
+/// Die Namen sind Teil des Formats: bestehende Installationen lesen genau
+/// diese Dateien, ein Test haelt sie fest. Nie umbenennen.
 public struct ShellFiles: Sendable {
-    /// The folder all the files lie in.
+    /// Der Ordner, in dem alle Dateien liegen.
     public let directory: URL
 
-    /// A folder of one's own, for image samples and tests, say.
+    /// Ein eigener Ordner, z. B. fuer Bildproben und Tests.
     public init(directory: URL) {
         self.directory = directory
     }
 
-    /// The name of the folder under Application Support.
+    /// Name des Ordners unter Application Support.
     public static let folderName = "ApolloShell"
 
-    /// The real folder of the logged-in user.
+    /// Der echte Ordner des angemeldeten Benutzers.
     public static var live: ShellFiles {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return ShellFiles(directory: support.appendingPathComponent(folderName, isDirectory: true))
     }
 
-    /// The settings (Nexus), see `ShellSettings`.
+    /// Einstellungen (Nexus), siehe `ShellSettings`.
     public var settings: URL { file("settings.json") }
-    /// The pinned apps of the launcher.
+    /// Angeheftete Apps des Launchers.
     public var pinned: URL { file("pinned.json") }
-    /// The usage statistics for the order in the launcher.
+    /// Nutzungsstatistik fuer die Reihenfolge im Launcher.
     public var usage: URL { file("usage.json") }
-    /// The weather places and favourites.
+    public var dockUsage: URL { file("dock-usage.json") }
+    /// Wetterorte und Favoriten.
     public var weather: URL { file("weather.json") }
-    /// The tiling window manager's arrangement, so it survives restarts.
     public var twmLayout: URL { file("twm-layout.json") }
-    /// The tiling window manager's keys and window rules (a text file).
     public var twmConfig: URL { file("twm.conf") }
-    /// The TWM's command socket (twmctl talks to it), there while it runs.
     public var twmSocket: URL { file("twm.sock") }
-    /// The saved values of Apple's Dock while it is hidden.
+    /// Gesicherte Werte von Apples Dock, solange es versteckt ist.
     public var appleDock: URL { file("apple-dock.json") }
-    /// `_HIHideMenuBar` before the menu bar hid Apple's (`AppleMenuBarOriginal`).
-    public var appleMenuBar: URL { file("apple-menubar.json") }
-    /// The marker: ApolloShell switched sleep with the lid closed off and has
-    /// to switch it back on.
+    /// Merker: ApolloShell hat den Ruhezustand bei zugeklapptem Deckel
+    /// abgeschaltet und muss ihn wieder einschalten.
     public var lidAwakeMarker: URL { file("lid-awake") }
-    /// The folder with the themes, see `ThemeLoader`.
+    /// Ordner mit den Themes, siehe `ThemeLoader`.
     public var themes: URL { ThemeLoader.folder(inApplicationSupport: directory) }
 
     private func file(_ name: String) -> URL {
@@ -54,14 +50,14 @@ public struct ShellFiles: Sendable {
     }
 }
 
-// MARK: - Reading and writing
+// MARK: - Lesen und Schreiben
 
-/// Writing without half files. It was called `NexusFile`, but it writes for
-/// the launcher and the weather too.
+/// Schreiben ohne halbe Dateien. Hiess `NexusFile`, schreibt aber auch fuer
+/// Launcher und Wetter.
 public extension ShellFiles {
-    /// `.atomic`: into a neighbouring file first, then rename. The launcher and
-    /// the weather read their file on every opening - they see the old one or
-    /// the new one, never a half-written one.
+    /// `.atomic`: erst in eine Nachbardatei, dann umbenennen. Launcher und
+    /// Wetter lesen ihre Datei bei jedem Oeffnen - sie sehen die alte oder
+    /// die neue, nie eine halb geschriebene.
     static func write(_ data: Data, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: url, options: .atomic)
@@ -71,17 +67,17 @@ public extension ShellFiles {
         url.flatMap { try? Data(contentsOf: $0) }
     }
 
-    /// Copy a file that could not be read next to the original
-    /// (`<name>.unreadable`) before the next save replaces it. Whoever edited
-    /// it broken by hand loses nothing that way.
+    /// Eine Datei, die nicht zu lesen war, neben das Original kopieren
+    /// (`<Name>.unreadable`), bevor das naechste Speichern sie ersetzt. Wer
+    /// sie von Hand kaputt bearbeitet hat, verliert so nichts.
     static func preserveUnreadable(_ url: URL) {
         let copy = url.appendingPathExtension("unreadable")
         try? FileManager.default.removeItem(at: copy)
         try? FileManager.default.copyItem(at: url, to: copy)
     }
 
-    /// Is this a JSON object at all? Single wrong values are read leniently by
-    /// ShellSettings; this is about a file that is broken entirely.
+    /// Ist das ueberhaupt ein JSON-Objekt? Einzelne falsche Werte liest
+    /// ShellSettings nachsichtig; hier geht es um eine ganz kaputte Datei.
     static func isJSONObject(_ data: Data) -> Bool {
         (try? JSONSerialization.jsonObject(with: data)) is [String: Any]
     }

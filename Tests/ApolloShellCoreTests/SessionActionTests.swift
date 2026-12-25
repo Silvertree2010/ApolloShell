@@ -1,20 +1,20 @@
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Session menu")
+@Suite("Sitzungsmenue")
 struct SessionActionTests {
-    @Test("Order like Caelestia, emblem between shut down and sleep")
+    @Test("Reihenfolge wie Caelestia, Emblem zwischen Ausschalten und Ruhezustand")
     func orderMatchesCaelestia() {
         #expect(SessionAction.menuOrder == [.logOut, .shutDown, .sleep, .restart])
         #expect(SessionAction.menuOrder[SessionAction.emblemSlot] == .sleep)
     }
 
-    @Test("no preselection on open")
+    @Test("keine Vorauswahl beim Oeffnen")
     func noSelectionInitially() {
         #expect(SessionSelection().action == nil)
     }
 
-    @Test("first arrow: down highlights the top button, up the bottom one")
+    @Test("erster Pfeil: runter markiert den obersten, hoch den untersten Knopf")
     func firstArrowStartsAtAnEnd() {
         var down = SessionSelection()
         down.move(by: 1)
@@ -24,7 +24,7 @@ struct SessionActionTests {
         #expect(up.action == .restart)
     }
 
-    @Test("Arrows move the selection without wraparound")
+    @Test("Pfeile bewegen die Auswahl ohne Umlauf")
     func moveClampsWithoutWrap() {
         var selection = SessionSelection()
         selection.move(by: 1)
@@ -38,14 +38,14 @@ struct SessionActionTests {
         #expect(selection.action == .restart)
     }
 
-    @Test("Direct selection by mouse")
+    @Test("Direkte Auswahl per Maus")
     func selectByAction() {
         var selection = SessionSelection()
         selection.select(.sleep)
         #expect(selection.action == .sleep)
     }
 
-    @Test("Commands behind the buttons", arguments: [
+    @Test("Befehle hinter den Knoepfen", arguments: [
         (SessionAction.sleep, "/usr/bin/pmset", ["sleepnow"]),
         (SessionAction.restart, "/usr/bin/osascript", ["-e", "tell application \"System Events\" to restart"]),
         (SessionAction.shutDown, "/usr/bin/osascript", ["-e", "tell application \"System Events\" to shut down"]),

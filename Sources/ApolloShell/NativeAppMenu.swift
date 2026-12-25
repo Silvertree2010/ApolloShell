@@ -2,15 +2,15 @@ import AppKit
 import ApolloShellCore
 import SwiftUI
 
-/// Builds an NSMenu out of the mirrored Dock menu of an app.
+/// Baut aus dem gespiegelten Dock-Menue einer App ein NSMenu.
 ///
-/// Shared by the bar (the Dock) and the launcher, so that a right click shows
-/// the same in both places.
+/// Gemeinsam genutzt von der Leiste (Dock) und vom Launcher, damit ein
+/// Rechtsklick an beiden Stellen dasselbe zeigt.
 @MainActor
 enum NativeAppMenu {
-    /// - Parameter rebind: gets the title of an entry and may take it over
-    ///   ("Keep in Dock", say, which should point at our Dock instead of
-    ///   Apple's). `nil` means: leave it the way Apple means it.
+    /// - Parameter rebind: Bekommt den Titel eines Eintrags und darf ihn
+    ///   uebernehmen (etwa "Keep in Dock", das auf unser Dock zeigen
+    ///   soll statt auf Apples). `nil` heisst: so lassen, wie Apple es meint.
     static func menu(from nodes: [DockMenuNode], bundleID: String,
                      rebind: (DockMenuNode) -> (state: NSControl.StateValue, enabled: Bool, action: () -> Void)? = { _ in nil }) -> NSMenu {
         let menu = NSMenu()
@@ -19,12 +19,12 @@ enum NativeAppMenu {
         return menu
     }
 
-    /// Hang the same entries on an existing menu - the launcher puts rows of
-    /// its own before and after them.
+    /// Dieselben Eintraege an ein vorhandenes Menue haengen - der Launcher
+    /// setzt eigene Zeilen davor und dahinter.
     ///
-    /// Appending instead of copying: an NSMenuItem always belongs in only one
-    /// menu, and `copy()` on a `ClosureMenuItem` would go through
-    /// `init(coder:)`, which does not exist.
+    /// Anhaengen statt kopieren: Ein NSMenuItem gehoert immer nur in ein
+    /// Menue, und `copy()` auf einem `ClosureMenuItem` ginge ueber
+    /// `init(coder:)`, den es nicht gibt.
     static func append(_ nodes: [DockMenuNode], to menu: NSMenu, bundleID: String,
                        rebind: (DockMenuNode) -> (state: NSControl.StateValue, enabled: Bool, action: () -> Void)? = { _ in nil }) {
         for node in nodes {
@@ -56,25 +56,48 @@ enum NativeAppMenu {
         }
     }
 
-    /// To the right of the symbol, flush at the top - the bar lies on the left,
-    /// and in the launcher the menu then stands next to the row.
+    /// Neben dem Symbol, oben buendig: rechts davon, ausser die Leiste steht
+    /// rechts - dann links davon. Im Launcher steht das Menue rechts neben
+    /// der Zeile.
     static func popUp(_ menu: NSMenu, at view: NSView) {
-        // Callers wait for Apple's Dock first; by then the row can be gone
-        // (hover ended, dock rebuilt). AppKit then throws "View is not in any
-        // window" - inside a Swift task that leaves the concurrency runtime
-        // broken and the next MainActor check crashes somewhere else.
+        // Die Aufrufer warten zuerst auf Apples Dock; bis dahin kann die Zeile
+        // weg sein (Hover vorbei, Dock neu gebaut). AppKit wirft dann "View is
+        // not in any window" - in einem Swift-Task laesst das die Concurrency-
+        // Laufzeit kaputt zurueck, und die naechste MainActor-Pruefung stuerzt
+        // an ganz anderer Stelle ab.
         guard view.window != nil else { return }
         let top = view.isFlipped ? view.bounds.minY : view.bounds.maxY
-        menu.popUp(positioning: nil, at: NSPoint(x: view.bounds.maxX + 6, y: top), in: view)
+        menu.popUp(positioning: nil, at: beside(menu, view, gap: 6, top: top), in: view)
+    }
+
+    /// Linke obere Ecke des Menues neben `view`, weg von der Leiste: bei
+    /// senkrechter Leiste daneben (`top` = Hoehe der Oberkante), bei Leiste
+    /// oben darunter, bei Leiste unten darueber.
+    static func beside(_ menu: NSMenu, _ view: NSView, gap: CGFloat = 0, top: CGFloat) -> NSPoint {
+        guard view.window is SidebarPanel, Sidebar.side.isHorizontal else {
+            return NSPoint(x: besideX(menu, view, gap: gap), y: top)
+        }
+        let b = view.bounds
+        let up: CGFloat = view.isFlipped ? -1 : 1
+        let y = Sidebar.side == .top
+            ? (view.isFlipped ? b.maxY : b.minY) - up * gap
+            : (view.isFlipped ? b.minY : b.maxY) + up * (gap + menu.size.height)
+        return NSPoint(x: b.minX, y: y)
+    }
+
+    /// Linke Kante des Menues neben `view`, auf der Seite weg von der Leiste.
+    static func besideX(_ menu: NSMenu, _ view: NSView, gap: CGFloat = 0) -> CGFloat {
+        guard view.window is SidebarPanel, Sidebar.side == .right else { return view.bounds.maxX + gap }
+        return view.bounds.minX - gap - menu.size.width
     }
 }
 
-/// Catches the right click on a SwiftUI row and hands on the view the menu
-/// should open at.
+/// Faengt den Rechtsklick auf eine SwiftUI-Zeile ab und gibt die Ansicht
+/// weiter, an der das Menue aufgehen soll.
 ///
-/// Why not `contextMenu`: its content has to stand right away. The menu of the
-/// app comes out of Apple's Dock though and takes a moment - so the right
-/// click has to wait first and then open the menu itself.
+/// Warum nicht `contextMenu`: Dessen Inhalt muss sofort feststehen. Das
+/// Menue der App kommt aber von Apples Dock und braucht einen Moment - der
+/// Rechtsklick muss also erst warten und das Menue dann selbst oeffnen.
 struct RightClickCatcher: NSViewRepresentable {
     let onRightClick: @MainActor (NSView) -> Void
 
@@ -95,7 +118,7 @@ struct RightClickCatcher: NSViewRepresentable {
             onRightClick?(self)
         }
 
-        // The row below it stays clickable; only the right click lands here.
+        // Die Zeile darunter bleibt anklickbar; nur der Rechtsklick landet hier.
         override func hitTest(_ point: NSPoint) -> NSView? {
             guard let event = NSApp.currentEvent else { return nil }
             switch event.type {

@@ -3,26 +3,26 @@ import ApolloShellCore
 import CoreAudio
 import os
 
-/// The system hook-ups of the new quick toggles and of the sound card in the
-/// utilities panel. Everything that works here without a permission dialog
-/// does; where private interfaces are needed, they are looked up at runtime -
-/// when they are missing in a future macOS, the button stays off instead of
-/// the app crashing on the start.
+/// Die Systemanbindungen der neuen Schnellschalter und der Ton-Karte im
+/// Utilities-Panel. Alles, was hier ohne Freigabe-Dialog geht, geht hier
+/// ohne; wo private Schnittstellen noetig sind, werden sie zur Laufzeit
+/// nachgeschlagen - fehlen sie in einem kuenftigen macOS, bleibt der Knopf
+/// aus, statt dass die App beim Start abstuerzt.
 
 private let systemLog = Logger(category: "utilities")
 
-// MARK: - Dark mode
+// MARK: - Dunkelmodus
 
-/// Dark mode through SkyLight, the way NightOwl and friends do it:
-/// `BOOL SLSGetAppearanceThemeLegacy(void)` and
+/// Dunkelmodus ueber SkyLight, wie es NightOwl & Co. tun:
+/// `BOOL SLSGetAppearanceThemeLegacy(void)` und
 /// `void SLSSetAppearanceThemeLegacy(BOOL)`.
 ///
-/// Why not AppleScript ("System Events" -> appearance preferences): that asks
-/// for the automation permission the first time. SkyLight needs none. Measured
-/// 14.09.: both symbols there, reading gives `true` when
-/// `defaults read -g AppleInterfaceStyle` = Dark. Only when the symbols are
-/// missing does it go through System Events (the text for that stands in the
-/// Info.plist already).
+/// Warum nicht AppleScript ("System Events" -> appearance preferences): das
+/// fragt beim ersten Mal nach der Automatisierungs-Freigabe. SkyLight
+/// braucht keine. Gemessen 14.09.: beide Symbole da, Lesen ergibt `true`
+/// bei `defaults read -g AppleInterfaceStyle` = Dark. Nur wenn die Symbole
+/// fehlen, geht es ueber System Events (dafuer steht der Text schon in der
+/// Info.plist).
 @MainActor
 enum UtilitiesAppearance {
     private typealias Getter = @convention(c) () -> Bool
@@ -33,14 +33,14 @@ enum UtilitiesAppearance {
               let get = dlsym(handle, "SLSGetAppearanceThemeLegacy"),
               let set = dlsym(handle, "SLSSetAppearanceThemeLegacy")
         else {
-        systemLog.notice("Dark mode via SkyLight missing, falling back to System Events")
+            systemLog.notice("SkyLight-Dunkelmodus fehlt, Ersatzweg System Events")
             return nil
         }
         return (unsafeBitCast(get, to: Getter.self), unsafeBitCast(set, to: Setter.self))
     }()
 
-    /// SkyLight asks the window server straight away, so it is always current.
-    /// Without SkyLight the global preference - "Dark" or nothing stands there.
+    /// SkyLight fragt den Fensterserver direkt, also immer aktuell. Ohne
+    /// SkyLight die globale Voreinstellung - dort steht "Dark" oder nichts.
     static func isDark() -> Bool {
         if let skyLight { return skyLight.get() }
         CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
@@ -50,8 +50,8 @@ enum UtilitiesAppearance {
 
     static func setDark(_ dark: Bool) {
         if let skyLight { return skyLight.set(dark) }
-        // osascript as a process of its own: it does not block the main thread,
-        // not even while macOS asks for the permission the first time.
+        // osascript als eigener Prozess: blockiert den Hauptthread nicht,
+        // auch nicht waehrend macOS beim ersten Mal nach der Freigabe fragt.
         Subprocess.launch("/usr/bin/osascript", [
             "-e", "tell application \"System Events\" to tell appearance preferences to set dark mode to \(dark)",
         ])
@@ -60,14 +60,14 @@ enum UtilitiesAppearance {
 
 // MARK: - Night Shift
 
-/// Night Shift through CoreBrightness' `CBBlueLightClient` (private, through
-/// the ObjC runtime), like the open source `nightlight` and Shifty.
+/// Night Shift ueber CoreBrightness' `CBBlueLightClient` (privat, ueber die
+/// ObjC-Laufzeit), wie das quelloffene `nightlight` und Shifty.
 ///
-/// Measured 14.09. in an unsigned test program: the class is there,
-/// `supportsBlueLightReduction` = yes, `getBlueLightStatus:` delivers without
-/// a dialog. `setEnabled:` is the same connection to the service; trying it
-/// out was left alone on purpose (it would have recolored the screen of the
-/// test machine).
+/// Gemessen 14.09. in einem unsignierten Probeprogramm: Klasse da,
+/// `supportsBlueLightReduction` = ja, `getBlueLightStatus:` liefert ohne
+/// Dialog. `setEnabled:` ist dieselbe Verbindung zum Dienst; ausprobiert
+/// wurde es bewusst nicht (es haette den Bildschirm des Testrechners
+/// umgefaerbt).
 @MainActor
 final class UtilitiesNightShiftClient {
     private typealias GetStatus = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer) -> Bool
@@ -77,8 +77,8 @@ final class UtilitiesNightShiftClient {
     private let getSelector = NSSelectorFromString("getBlueLightStatus:")
     private let setSelector = NSSelectorFromString("setEnabled:")
 
-    /// `nil`: CoreBrightness or the class is missing, or it no longer knows
-    /// the two methods.
+    /// `nil`: CoreBrightness oder die Klasse fehlen, oder sie kennt die zwei
+    /// Methoden nicht mehr.
     init?() {
         guard dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY) != nil,
               let type = NSClassFromString("CBBlueLightClient") as? NSObject.Type
@@ -88,7 +88,7 @@ final class UtilitiesNightShiftClient {
         self.client = client
     }
 
-    /// `nil`: a screen without Night Shift, or the query failed.
+    /// `nil`: Bildschirm ohne Night Shift oder Abfrage gescheitert.
     func enabled() -> Bool? {
         var bytes = [UInt8](repeating: 0, count: UtilitiesNightShiftStatus.bufferSize)
         let function = unsafeBitCast(client.method(for: getSelector), to: GetStatus.self)
@@ -104,170 +104,19 @@ final class UtilitiesNightShiftClient {
     }
 }
 
-// MARK: - Brightness
+// MARK: - Tastendruecke
 
-/// Display brightness through DisplayServices, the way many menu-bar
-/// brightness tools do it: `int DisplayServicesGetBrightness(CGDirectDisplayID, float*)`
-/// and `int DisplayServicesSetBrightness(CGDirectDisplayID, float)`. Public
-/// API (`NSScreen`/IOKit) has no writable brightness anymore on Apple
-/// silicon; this private framework is what System Settings itself uses.
+/// Tastendruecke fuer die Aktions-Knoepfe, wie SpaceSwitcher. Braucht die
+/// Bedienungshilfen-Freigabe (hat der Launcher); ohne sie passiert nichts.
 ///
-/// Only built-in and other Apple displays answer (measured 23.09.: a
-/// non-Apple external monitor returns a non-zero status) - so a status
-/// other than zero is read as "cannot do brightness here" rather than an
-/// error, and the button stays disabled instead of doing nothing.
-@MainActor
-enum UtilitiesBrightness {
-    private typealias Getter = @convention(c) (UInt32, UnsafeMutablePointer<Float>) -> Int32
-    private typealias Setter = @convention(c) (UInt32, Float) -> Int32
-
-    private static let displayServices: (get: Getter, set: Setter)? = {
-        guard let handle = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-              let get = dlsym(handle, "DisplayServicesGetBrightness"),
-              let set = dlsym(handle, "DisplayServicesSetBrightness")
-        else {
-            systemLog.notice("Brightness via DisplayServices missing, the card stays disabled")
-            return nil
-        }
-        return (unsafeBitCast(get, to: Getter.self), unsafeBitCast(set, to: Setter.self))
-    }()
-
-    /// The main display's brightness, 0...1. `nil`: no DisplayServices, or
-    /// this display does not answer (an external, non-Apple monitor).
-    static func brightness() -> Float? {
-        guard let displayServices else { return nil }
-        var value: Float = 0
-        return displayServices.get(CGMainDisplayID(), &value) == 0 ? value : nil
-    }
-
-    /// Sets every active display that answers - a MacBook with an external
-    /// Apple display dims together, like the brightness keys. `true` when
-    /// at least one of them took it.
-    @discardableResult
-    static func setBrightness(_ value: Float) -> Bool {
-        guard let displayServices else { return false }
-        var ok = false
-        for id in activeDisplayIDs() where displayServices.set(id, value) == 0 { ok = true }
-        return ok
-    }
-
-    private static func activeDisplayIDs() -> [CGDirectDisplayID] {
-        var count: UInt32 = 0
-        guard CGGetActiveDisplayList(0, nil, &count) == .success, count > 0 else { return [CGMainDisplayID()] }
-        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
-        guard CGGetActiveDisplayList(count, &ids, &count) == .success else { return [CGMainDisplayID()] }
-        return ids
-    }
-}
-
-// MARK: - Hidden files
-
-/// "Show hidden files" through the same preference the Finder itself
-/// reads (`defaults read/write com.apple.finder AppleShowAllFiles`), plus
-/// a relaunch so it takes hold right away - Finder only rereads this on
-/// launch.
-enum UtilitiesFinder {
-    static let defaultsTool = "/usr/bin/defaults"
-    static let killTool = "/usr/bin/killall"
-    static let domain = "com.apple.finder"
-    static let key = "AppleShowAllFiles"
-
-    /// A process of its own (like the shortcuts list): cheap, but still a
-    /// process, so it is not read on every 2 s tick, only like Bluetooth.
-    /// The parsing itself (`UtilitiesFinderPreference.parse`) lives in
-    /// ApolloShellCore, where it is unit-tested.
-    static func readHiddenFiles() async -> Bool? {
-        guard let result = await Subprocess.output(defaultsTool, ["read", domain, key]), result.status == 0 else { return nil }
-        return UtilitiesFinderPreference.parse(result.text)
-    }
-
-    @MainActor
-    static func setHiddenFiles(_ on: Bool) {
-        Subprocess.launch(defaultsTool, ["write", domain, key, "-bool", on ? "true" : "false"]) { status in
-            guard status == 0 else { return }
-            Subprocess.launch(killTool, ["Finder"])
-        }
-    }
-}
-
-// MARK: - Low Power Mode
-
-/// `pmset -a lowpowermode` needs administrator rights; `ProcessInfo`
-/// reads the state without any (it is the same flag System Settings and
-/// Control Centre show).
-///
-/// Through `NSAppleScript` instead of an `osascript` process (unlike
-/// `LidAwake`/`UtilitiesAppearance`): the call is rare (a manual click),
-/// and `NSAppleScript` needs no process to start up for it - only off the
-/// main thread, so the administrator prompt never blocks the panel.
-enum UtilitiesPower {
-    @MainActor
-    static func setLowPowerMode(_ on: Bool) {
-        Task.detached(priority: .userInitiated) {
-            let prompt = on
-                ? String(localized: "ApolloShell would like to turn on Low Power Mode.")
-                : String(localized: "ApolloShell would like to turn off Low Power Mode.")
-            let command = "/usr/bin/pmset -a lowpowermode \(on ? 1 : 0)"
-            let source = "do shell script \"\(escaped(command))\" with prompt \"\(escaped(prompt))\" with administrator privileges"
-            var error: NSDictionary?
-            NSAppleScript(source: source)?.executeAndReturnError(&error)
-            if let error {
-                systemLog.error("Low Power Mode not switched: \(error, privacy: .public)")
-            }
-        }
-    }
-
-    /// Same escaping as `LidAwake.appleScriptEscaped` (internal to that
-    /// module, hence its own copy here): the text sits inside an
-    /// AppleScript string, which only needs `\` and `"` doubled.
-    private static func escaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-    }
-}
-
-// MARK: - System windows
-
-/// Mission Control, Launchpad, AirDrop: all three are separate apps or
-/// app-like bundles macOS ships, opened the same way a Dock click would.
-enum UtilitiesSystemWindows {
-    /// macOS 26 folded Launchpad into "Apps" (Spotlight-style grid); on
-    /// older systems, or if that bundle is ever renamed back, "Launchpad"
-    /// by name still resolves through LaunchServices.
-    static let appsBundle = "/System/Applications/Apps.app"
-    static let airDropBundle = "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app"
-
-    @MainActor
-    static func openMissionControl() {
-        Subprocess.launch("/usr/bin/open", ["-a", "Mission Control"])
-    }
-
-    @MainActor
-    static func openLaunchpad() {
-        if FileManager.default.fileExists(atPath: appsBundle) {
-            Subprocess.launch("/usr/bin/open", [appsBundle])
-        } else {
-            Subprocess.launch("/usr/bin/open", ["-a", "Launchpad"])
-        }
-    }
-
-    @MainActor
-    static func openAirDrop() {
-        Subprocess.launch("/usr/bin/open", [airDropBundle])
-    }
-}
-
-// MARK: - Key presses
-
-/// Key presses for the action buttons, like SpaceSwitcher. Needs the
-/// accessibility permission (the launcher has it); without it nothing happens.
-///
-/// Why keys instead of doing it ourselves: the screenshot bar, “Show Desktop”
-/// and “Lock Screen” are system functions macOS only offers through their
-/// shortcuts. The press sets off exactly what it would set off from the
-/// keyboard - and our app needs no screen recording permission for that.
+/// Warum Tasten statt eigener Umsetzung: Bildschirmfoto-Leiste,
+/// "Show Desktop" und "Lock Screen" sind Systemfunktionen,
+/// die macOS nur ueber ihre Kurzbefehle anbietet. Der Druck loest genau das
+/// aus, was er selbst mit der Tastatur ausloesen wuerde - unsere App braucht
+/// dafuer keine Bildschirmaufnahme-Freigabe.
 enum UtilitiesKeys {
-    /// Read the shortcut the way it is set in Mission Control or under
-    /// Keyboard > Keyboard Shortcuts - do not assume it.
+    /// Den Kurzbefehl so lesen, wie er in Mission Control bzw. unter
+    /// Tastatur > Tastaturkurzbefehle eingestellt ist - nicht annehmen.
     static func symbolic(id: Int, fallback: UtilitiesHotKey) -> UtilitiesHotKey? {
         let all = CFPreferencesCopyAppValue("AppleSymbolicHotKeys" as CFString, "com.apple.symbolichotkeys" as CFString)
         let entry = (all as? [String: Any])?[String(id)] as? [String: Any]
@@ -279,19 +128,19 @@ enum UtilitiesKeys {
         )
     }
 
-    /// `false`: no permission or no event - then the caller should take the
-    /// fallback, if there is one.
+    /// `false`: keine Freigabe oder kein Ereignis - dann soll der Aufrufer
+    /// den Ersatzweg nehmen, falls es einen gibt.
     @discardableResult
     static func post(_ key: UtilitiesHotKey) -> Bool {
         guard AXIsProcessTrusted() else {
-            systemLog.error("Key press not possible without the Accessibility permission")
+            systemLog.error("Tastendruck ohne Bedienungshilfen-Freigabe nicht moeglich")
             return false
         }
         let source = CGEventSource(stateID: .hidSystemState)
         for down in [true, false] {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: key.keyCode, keyDown: down) else { return false }
-            // Exactly the stored modifiers, nothing else: if a key is held
-            // right now, it should not falsify the shortcut.
+            // Genau die gespeicherten Modifier, sonst nichts: haelt er gerade
+            // eine Taste, soll sie den Kurzbefehl nicht verfaelschen.
             event.flags = CGEventFlags(rawValue: key.modifiers)
             event.post(tap: .cghidEventTap)
         }
@@ -299,11 +148,11 @@ enum UtilitiesKeys {
     }
 }
 
-// MARK: - Audio devices
+// MARK: - Audiogeraete
 
-/// Reads the CoreAudio devices and sets the default device. Only properties,
-/// no sound - so no microphone permission. Measured 14.09.:
-/// `kAudioHardwarePropertyDefaultOutputDevice` is writable.
+/// Liest die CoreAudio-Geraete und setzt das Standardgeraet. Nur
+/// Eigenschaften, kein Ton - also keine Mikrofon-Freigabe. Gemessen 14.09.:
+/// `kAudioHardwarePropertyDefaultOutputDevice` ist schreibbar.
 enum UtilitiesAudioHardware {
     static func devices() -> [UtilitiesAudioDevice] {
         let system = AudioObjectID(kAudioObjectSystemObject)
@@ -333,8 +182,8 @@ enum UtilitiesAudioHardware {
         return status == noErr && device != kAudioObjectUnknown ? device : nil
     }
 
-    /// Like the choice in the sound settings. The toast "Audio output changed"
-    /// then comes by itself (ToastAudioMonitor listens in).
+    /// Wie die Auswahl in den Toneinstellungen. Die Kurzmeldung "Audioausgabe
+    /// geaendert" kommt dann von selbst (ToastAudioMonitor hoert mit).
     static func setDefault(_ device: UInt32, _ scope: UtilitiesAudioScope) -> OSStatus {
         var address = address(selector(scope))
         var value = AudioObjectID(device)
@@ -351,8 +200,8 @@ enum UtilitiesAudioHardware {
         AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
     }
 
-    /// The number of streams in one direction: the size of the list divided by
-    /// the size of one stream ID. That tells output from input.
+    /// Anzahl Stroeme in einer Richtung: die Groesse der Liste geteilt durch
+    /// die Groesse einer Strom-ID. Daran erkennt man Ausgabe oder Eingang.
     private static func streamCount(_ device: AudioObjectID, _ scope: AudioObjectPropertyScope) -> Int {
         var address = address(kAudioDevicePropertyStreams, scope)
         var size: UInt32 = 0
@@ -369,8 +218,8 @@ enum UtilitiesAudioHardware {
         return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr && value != 0
     }
 
-    /// CoreAudio hands the CFString back with +1, hence `takeRetainedValue`.
-    static func name(of device: AudioObjectID) -> String? {
+    /// CoreAudio gibt den CFString mit +1 zurueck, deshalb `takeRetainedValue`.
+    private static func name(of device: AudioObjectID) -> String? {
         var address = address(kAudioObjectPropertyName)
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)

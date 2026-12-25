@@ -1,17 +1,19 @@
 import ApolloShellCore
 import SwiftUI
 
-/// Caelestia's curves (Tokens.anim): space 500 ms with a slight overshoot for
-/// size and place, effects 200/300 ms for the cross-fade.
+/// Caelestias Kurven (Tokens.anim): Raum 500 ms mit leichtem Ueberschiessen
+/// fuer Groesse und Lage, Effekte 200/300 ms fuer das Ueberblenden.
 enum StatusPopoutMotion {
-    static let spatial = Animation.shellSpatial
+    static var spatial: Animation {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .easeOut(duration: 0.2) : .shellSpatial
+    }
     static let fadeOut = Animation.timingCurve(0.34, 0.8, 0.34, 1, duration: 0.2)
     static let fadeIn = Animation.timingCurve(0.34, 0.88, 0.34, 1, duration: 0.3)
 }
 
-/// Only for image samples: a fixed area instead of glass, because glass draws
-/// only white offscreen. A classic key instead of `@Entry`: without Xcode
-/// SwiftPM has no SwiftUI macro plugin.
+/// Nur fuer Bildproben: statt Glas eine feste Flaeche, denn Glas zeichnet
+/// ausserhalb des Bildschirms nur weiss. Klassischer Schluessel statt
+/// `@Entry`: ohne Xcode fehlt SwiftPM das SwiftUI-Makro-Plugin.
 private struct StatusPopoutGlassStandInKey: EnvironmentKey {
     static let defaultValue = false
 }
@@ -23,54 +25,64 @@ extension EnvironmentValues {
     }
 }
 
-/// The measurements of the bulge the bar shows the popout with
+/// Masse der Ausbeulung, mit der die Leiste das Popout zeigt
 /// (Caelestia: ClipWrapper + Wrapper + Content).
 ///
-/// The bar and the popout are ONE glass area (`SidebarGlassShape`): two
-/// separate pieces of glass side by side take on different colors - each one
-/// takes the color of what lies behind it - and show an edge at the seam. So
-/// the bar draws its glass as one shape that bulges out on opening.
+/// Leiste und Popout sind EINE Glasflaeche (`SidebarGlassShape`): zwei
+/// getrennte Glaeser nebeneinander faerben sich verschieden ein - jedes
+/// nimmt die Farbe dessen an, was hinter ihm liegt - und zeigen an der
+/// Naht eine Kante. Deshalb zeichnet die Leiste ihr Glas als eine Form,
+/// die sich beim Oeffnen auswoelbt.
 enum StatusPopoutLayout {
-    /// The corners of the bulge.
+    /// Ecken der Ausbeulung.
     static let cornerRadius: CGFloat = 25
-    /// The height of the bulge when closed: zero, it sits in the bar.
+    /// Hoehe der Beule im geschlossenen Zustand: null, sie sitzt in der
+    /// Leiste.
     static let seedHeight: CGFloat = 30
-    /// The radius of the inward-curved corners the bulge goes over into the
-    /// bar with.
+    /// Radius der einwaertsgekruemmten Ecken, mit denen die Beule in die
+    /// Leiste uebergeht.
     static let join: CGFloat = 14
 }
 
-/// The content of a detail window, fixed width, the height out of the content.
-/// A margin of 16 as in Caelestia (Tokens.padding.large).
+/// Inhalt eines Detailfensters, fest breit, Hoehe aus dem Inhalt.
+/// Rand 16 wie Caelestia (Tokens.padding.large).
 struct StatusPopoutContent: View {
     let model: StatusPopoutModel
     let kind: StatusPopoutKind
 
-    /// Caelestia: network 320, Bluetooth 300, battery 250 (without the
-    /// margin). A little narrower, so that it does not look bulky next to the
-    /// narrow bar; the value lines still fit on one line.
+    /// Caelestia: Netzwerk 320, Bluetooth 300, Akku 250 (ohne Rand). Etwas
+    /// schmaler, damit es neben der schmalen Leiste nicht wuchtig wirkt;
+    /// die Werte-Zeilen passen trotzdem einzeilig.
     static func width(_ kind: StatusPopoutKind) -> CGFloat {
         switch kind {
         case .wifi: 300
         case .bluetooth: 300
         case .battery: 270
+        case .stack: 300
+        case .sound: 300
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            switch kind {
-            case .wifi: StatusPopoutWifiView(model: model)
-            case .bluetooth: StatusPopoutBluetoothView(model: model)
-            case .battery: StatusPopoutBatteryView(model: model)
+        if kind == .stack {
+            DockStackView(model: model)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                switch kind {
+                case .wifi: StatusPopoutWifiView(model: model)
+                case .bluetooth: StatusPopoutBluetoothView(model: model)
+                case .battery: StatusPopoutBatteryView(model: model)
+                case .stack: EmptyView()
+                case .sound: StatusPopoutSoundView(model: model)
+                }
             }
+            .padding(16)
+            .frame(width: Self.width(kind), alignment: .leading)
         }
-        .padding(16)
-        .frame(width: Self.width(kind), alignment: .leading)
     }
 }
 
-// MARK: - Wi-Fi
+// MARK: - WLAN
 
 private struct StatusPopoutWifiView: View {
     let model: StatusPopoutModel
@@ -88,33 +100,8 @@ private struct StatusPopoutWifiView: View {
             StatusPopoutLeadRow(
                 symbol: glyph.symbol, variableValue: glyph.strength, active: true,
                 title: "Connected",
-                // macOS 14+: the network name needs the location permission;
-                // we do not fetch that for a display.
-                subtitle: "Network name needs Location Services"
+                subtitle: "\(StatusPopoutSignal.quality(rssi: wifi.rssi))"
             )
-            StatusPopoutCard {
-                StatusPopoutValueRow(
-                    label: "Signal",
-                    value: "\(wifi.rssi ?? 0) dBm · \(StatusPopoutSignal.quality(rssi: wifi.rssi))"
-                )
-                if let noise = wifi.noise, noise != 0 {
-                    let snr = StatusPopoutSignal.signalToNoise(rssi: wifi.rssi, noise: noise).map { " · SNR \($0) dB" } ?? ""
-                    StatusPopoutValueRow(label: "Noise", value: "\(noise) dBm\(snr)")
-                }
-                if let rate = wifi.transmitRate, rate > 0 {
-                    StatusPopoutValueRow(label: "Transmit Rate", value: "\(Int(rate.rounded())) Mbit/s")
-                }
-                if let phy = StatusPopoutSignal.phyModeName(rawValue: wifi.phyMode) {
-                    StatusPopoutValueRow(label: "Standard", value: phy)
-                }
-                if let channel = wifi.channel {
-                    let band = wifi.band.flatMap { StatusPopoutSignal.bandName(rawValue: $0) }.map { " · \($0)" } ?? ""
-                    StatusPopoutValueRow(label: "Channel", value: "\(channel)\(band)")
-                }
-                if let name = wifi.interfaceName {
-                    StatusPopoutValueRow(label: "Interface", value: name)
-                }
-            }
         } else {
             StatusPopoutLeadRow(
                 symbol: wifi?.powerOn == true ? "wifi" : "wifi.slash", variableValue: 0, active: false,
@@ -122,6 +109,10 @@ private struct StatusPopoutWifiView: View {
                 subtitle: wifi?.powerOn == true ? "No Network in Range Connected" : nil
             )
         }
+        if wifi?.powerOn == true, model.live {
+            StatusPopoutNetworkList(nets: model.nets)
+        }
+        StatusPopoutSpeedCard(model: model)
         StatusPopoutSettingsButton(title: "Wi-Fi Settings…") { model.openSettings(for: .wifi) }
     }
 }
@@ -135,7 +126,7 @@ private struct StatusPopoutBluetoothView: View {
     var body: some View {
         let snapshot = model.bluetooth
         StatusPopoutHeader(title: "Bluetooth") {
-            // Display only: switching would only work through private interfaces.
+            // Nur Anzeige: Schalten ginge nur ueber private Schnittstellen.
             Text(snapshot?.powerOn == true ? String(localized: "On") : snapshot?.powerOn == false ? String(localized: "Off") : "–")
                 .font(style.font(size: 12, weight: .semibold))
                 .foregroundStyle(snapshot?.powerOn == true ? AnyShapeStyle(style.onAccent) : AnyShapeStyle(.secondary))
@@ -172,13 +163,13 @@ private struct StatusPopoutBluetoothView: View {
     private static func countText(connected: Int, paired: Int) -> String {
         let pairedText = paired == 1 ? String(localized: "1 paired device") : String(localized: "\(paired) paired devices")
         guard paired > 0 else { return String(localized: "No paired devices") }
-        return connected == 0 ? String(localized: "\(pairedText), none connected") : String(localized: "\(pairedText), \(connected) connected")
+        return connected == 0 ? String(localized: "\(pairedText), none connected") : String(localized: "\(pairedText), \(connected) verbunden")
     }
 }
 
-/// A symbol in a circle, the name, below it the battery values (L/R/case with
-/// AirPods). Two lines as in the Control Centre: shortened names to the right
-/// ("AirPo...") were worse in the image sample than a second line.
+/// Symbol im Kreis, Name, darunter die Akkuwerte (L/R/Case bei AirPods).
+/// Zweizeilig wie im Kontrollzentrum: rechts daneben gekuerzte Namen
+/// ("AirPo...") waren in der Bildprobe schlechter als eine zweite Zeile.
 private struct StatusPopoutDeviceRow: View {
     let device: StatusPopoutBluetoothDevice
     @Environment(\.shellStyle) private var style
@@ -222,7 +213,7 @@ private struct StatusPopoutBatteryChip: View {
                 Text(label).foregroundStyle(.secondary)
             }
             Text("\(battery.percent) %")
-                // Below 20 % red as in Caelestia (m3error).
+                // Unter 20 % rot wie Caelestia (m3error).
                 .foregroundStyle(battery.percent < 20 ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
         }
         .font(style.font(size: 11, weight: .medium).monospacedDigit())
@@ -230,7 +221,7 @@ private struct StatusPopoutBatteryChip: View {
     }
 }
 
-// MARK: - Battery
+// MARK: - Akku
 
 private struct StatusPopoutBatteryView: View {
     let model: StatusPopoutModel
@@ -275,11 +266,11 @@ private struct StatusPopoutBatteryView: View {
     }
 }
 
-// MARK: - Building blocks
+// MARK: - Bausteine
 
-/// The title line: the name on the left, the switch or the state on the right
-/// (Caelestia: a bold heading, below it "Enabled" with a switch - at Apple the
-/// switch stands in the title line).
+/// Titelzeile: Name links, Schalter oder Zustand rechts (Caelestia:
+/// fette Ueberschrift, darunter "Enabled" mit Schalter - bei Apple steht
+/// der Schalter in der Titelzeile).
 private struct StatusPopoutHeader<Trailing: View>: View {
     let title: LocalizedStringKey
     @ViewBuilder let trailing: Trailing
@@ -295,8 +286,8 @@ private struct StatusPopoutHeader<Trailing: View>: View {
     }
 }
 
-/// A big symbol in a circle with two lines - like Apple's network row in the
-/// Control Centre. Active: an accent circle.
+/// Grosses Symbol im Kreis mit zwei Zeilen - wie Apples Netzzeile im
+/// Kontrollzentrum. Aktiv: Akzentkreis.
 private struct StatusPopoutLeadRow: View {
     let symbol: String
     let variableValue: Double
@@ -323,7 +314,7 @@ private struct StatusPopoutLeadRow: View {
     }
 }
 
-/// A slightly set-off area like the cards of the utilities.
+/// Leicht abgesetzte Flaeche wie die Karten der Utilities.
 private struct StatusPopoutCard<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -365,9 +356,9 @@ private struct StatusPopoutNote: View {
     }
 }
 
-/// A button at the bottom across the whole width (Caelestia: "Open settings",
-/// IconTextButton in primaryContainer). Slightly tinted instead of full
-/// accent: it is a side action.
+/// Knopf unten ueber die ganze Breite (Caelestia: "Open settings",
+/// IconTextButton in primaryContainer). Leicht getoent statt voll Akzent:
+/// es ist eine Nebenaktion.
 private struct StatusPopoutSettingsButton: View {
     let title: LocalizedStringKey
     var help: LocalizedStringKey?
@@ -394,8 +385,8 @@ private struct StatusPopoutSettingsButton: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        // Not `onHover`: the window belongs to an app that is never active
-        // (see HoverTracker).
+        // Nicht `onHover`: das Fenster gehoert einer nie aktiven App (siehe
+        // HoverTracker).
         .background(HoverTracker { hovering = $0 })
         .animation(StatusPopoutMotion.fadeOut, value: hovering)
         .help(help ?? title)
@@ -403,12 +394,12 @@ private struct StatusPopoutSettingsButton: View {
     }
 }
 
-/// A switch in the macOS 26 look, "on" always in the accent color.
+/// Schalter im macOS-26-Aussehen, "an" immer in Akzentfarbe.
 ///
-/// Why not `.toggleStyle(.switch)`: AppKit draws the switched-on switch grey
-/// while the app is not active - and the launcher never becomes active (image
-/// sample of the utilities, 14.09.). The measurements as there: track 54 x 24,
-/// knob 32 x 20.
+/// Warum nicht `.toggleStyle(.switch)`: AppKit zeichnet den eingeschalteten
+/// Schalter grau, solange die App nicht aktiv ist - und der Launcher wird nie
+/// aktiv (Bildprobe der Utilities 14.09.). Masse wie dort: Bahn 54 x 24,
+/// Knopf 32 x 20.
 private struct StatusPopoutSwitchStyle: ToggleStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.shellStyle) private var style
@@ -433,6 +424,165 @@ private struct StatusPopoutSwitchStyle: ToggleStyle {
         .buttonStyle(.plain)
         .animation(StatusPopoutMotion.fadeOut, value: on)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(on ? "an" : "aus")
+        .accessibilityValue(on ? "On" : "Off")
+    }
+}
+
+@MainActor
+@Observable
+final class StatusPopoutSoundBox {
+    var model: UtilitiesModel?
+}
+
+@MainActor
+enum StatusPopoutSound {
+    static let box = StatusPopoutSoundBox()
+    static var model: UtilitiesModel? {
+        get { box.model }
+        set { box.model = newValue }
+    }
+    private static var on = false
+
+    static func use(_ v: Bool) {
+        guard v != on, let model else { return }
+        on = v
+        if v { model.acquire() } else { model.release() }
+    }
+}
+
+private struct StatusPopoutSoundView: View {
+    let model: StatusPopoutModel
+
+    var body: some View {
+        if let m = StatusPopoutSound.box.model {
+            UtilitiesAudioCard(model: m)
+                .frame(width: StatusPopoutContent.width(.sound) - 32, height: UtilitiesMetrics.audioHeight)
+            Button("Sound Settings…") { model.openSettings(for: .sound) }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct StatusPopoutSpeedCard: View {
+    let model: StatusPopoutModel
+
+    var body: some View {
+        StatusPopoutCard {
+            switch model.speed {
+            case .idle, .failed:
+                HStack {
+                    Text(model.speed == .failed ? "Speed test failed" : "Speed Test")
+                        .foregroundStyle(model.speed == .failed ? .secondary : .primary)
+                    Spacer()
+                    Button(model.speed == .failed ? "Try Again" : "Run") { model.runSpeedTest() }
+                        .controlSize(.small)
+                }
+            case .running(let r, let start):
+                StatusPopoutValueRow(label: "Download", value: r.map { SpeedResult.mbit($0.down) } ?? "…")
+                StatusPopoutValueRow(label: "Upload", value: r.map { SpeedResult.mbit($0.up) } ?? "…")
+                TimelineView(.periodic(from: start, by: 0.25)) { ctx in
+                    ProgressView(value: min(1, ctx.date.timeIntervalSince(start) / StatusPopoutModel.speedLimit))
+                        .progressViewStyle(.linear)
+                        .controlSize(.small)
+                }
+            case .done(let r):
+                StatusPopoutValueRow(label: "Download", value: SpeedResult.mbit(r.down))
+                StatusPopoutValueRow(label: "Upload", value: SpeedResult.mbit(r.up))
+                if let resp = r.responsiveness {
+                    StatusPopoutValueRow(label: "Responsiveness", value: resp)
+                }
+                HStack {
+                    Spacer()
+                    Button("Run Again") { model.runSpeedTest() }
+                        .controlSize(.small)
+                }
+            }
+        }
+        .help("Measured with Apple's networkQuality against Apple's servers.")
+    }
+}
+
+private struct StatusPopoutNetworkList: View {
+    static let shown = 5
+    let nets: WifiNetworks
+
+    @MainActor static func menu(_ nets: WifiNetworks) {
+        let m = NSMenu()
+        for n in nets.nets {
+            let i = DockSmartMenu.Item(n.ssid) { nets.join(n) }
+            i.image = NSImage(systemSymbolName: "wifi", accessibilityDescription: nil)
+            m.addItem(i)
+        }
+        m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    @Environment(\.shellStyle) private var style
+
+    var body: some View {
+        if !nets.nets.isEmpty || nets.loading {
+            StatusPopoutCard {
+                HStack {
+                    Text("Saved Networks").font(style.font(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    Spacer()
+                    if nets.loading { ProgressView().controlSize(.mini) }
+                }
+                ForEach(nets.nets.prefix(Self.shown)) { n in
+                    StatusPopoutNetworkRow(net: n, joining: nets.joining == n.ssid, failed: nets.failed == n.ssid) { nets.join(n) }
+                }
+                if nets.nets.count > Self.shown {
+                    Button {
+                        Self.menu(nets)
+                    } label: {
+                        HStack {
+                            Text("All Saved Networks (\(nets.nets.count))…")
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold))
+                        }
+                        .font(style.font(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+private struct StatusPopoutNetworkRow: View {
+    let net: WifiNet
+    let joining: Bool
+    let failed: Bool
+    let action: () -> Void
+    @State private var hov = false
+    @Environment(\.shellStyle) private var style
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: "wifi")
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 16)
+                Text(verbatim: net.ssid).lineLimit(1)
+                Spacer(minLength: 6)
+                if joining {
+                    ProgressView().controlSize(.mini)
+                } else if failed {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+            }
+            .font(style.font(size: 12))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(Color.primary.opacity(hov ? 0.1 : 0), in: .rect(cornerRadius: 6))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(joining)
+        .background { HoverTracker { hov = $0 } }
+        .help(failed ? String(localized: "Not in range or could not join") : String(localized: "Join"))
     }
 }

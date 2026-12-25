@@ -1,16 +1,17 @@
+import AppKit
 import Foundation
 import ApolloShellCore
 import Observation
 import os
 
-/// Where Nexus reads and writes. Injectable, so that image samples and
-/// development never touch the real files: `nil` means "in memory only".
+/// Wo Nexus liest und schreibt. Einspritzbar, damit Bildproben und
+/// Entwicklung nie die echten Dateien anfassen: `nil` heisst "nur im Speicher".
 struct NexusPaths: Sendable {
     var settings: URL?
     var pinned: URL?
     var weather: URL?
 
-    /// The files in `files`, with the same names as the real ones.
+    /// Die Dateien in `files`, mit denselben Namen wie die echten.
     init(_ files: ShellFiles) {
         self.init(settings: files.settings, pinned: files.pinned, weather: files.weather)
     }
@@ -21,10 +22,10 @@ struct NexusPaths: Sendable {
         self.weather = weather
     }
 
-    /// The real files - the same ones the launcher and the weather read.
+    /// Die echten Dateien - dieselben, die Launcher und Wetter lesen.
     static var live: NexusPaths { NexusPaths(.live) }
 
-    /// Everything in a folder of its own (image samples, experiments).
+    /// Alles in einem eigenen Ordner (Bildproben, Versuche).
     static func directory(_ url: URL) -> NexusPaths {
         NexusPaths(ShellFiles(directory: url))
     }
@@ -32,32 +33,43 @@ struct NexusPaths: Sendable {
     static let inMemory = NexusPaths(settings: nil, pinned: nil, weather: nil)
 }
 
-/// The settings of the shell, once for the whole app (AppDelegate holds them).
-/// The bar and Nexus read `settings` in SwiftUI - the observation redraws them
-/// on every change; toasts ask at the moment of the event; the desktop clock
-/// watches with `Observations`. That way every switch holds right away,
-/// without a restart and without a notification path of its own.
+/// Die Einstellungen der Shell, einmal fuer die ganze App (AppDelegate haelt
+/// sie). Leiste und Nexus lesen `settings` in SwiftUI - die Beobachtung
+/// zeichnet sie bei jeder Aenderung neu; Kurzmeldungen fragen im Moment des
+/// Ereignisses; die Schreibtisch-Uhr beobachtet mit `Observations`. So gilt
+/// jeder Schalter sofort, ohne Neustart und ohne eigenen Benachrichtigungsweg.
 ///
-/// It is read once on the start. Whoever changes settings.json by hand needs a
-/// restart - it is edited through Nexus.
+/// Gelesen wird einmal beim Start. Wer settings.json von Hand aendert,
+/// braucht einen Neustart - bearbeitet wird sie ueber Nexus.
 @MainActor
 @Observable
 final class ShellSettingsStore {
+    /// Gleicher Wert: weder speichern noch Beobachter wecken. Ein
+    /// gespeichertes `@Observable`-Feld meldet jede Zuweisung, auch gleiche -
+    /// das baute bei jedem Klick in Nexus alle Leisten neu.
     var settings: ShellSettings {
-        didSet {
-            // Stayed the same (a switch back to the old value in the same
-            // round, say): write nothing.
-            if settings != oldValue { save() }
+        get {
+            access(keyPath: \.settings)
+            return stored
+        }
+        set {
+            guard newValue != stored else { return }
+            withMutation(keyPath: \.settings) { stored = newValue }
+            schedule()
         }
     }
 
-    /// The last write attempt failed - Nexus shows it.
+    @ObservationIgnored private var stored: ShellSettings
+
+    /// Letzter Schreibversuch gescheitert - Nexus zeigt es an.
     private(set) var saveFailed = false
 
     @ObservationIgnored private let url: URL?
     @ObservationIgnored private let log = Logger(category: "settings")
+    @ObservationIgnored private var pending: DispatchWorkItem?
+    @ObservationIgnored private var quit: (any NSObjectProtocol)?
 
-    /// `url == nil`: in memory only, never writes.
+    /// `url == nil`: nur im Speicher, schreibt nie.
     init(url: URL?) {
         self.url = url
         let data = ShellFiles.read(url)
@@ -65,10 +77,28 @@ final class ShellSettingsStore {
             ShellFiles.preserveUnreadable(url)
             log.error("settings.json unlesbar, Kopie als settings.json.unreadable")
         }
-        settings = ShellSettings.load(from: data)
+        stored = ShellSettings.load(from: data)
+        quit = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.flush() }
+        }
     }
 
-    /// For image samples: a fixed state, no file.
+    private func schedule() {
+        guard url != nil else { return }
+        pending?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.flush() }
+        pending = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: w)
+    }
+
+    func flush() {
+        guard let w = pending else { return }
+        w.cancel()
+        pending = nil
+        save()
+    }
+
+    /// Fuer Bildproben: fester Stand, keine Datei.
     static func preview(_ settings: ShellSettings = ShellSettings()) -> ShellSettingsStore {
         let store = ShellSettingsStore(url: nil)
         store.settings = settings
@@ -82,7 +112,7 @@ final class ShellSettingsStore {
             if saveFailed { saveFailed = false }
         } catch {
             saveFailed = true
-            log.error("settings.json not saved: \(error.localizedDescription, privacy: .public)")
+            log.error("settings.json nicht gespeichert: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

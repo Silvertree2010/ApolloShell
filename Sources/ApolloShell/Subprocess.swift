@@ -2,11 +2,11 @@ import ApolloShellCore
 import Foundation
 import os
 
-/// The tools of the system (pmset, osascript, shortcuts ...) as processes of
-/// their own - in one place instead of by hand in every file.
+/// Werkzeuge der Systeme (pmset, osascript, shortcuts ...) als eigene
+/// Prozesse - an einer Stelle statt in jeder Datei von Hand.
 ///
-/// What nobody reads goes to /dev/null: an unread pipe would fill up and stop
-/// the process.
+/// Was niemand liest, geht nach /dev/null: eine ungelesene Pipe liefe voll
+/// und hielte den Prozess an.
 enum Subprocess {
     struct Result: Sendable {
         let status: Int32
@@ -16,13 +16,13 @@ enum Subprocess {
 
     private static let log = Logger(category: "subprocess")
 
-    /// The running processes out of `launch` and `stream`, until they end - so
-    /// that nobody else has to hold on to them.
+    /// Laufende Prozesse aus `launch` und `stream`, bis sie enden - so muss
+    /// sie niemand sonst festhalten.
     @MainActor private static var alive: [ObjectIdentifier: Process] = [:]
 
-    /// Start, do not wait. `onExit` gets the return value on the main thread.
-    /// `nil`: it could not be started (which stands in the log), and then no
-    /// `onExit` comes either.
+    /// Starten, nicht warten. `onExit` bekommt den Rueckgabewert auf dem
+    /// Hauptthread. `nil`: liess sich nicht starten (steht im Log), dann
+    /// kommt auch kein `onExit`.
     @MainActor
     @discardableResult
     static func launch(_ path: String, _ arguments: [String] = [],
@@ -32,8 +32,8 @@ enum Subprocess {
         return start(process, onExit: onExit)
     }
 
-    /// A tool that delivers output as it runs. `onData` gets every chunk off
-    /// the main thread as soon as it is there.
+    /// Ein Werkzeug, das laufend Ausgabe liefert. `onData` bekommt jeden
+    /// Brocken abseits des Hauptthreads, sobald er da ist.
     @MainActor
     static func stream(_ path: String, _ arguments: [String],
                        onData: @escaping @Sendable (Data) -> Void,
@@ -56,27 +56,32 @@ enum Subprocess {
         return started
     }
 
-    /// Run it and fetch the output without blocking a thread. `nil`: it could
-    /// not be started.
-    static func output(_ path: String, _ arguments: [String]) async -> Result? {
+    /// Laufen lassen und die Ausgabe abholen, ohne einen Faden zu
+    /// blockieren. `nil`: liess sich nicht starten.
+    static func output(_ path: String, _ arguments: [String],
+                       environment: [String: String]? = nil, mergeStderr: Bool = false,
+                       qos: DispatchQoS.QoSClass = .userInitiated) async -> Result? {
         await withCheckedContinuation { continuation in
-            DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: runAndWait(path, arguments))
+            DispatchQueue.global(qos: qos).async {
+                continuation.resume(returning: runAndWait(path, arguments, environment: environment, mergeStderr: mergeStderr))
             }
         }
     }
 
-    /// Run it and wait for it. Only where waiting costs nothing: on a thread of
-    /// its own, when the app quits, or for tools that are measured to be done
-    /// in milliseconds.
-    static func runAndWait(_ path: String, _ arguments: [String]) -> Result? {
+    /// Laufen lassen und darauf warten. Nur, wo Warten nichts kostet: auf
+    /// einem eigenen Faden, beim Beenden der App, oder fuer Werkzeuge, die
+    /// gemessen nach Millisekunden fertig sind.
+    static func runAndWait(_ path: String, _ arguments: [String],
+                           environment: [String: String]? = nil, mergeStderr: Bool = false) -> Result? {
         let process = make(path, arguments)
         let pipe = Pipe()
         process.standardOutput = pipe
+        if mergeStderr { process.standardError = pipe }
+        if let environment { process.environment = environment }
         do {
             try process.run()
         } catch {
-            log.error("\(path, privacy: .public) not startable: \(error.localizedDescription, privacy: .public)")
+            log.error("\(path, privacy: .public) nicht startbar: \(error.localizedDescription, privacy: .public)")
             return nil
         }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -98,8 +103,8 @@ enum Subprocess {
         let id = ObjectIdentifier(process)
         process.terminationHandler = { finished in
             let status = finished.terminationStatus
-            // Runs after the entry below: both on the main thread, and `start`
-            // only releases it afterwards.
+            // Laeuft nach dem Eintrag unten: beides auf dem Hauptthread, und
+            // `start` gibt ihn erst danach frei.
             Task { @MainActor in
                 alive[id] = nil
                 onExit?(status)
@@ -109,7 +114,7 @@ enum Subprocess {
             try process.run()
         } catch {
             let path = process.executableURL?.path ?? "?"
-            log.error("\(path, privacy: .public) not startable: \(error.localizedDescription, privacy: .public)")
+            log.error("\(path, privacy: .public) nicht startbar: \(error.localizedDescription, privacy: .public)")
             return nil
         }
         alive[id] = process

@@ -143,7 +143,7 @@ final class WeatherModel {
         guard let report, let fetchedAt,
               WeatherRefresh.showsStand(fetchedAt: fetchedAt, lastAttemptFailed: lastAttemptFailed, now: now)
         else { return nil }
-        return WeatherText.stand(fetchedAt, calendar: report.calendar)
+        return WeatherText.stand(fetchedAt, calendar: report.calendar, cycle: .system)
     }
 
     // MARK: - Fetching

@@ -1,25 +1,25 @@
 import ApolloShellCore
 import SwiftUI
 
-/// Caelestia's motion for the toasts (Toasts.qml).
+/// Caelestias Bewegungen der Kurzmeldungen (Toasts.qml).
 enum ToastMotion {
-    /// DefaultSpatial: 500 ms, cubic-bezier(0.38, 1.21, 0.22, 1), slightly
-    /// overshooting - appearing, size, moving up, getting out of the way.
+    /// DefaultSpatial: 500 ms, cubic-bezier(0.38, 1.21, 0.22, 1), leicht
+    /// ueberschiessend - Aufgehen, Groesse, Nachruecken, Ausweichen.
     static let spatial = Animation.shellSpatial
-    /// DefaultEffects: 200 ms, cubic-bezier(0.34, 0.8, 0.34, 1) - fading out.
+    /// DefaultEffects: 200 ms, cubic-bezier(0.34, 0.8, 0.34, 1) - Ausblenden.
     static let effects = Animation.timingCurve(0.34, 0.8, 0.34, 1, duration: 0.2)
 
-    /// A new toast: opacity and size from 0 to 1, both on the space curve
-    /// (Caelestia: initAnim, `from: 0`, the middle as the origin). Worked out
-    /// instead of stored: AnyTransition is not Sendable.
+    /// Neue Meldung: Deckkraft und Groesse von 0 auf 1, beides auf der
+    /// Raumkurve (Caelestia: initAnim, `from: 0`, Mitte als Ursprung).
+    /// Berechnet statt gespeichert: AnyTransition ist nicht Sendable.
     static var appear: AnyTransition {
         AnyTransition.opacity.combined(with: .scale(scale: 0)).animation(spatial)
     }
 
-    /// Away - a click, the time is up or a new one pushed it out: opacity to 0
-    /// in 200 ms, size to 0.7 in 500 ms. When one that was pushed out moves
-    /// back up, the same runs backwards (Caelestia: the behaviors on opacity
-    /// and scale).
+    /// Weg - Klick, Zeit um oder von einer neuen verdraengt: Deckkraft in
+    /// 200 ms auf 0, Groesse in 500 ms auf 0.7. Rueckt eine verdraengte
+    /// wieder nach, laeuft dasselbe rueckwaerts (Caelestia: die Behaviors
+    /// auf opacity und scale).
     static var fade: AnyTransition {
         AnyTransition.opacity.animation(effects)
             .combined(with: AnyTransition.scale(scale: 0.7).animation(spatial))
@@ -30,14 +30,14 @@ enum ToastMotion {
     }
 }
 
-/// The colors per kind in Apple tones. Caelestia colors the area, the chip and
-/// the border (successContainer/success, secondary/secondaryContainer,
-/// errorContainer/error); here the chip carries the full color, the glass only
-/// a breath of it, and "Info" stays neutral as in Caelestia (surface, the chip
-/// surfaceContainerHigh).
+/// Farben je Art in Apple-Tonen. Caelestia faerbt Flaeche, Chip und Rand
+/// (successContainer/success, secondary/secondaryContainer,
+/// errorContainer/error); hier traegt der Chip die volle Farbe, das Glas nur
+/// einen Hauch davon, und "Info" bleibt neutral wie bei Caelestia
+/// (surface, Chip surfaceContainerHigh).
 enum ToastPalette {
-    /// The colors come out of the theme when one holds - otherwise, as before,
-    /// out of the system colors (`ShellStyle` decides that).
+    /// Die Farben kommen aus dem Theme, wenn eines gilt - sonst wie bisher
+    /// aus den Systemfarben (`ShellStyle` entscheidet das).
     static func accent(_ kind: ToastKind, _ style: ShellStyle = .standard) -> Color? {
         switch kind {
         case .info: nil
@@ -47,40 +47,31 @@ enum ToastPalette {
         }
     }
 
-    /// The neutral tile ("Info") takes the toast's text colour when the
-    /// theme sets one: a theme may make the toast light on a dark Mac (Clay
-    /// does), and `.primary`/`.secondary` would still follow the system -
-    /// white on the light toast, gone (21.09.).
     static func chip(_ kind: ToastKind, _ style: ShellStyle = .standard) -> AnyShapeStyle {
-        if let accent = accent(kind, style) { return AnyShapeStyle(accent) }
-        return AnyShapeStyle((style.color(.toastText) ?? Color.primary).opacity(0.10))
+        accent(kind, style).map { AnyShapeStyle($0) } ?? AnyShapeStyle(Color.primary.opacity(0.10))
     }
 
-    /// Without a theme white on the colored tile, as before; with a theme the
-    /// text color on accent areas out of the theme. The neutral one: the
-    /// toast's text colour, softened, for the same reason as `chip`.
+    /// Ohne Theme weiss auf der farbigen Kachel, wie bisher; mit Theme die
+    /// Schrift auf Akzentflaechen aus dem Theme.
     static func symbol(_ kind: ToastKind, _ style: ShellStyle = .standard) -> AnyShapeStyle {
-        guard accent(kind, style) != nil else {
-            if let text = style.color(.toastText) { return AnyShapeStyle(text.opacity(0.7)) }
-            return AnyShapeStyle(.secondary)
-        }
+        guard accent(kind, style) != nil else { return AnyShapeStyle(.secondary) }
         return AnyShapeStyle(style.color(.onAccent) ?? Color.white)
     }
 
-    /// The tint of the glass.
+    /// Toenung des Glases.
     static func tint(_ kind: ToastKind, _ style: ShellStyle = .standard) -> Color? {
         accent(kind, style)?.opacity(0.22)
     }
 
-    /// A 1 pt border in the color of the kind, 30 % (Caelestia: `Qt.alpha(..., 0.3)`).
+    /// 1 pt Rand in der Farbe der Art, 30 % (Caelestia: `Qt.alpha(..., 0.3)`).
     static func border(_ kind: ToastKind, _ style: ShellStyle = .standard) -> Color {
-        accent(kind, style)?.opacity(0.3) ?? (style.color(.toastText) ?? Color.primary).opacity(0.08)
+        accent(kind, style)?.opacity(0.3) ?? Color.primary.opacity(0.08)
     }
 }
 
-/// The stack: the newest at the bottom, older ones above it, 8 apart. Fills
-/// the whole window, and the stack sticks to the bottom (plus `lift` above the
-/// open utilities panel).
+/// Der Stapel: neueste unten, aeltere darueber, 8 Abstand. Fuellt das
+/// ganze Fenster, der Stapel klebt unten (plus `lift` ueber dem offenen
+/// Utilities-Panel).
 struct ToastStackView: View {
     let toaster: Toaster
     let overscan: CGFloat
@@ -97,21 +88,21 @@ struct ToastStackView: View {
         .padding(.bottom, toaster.lift)
         .padding(overscan)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-        // Moving up and getting out of the way: the space curve (Caelestia:
-        // Behavior on anchors.bottomMargin).
+        // Nachruecken und Ausweichen: Raumkurve (Caelestia: Behavior on
+        // anchors.bottomMargin).
         .animation(ToastMotion.spatial, value: visible.map(\.id))
         .animation(ToastMotion.spatial, value: toaster.lift)
     }
 }
 
-/// One toast (Caelestia: ToastItem.qml): the symbol chip on the left, the
-/// title and the message on the right, both on one line with "..." - that is
-/// why they are all the same height and the stack can be worked out without
-/// measuring.
+/// Eine Meldung (Caelestia: ToastItem.qml): Symbol-Chip links, Titel und
+/// Nachricht rechts, beides einzeilig mit "..." - deshalb sind alle gleich
+/// hoch und der Stapel ist ohne Messen berechenbar.
 ///
-/// The measurements out of Caelestia, carried over to the font of this app:
-/// radius 16, margin 8 top and bottom and 12 at the sides, 12 between the
-/// chip and the text. The chip is symbol + 16 with radius 16 there; here 40.
+/// Masse aus Caelestia auf die Schrift dieser App umgelegt: Radius 16,
+/// Rand 8 oben/unten und 12 seitlich, 12 zwischen Chip und Text. Der Chip
+/// ist dort Symbol + 16 mit Radius 16; hier 40 mit Radius 12, passend zu
+/// Titel 14 und Unterzeile 12 wie die Karten im Utilities-Panel.
 struct ToastCard: View {
     static let chip: CGFloat = 40
     static let chipRadius: CGFloat = 12
@@ -124,7 +115,7 @@ struct ToastCard: View {
     var body: some View {
         let radius = style.toastRadius(Self.radius)
         HStack(spacing: 12) {
-            // Theme: icons/toast-info.png and the three siblings.
+            // Theme: icons/toast-info.png und die drei Geschwister.
             ThemedIcon(entry.kind.iconID, fallback: entry.symbol)
                 .font(style.font(size: 18, weight: .semibold))
                 .frame(width: 20, height: 20)
@@ -139,7 +130,7 @@ struct ToastCard: View {
                     .font(style.font(size: 14, weight: .medium))
                 Text(entry.message)
                     .font(style.font(size: 12))
-                    // Caelestia: the message at 80 % opacity.
+                    // Caelestia: Nachricht mit 80 % Deckkraft.
                     .opacity(0.8)
             }
             .lineLimit(1)
@@ -150,8 +141,8 @@ struct ToastCard: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(width: CGFloat(ToastLayout.width), height: CGFloat(ToastLayout.itemHeight))
-        // With a theme, the theme colors the toast; glass only when the theme
-        // allows it (`--apollo-glass`).
+        // Mit Theme faerbt das Theme die Meldung; Glas nur, wenn das Theme es
+        // erlaubt (`--apollo-glass`).
         .background {
             if style.paintsToast {
                 RoundedRectangle(cornerRadius: radius).fill(style.toastFill)
@@ -159,7 +150,8 @@ struct ToastCard: View {
         }
         .toastGlass(tint: ToastPalette.tint(entry.kind, style),
                     cornerRadius: radius,
-                    enabled: style.glass)
+                    enabled: style.glass,
+                    filled: !style.paintsToast)
         .overlay {
             RoundedRectangle(cornerRadius: radius)
                 .strokeBorder(ToastPalette.border(entry.kind, style), lineWidth: 1)

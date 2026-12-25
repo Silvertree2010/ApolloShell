@@ -23,10 +23,11 @@ final class Dashboard {
     private let settings: ShellSettingsStore
     private let editor: DashboardEditor
     private let drawer: EdgeDrawer<DashboardView>
+    private var hoverObservation: Task<Void, Never>?
+    private var historyObservation: Task<Void, Never>?
     /// Size at scale 1 (measured from the content, see `init`).
     private let baseSize: NSSize
     /// Follows the on/off switch in the Nexus panel; lives as long as the app.
-    private var enabledObservation: Task<Void, Never>?
 
     /// `settings`: weather provider (Nexus > Provider), pages and
     /// widgets (Nexus > Dashboard, `settings.dashboardPages`). `editor`:
@@ -34,7 +35,7 @@ final class Dashboard {
     /// object also holds Nexus.
     /// `media`: the shell's one `MediaModel`; a fresh one where nothing else
     /// shares it (the self-tests).
-    init(settings: ShellSettingsStore, editor: DashboardEditor, media: MediaModel = MediaModel()) {
+    init(settings: ShellSettingsStore, editor: DashboardEditor, media: MediaModel = MediaModel(), recorder: PerfRecorder? = nil) {
         self.settings = settings
         self.media = media
         self.editor = editor
@@ -60,8 +61,20 @@ final class Dashboard {
         // below scales from here.
         let baseSize = NSHostingView(rootView: view.shellTheme()).fittingSize
         drawer = EdgeDrawer(edge: .top, size: baseSize, cornerRadius: 25, rootView: view)
-        drawer.opensOnHover = true
         self.baseSize = baseSize
+        hoverObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.shown }).distinct() {
+                self?.enabledChanged(f.dashboard, hover: f.dashboardHover)
+            }
+        }
+        if let recorder {
+            model.performance.recorder = recorder
+            historyObservation = Task { [settings] in
+                for await on in Observations({ settings.settings.shown.dashboard && settings.settings.dashboardPages?.usesHistory == true }).distinct() {
+                    recorder.wanted = on
+                }
+            }
+        }
         drawer.prepareForScreen = { [weak self] screen in
             self?.applyScale(on: screen)
         }
@@ -134,12 +147,6 @@ final class Dashboard {
         // Slider in the toolbar: the open Dashboard follows immediately.
         editor.onScaleChange = { [weak self] in self?.applyScaleWhileOpen() }
         editor.onNeedsKeyboard = { [weak drawer] in drawer?.takeKeyboard() }
-        // Delivers the current value first, then every change.
-        enabledObservation = Task { [weak self, settings] in
-            for await on in Observations({ settings.settings.features.dashboard }) {
-                self?.enabledChanged(on)
-            }
-        }
     }
 
     /// Scale for this screen: automatic based on width times slider -
@@ -147,7 +154,7 @@ final class Dashboard {
     /// the saved one.
     private func applyScale(on screen: NSScreen) {
         let user = editor.scale ?? settings.settings.dashboardScale
-        let scale = BentoGeometry.scale(screenWidth: screen.frame.width, availableHeight: ScreenRoom.usableFrame(of: screen).height,
+        let scale = BentoGeometry.scale(screenWidth: screen.frame.width, availableHeight: screen.visibleFrame.height,
                                         contentHeight: baseSize.height, contentWidth: baseSize.width, userScale: user)
         model.scale = CGFloat(scale)
         drawer.resize(to: NSSize(width: baseSize.width * CGFloat(scale), height: baseSize.height * CGFloat(scale)))
@@ -180,28 +187,16 @@ final class Dashboard {
     /// Switched off in the Nexus panel: nothing opens it - no hover at the
     /// top edge, no shortcut, no bar module. The edit mode still shows it:
     /// switching a panel off is not the same as losing its pages.
-    private var isEnabled: Bool { settings.settings.features.dashboard }
+    private var isEnabled: Bool { settings.settings.shown.dashboard }
 
-    private func enabledChanged(_ on: Bool) {
-        drawer.opensOnHover = on
+    private func enabledChanged(_ on: Bool, hover: Bool) {
+        drawer.opensOnHover = on && hover
         if !on, !editor.isEditing { drawer.close() }
     }
 
     /// Frame of the open Dashboard (edit mode: the gallery sits below
     /// it instead of above).
     var openFrame: NSRect? { drawer.openFrame }
-    #if DEBUG
-    var debugLevel: Int? { drawer.debugLevel }
-    var debugWindow: NSWindow { drawer.debugWindow }
-    func debugClose() { drawer.close() }
-    var debugScale: CGFloat { model.scale }
-    var debugIsOpen: Bool { drawer.isOpen }
-    var debugShownPage: DashboardPage.ID? { model.pageID }
-    var debugShowsPerformance: Bool { model.showsPerformance }
-    func debugDrag(from start: CGPoint, to end: CGPoint) { drawer.debugDrag(from: start, to: end) }
-    func debugClick(at point: CGPoint) { drawer.debugClick(at: point) }
-    func debugScreenRect(ofHostRect rect: CGRect) -> NSRect? { drawer.debugScreenRect(ofHostRect: rect) }
-    #endif
 
     /// For `ShellEditor.dashboardStartPageID`: the page that is
     /// currently open (or was last) - the global edit mode starts there.

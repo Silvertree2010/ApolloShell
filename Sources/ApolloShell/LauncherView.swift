@@ -1,8 +1,8 @@
 import ApolloShellCore
 import SwiftUI
 
-/// Search field at the top, the scrollable app list below. The glass
-/// background comes from the surrounding NSGlassEffectView (see LauncherController).
+/// Suchfeld oben, darunter die scrollbare App-Liste. Der Glas-Hintergrund
+/// kommt vom NSGlassEffectView drumherum (siehe LauncherController).
 struct LauncherView: View {
     @Bindable var model: LauncherModel
     @FocusState private var searchFocused: Bool
@@ -11,14 +11,14 @@ struct LauncherView: View {
     var body: some View {
         VStack(spacing: 0) {
             searchField
-            // With a theme: `--apollo-separator-color` and `--apollo-text-color`.
+            // Mit Theme: `--apollo-separator-color` und `--apollo-text-color`.
             if let separator = style.color(.separator) {
                 Rectangle().fill(separator).frame(height: 1)
             } else {
                 Divider().opacity(0.4)
             }
             if model.results.isEmpty {
-                Text(model.query.trimmingCharacters(in: .whitespaces).hasPrefix(LauncherQuery.actionPrefix) ? "No Match" : "No App Found")
+                Text("Nothing Found")
                     .foregroundStyle(style.paint(.secondaryText, or: .secondary))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -26,7 +26,7 @@ struct LauncherView: View {
             }
         }
         .foregroundStyle(style.paint(.text, or: .primary))
-        // Able to start typing right away on every open.
+        // Bei jedem Oeffnen sofort lostippen koennen.
         .onChange(of: model.openCount, initial: true) { searchFocused = true }
     }
 
@@ -53,13 +53,14 @@ struct LauncherView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 2) {
-                    // `@Sendable`: SwiftUI 26 places the rows of a lazy stack
-                    // on a background thread and calls this closure there. As
-                    // a main-actor closure it hit Swift's isolation check and
-                    // crashed (EXC_BREAKPOINT in LauncherView.list); all
-                    // main-actor work now happens in `LauncherListRow`.
-                    ForEach(Array(model.results.enumerated()), id: \.element.id) { @Sendable index, row in
-                        LauncherListRow(model: model, index: index, row: row)
+                    // `@Sendable`: SwiftUI 26 legt die Zeilen eines faulen
+                    // Stapels auf einem Hintergrund-Thread an und ruft diese
+                    // Closure dort auf. Als Main-Actor-Closure schlug sie in
+                    // Swifts Isolationspruefung an (EXC_BREAKPOINT in
+                    // LauncherView.list); alles mit Main-Actor steckt jetzt in
+                    // `LauncherListRow`.
+                    ForEach(Array(model.results.enumerated()), id: \.element.id) { @Sendable index, item in
+                        LauncherListRow(model: model, index: index, item: item)
                     }
                 }
                 .padding(8)
@@ -72,78 +73,33 @@ struct LauncherView: View {
     }
 }
 
-/// One row of the list with its clicks. Its own view so that the `ForEach`
-/// closure above touches nothing of the main actor.
 private struct LauncherListRow: View {
     let model: LauncherModel
     let index: Int
-    let row: LauncherRow
+    let item: LauncherItem
 
     var body: some View {
-        LauncherRowView(row: row, model: model, selected: index == model.selectedIndex)
-            .id(row.id)
+        ItemRow(model: model, item: item, selected: index == model.selectedIndex)
+            .id(item.id)
             .onTapGesture {
+                guard item.selectable else { return }
                 model.selectedIndex = index
                 model.launchSelected()
             }
-            .modifier(AppRowExtras(model: model, app: row.app) {
-                model.selectedIndex = index
-            })
-    }
-}
-
-/// What only app rows have: the right-click menu (the app's own, out of
-/// Apple's Dock - it needs a moment, hence AppKit instead of `contextMenu`)
-/// and dragging within the pinned block.
-private struct AppRowExtras: ViewModifier {
-    let model: LauncherModel
-    let app: AppEntry?
-    let select: () -> Void
-
-    func body(content: Content) -> some View {
-        if let app {
-            content
-                .overlay {
+            .overlay {
+                if case .app(let app) = item {
                     RightClickCatcher { view in
-                        select()
+                        model.selectedIndex = index
                         model.onRightClick(app, view)
                     }
                 }
-                .modifier(PinDragging(model: model, app: app))
-        } else {
-            content
-        }
+            }
     }
 }
 
-/// Pinned rows can be dragged within the pinned block (the bundle ID as
-/// text); every other row neither drags nor takes a drop.
-private struct PinDragging: ViewModifier {
+private struct ItemRow: View {
     let model: LauncherModel
-    let app: AppEntry
-
-    func body(content: Content) -> some View {
-        if model.canDragPin(app), let id = app.bundleID {
-            content
-                .draggable(id)
-                .dropDestination(for: String.self) { items, _ in
-                    // Only a pin of this list; text dragged in from elsewhere
-                    // is not ours.
-                    guard let moved = items.first, moved != id, model.pinned.contains(moved) else { return false }
-                    model.onMovePin(moved, id)
-                    return true
-                }
-        } else {
-            content
-        }
-    }
-}
-
-/// One row: an icon (app icon, wallpaper preview or symbol), a title,
-/// for actions a grey line below, and on the right what Return does.
-private struct LauncherRowView: View {
-    let row: LauncherRow
-    let model: LauncherModel
+    let item: LauncherItem
     let selected: Bool
 
     @Environment(\.shellStyle) private var style
@@ -155,32 +111,30 @@ private struct LauncherRowView: View {
                 .frame(width: 32, height: 32)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
-                    .font(style.font(size: 15))
+                    .font(style.font(size: big ? 20 : 15, weight: big ? .semibold : .regular))
                     .lineLimit(1)
                     .foregroundStyle(style.paint(.text, or: .primary))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(style.font(size: 12))
+                if let sub {
+                    Text(sub)
+                        .font(style.font(size: 11))
                         .lineLimit(1)
-                        .foregroundStyle(armed ? AnyShapeStyle(Color.red) : style.paint(.secondaryText, or: .secondary))
+                        .truncationMode(.middle)
+                        .foregroundStyle(style.paint(.secondaryText, or: .secondary))
                 }
             }
             Spacer(minLength: 0)
-            if let trailing {
-                Text(trailing)
-                    .font(style.font(size: 11, weight: .medium))
+            if let trail {
+                Text(trail)
+                    .font(style.font(size: 11))
                     .foregroundStyle(style.paint(.secondaryText, or: .secondary))
             }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        // With a theme, `--apollo-launcher-row-height` sets the row height;
-        // without a theme, the content determines it as before.
         .frame(minHeight: style.length(.launcherRowHeight))
+        .opacity(item.selectable ? 1 : 0.7)
         .background {
-            // With a theme, `--apollo-launcher-highlight-color` colors the
-            // selected row (or the gradient next to it).
-            if selected {
+            if selected && item.selectable {
                 if style.paintsLauncherHighlight {
                     RoundedRectangle(cornerRadius: radius).fill(style.launcherHighlightFill)
                 } else {
@@ -190,70 +144,54 @@ private struct LauncherRowView: View {
         }
         .contentShape(.rect)
     }
-}
 
-private extension LauncherRowView {
-    var armed: Bool {
-        if case .action(let action) = row { return model.armed == action }
-        return false
-    }
+    private var big: Bool { if case .calc = item { true } else { false } }
 
-    @ViewBuilder var icon: some View {
-        switch row {
-        case .app(let app):
-            Image(nsImage: model.icon(for: app)).resizable()
-        case .wallpaper(let wallpaper):
-            if let image = model.thumbnail(for: wallpaper) {
-                Image(nsImage: image)
-                    .resizable()
-                    .scaledToFill()
-                    // Square like the app icons, whatever the picture's shape.
-                    .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-            } else {
-                symbol("photo")
-            }
-        case .action(let action): symbol(action.symbol)
-        case .calculation: symbol("equal")
-        case .theme(_, _, let current): symbol(current ? "checkmark.circle.fill" : "paintpalette")
-        case .note: symbol("info.circle")
+    @ViewBuilder private var icon: some View {
+        switch item {
+        case .app(let a): Image(nsImage: model.icon(for: a)).resizable()
+        case .file(let u): Image(nsImage: model.icon(u)).resizable()
+        case .calc: sym("equal")
+        case .action(let a): sym(a.symbol)
+        case .setting(let i): sym(NexusPage(rawValue: SettingsIndex.find(i)?.page ?? "")?.symbol ?? "gearshape")
+        case .clip: sym("doc.on.clipboard")
+        case .hint: sym("lightbulb")
         }
     }
 
-    func symbol(_ name: String) -> some View {
-        Image(systemName: name)
-            .font(style.font(size: 17, weight: .medium))
+    private func sym(_ n: String) -> some View {
+        Image(systemName: n)
+            .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(style.paint(.secondaryText, or: .secondary))
+            .frame(width: 32, height: 32)
+            .background(Color.primary.opacity(0.08), in: .rect(cornerRadius: 8))
     }
 
-    var title: String {
-        switch row {
-        case .app(let app): app.name
-        case .action(let action): action.title
-        case .calculation(let result): result
-        case .theme(_, let title, _): title
-        case .wallpaper(let wallpaper): wallpaper.name
-        case .note(let text): text
+    private var title: String {
+        switch item {
+        case .app(let a): a.name
+        case .file(let u): FileManager.default.displayName(atPath: u.path)
+        case .calc(_, let v): v
+        case .action(let a): a.title
+        case .setting(let i): LauncherActions.store.flatMap { st in SettingsIndex.find(i)?.action(in: st.settings) } ?? i
+        case .clip(let c): c.text.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: .newlines).first ?? ""
+        case .hint(let t, _): t
         }
     }
 
-    var subtitle: String? {
-        switch row {
-        case .action(let action):
-            if armed { return String(localized: "Press Return again to \(action.title.lowercased())") }
-            return action.subtitle
-        case .calculation: return String(localized: "Return copies the result")
-        case .wallpaper(let wallpaper) where !wallpaper.isAvailable:
-            return String(localized: "Not downloaded – Return opens Wallpaper settings")
-        default: return nil
-        }
-    }
-
-    var trailing: String? {
-        switch row {
-        case .action(let action) where action.completion != nil: ">\(action.completion!)"
-        case .theme(_, _, true): String(localized: "Current")
+    private var sub: String? {
+        switch item {
+        case .file(let u): (u.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+        case .calc(let e, _): e + "  ·  " + String(localized: "Return copies")
+        case .hint(_, let s): s
+        case .setting(let i):
+            SettingsIndex.find(i).map { d in (NexusPage(rawValue: d.page)?.title ?? "") + " › " + d.group + (d.kind == .toggle ? "" : "  ·  " + String(localized: "Opens Nexus")) }
         default: nil
         }
+    }
+
+    private var trail: String? {
+        if case .clip(let c) = item { return c.date.formatted(.relative(presentation: .named)) }
+        return nil
     }
 }

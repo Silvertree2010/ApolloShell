@@ -2,7 +2,7 @@ import Foundation
 import ApolloShellCore
 import os
 
-/// Loads and saves the usage statistics locally at
+/// Laedt und speichert die Nutzungsstatistik lokal unter
 /// ~/Library/Application Support/ApolloShell/usage.json.
 @MainActor
 final class UsageStore {
@@ -17,10 +17,10 @@ final class UsageStore {
             stats = decoded
         } else {
             stats = UsageStats()
-            // There, but unreadable: keep it before the next launch replaces it.
+            // Da, aber unlesbar: aufheben, bevor der naechste Start sie ersetzt.
             if data != nil {
                 ShellFiles.preserveUnreadable(url)
-                log.error("usage.json unreadable, copy saved as usage.json.unreadable")
+                log.error("usage.json unlesbar, Kopie als usage.json.unreadable")
             }
         }
     }
@@ -34,7 +34,7 @@ final class UsageStore {
         do {
             try ShellFiles.write(JSONEncoder().encode(stats), to: url)
         } catch {
-            log.error("usage.json not saved: \(error.localizedDescription, privacy: .public)")
+            log.error("usage.json nicht gespeichert: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

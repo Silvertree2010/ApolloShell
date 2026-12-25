@@ -2,9 +2,9 @@ import ApolloShellCore
 import Foundation
 import Testing
 
-@Suite("Themes: reading off the disk")
+@Suite("Themes: of der Platte lesen")
 struct ThemeLoaderTests {
-    /// Enough as a file - what is checked is the path, not the image content.
+    /// Reicht als Datei - geprueft wird der Pfad, nicht der Bildinhalt.
     private let pixel = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
 
     private func tempRoot() throws -> URL {
@@ -28,9 +28,9 @@ struct ThemeLoaderTests {
         return folder
     }
 
-    // MARK: - Structure
+    // MARK: - Aufbau
 
-    @Test("a linked .css file is a theme")
+    @Test("eine verknuepfte .css-Datei ist ein Theme")
     func symlinkedFile() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -48,11 +48,11 @@ struct ThemeLoaderTests {
         #expect(found.first?.issues.isEmpty == true)
     }
 
-    @Test("a linked theme folder is found, and images in it count")
+    @Test("ein verknuepfter Theme-Ordner wird gefunden, Bilder darin gelten")
     func symlinkedFolder() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let folder = try folderTheme(in: root, named: "Real", css: """
+        let folder = try folderTheme(in: root, named: "Echt", css: """
         :root { --apollo-background-image: url("bg.png"); }
         """)
         try pixel.write(to: folder.appendingPathComponent("bg.png"))
@@ -65,13 +65,13 @@ struct ThemeLoaderTests {
         #expect(found.first?.issues.isEmpty == true)
     }
 
-    @Test("a theme.css that points out of the folder does not count")
+    @Test("theme.css, die aus dem Ordner hinaus zeigt, gilt nicht")
     func styleSheetLinkOutsideFolder() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let outside = try write(":root { --apollo-accent-color: #00ff00; }",
                                 to: root.appendingPathComponent("outside.css"))
-        let folder = root.appendingPathComponent("Foreign")
+        let folder = root.appendingPathComponent("Fremd")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(
             at: folder.appendingPathComponent(ThemeLoader.styleSheetName), withDestinationURL: outside)
@@ -80,7 +80,7 @@ struct ThemeLoaderTests {
         #expect(theme.issues.contains { if case .unreadableFile = $0.kind { true } else { false } })
     }
 
-    @Test("a single .css file is a theme")
+    @Test("eine einzelne .css-Datei ist ein Theme")
     func singleFile() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -93,85 +93,85 @@ struct ThemeLoaderTests {
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("a folder with a theme.css is a theme, images next to it count")
+    @Test("ein Ordner mit theme.css ist ein Theme, Bilder daneben gelten")
     func folderWithImage() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let folder = try folderTheme(in: root, named: "Evening", css: """
+        let folder = try folderTheme(in: root, named: "Abend", css: """
         :root {
           --apollo-background-image: url("bg.png");
-          --apollo-theme-author-image: url("images/author.png");
+          --apollo-theme-author-image: url("bilder/autor.png");
         }
         """)
         try pixel.write(to: folder.appendingPathComponent("bg.png"))
-        try FileManager.default.createDirectory(at: folder.appendingPathComponent("images"),
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("bilder"),
                                                 withIntermediateDirectories: true)
-        try pixel.write(to: folder.appendingPathComponent("images/author.png"))
+        try pixel.write(to: folder.appendingPathComponent("bilder/autor.png"))
 
         let theme = ThemeLoader.load(at: folder)
-        #expect(theme.identifier == "Evening")
+        #expect(theme.identifier == "Abend")
         #expect(theme.file(.backgroundImage)?.lastPathComponent == "bg.png")
-        #expect(theme.file(.authorImage)?.lastPathComponent == "author.png")
+        #expect(theme.file(.authorImage)?.lastPathComponent == "autor.png")
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("a folder without a theme.css is no theme")
+    @Test("ein Ordner ohne theme.css ist kein Theme")
     func folderWithoutStyleSheet() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let folder = root.appendingPathComponent("Empty")
+        let folder = root.appendingPathComponent("Leer")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let theme = ThemeLoader.load(at: folder)
         #expect(theme.color(.accent) == nil)
         #expect(theme.issues.contains(ThemeIssue(.unreadableFile(ThemeLoader.styleSheetName))))
     }
 
-    @Test("what does not exist gives the defaults and a notice")
+    @Test("was es nicht gibt, ergibt die Vorgaben und einen Hinweis")
     func missingFile() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let theme = ThemeLoader.load(at: root.appendingPathComponent("gone.css"))
-        #expect(theme.identifier == "gone")
-        #expect(theme.issues.contains(ThemeIssue(.unreadableFile("gone.css"))))
+        let theme = ThemeLoader.load(at: root.appendingPathComponent("weg.css"))
+        #expect(theme.identifier == "weg")
+        #expect(theme.issues.contains(ThemeIssue(.unreadableFile("weg.css"))))
     }
 
-    @Test("all themes of a folder, sorted, without the trimmings")
+    @Test("every Themes eines Ordners, sortiert, ohne Beiwerk")
     func listing() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         try write(":root {}", to: root.appendingPathComponent("B.css"))
         try write(":root {}", to: root.appendingPathComponent("a.css"))
-        try write("not a theme", to: root.appendingPathComponent("notes.txt"))
-        try write(":root {}", to: root.appendingPathComponent(".hidden.css"))
+        try write("kein Theme", to: root.appendingPathComponent("notizen.txt"))
+        try write(":root {}", to: root.appendingPathComponent(".versteckt.css"))
         try folderTheme(in: root, named: "Folder", css: ":root {}")
-        let without = root.appendingPathComponent("WithoutCSS")
-        try FileManager.default.createDirectory(at: without, withIntermediateDirectories: true)
+        let ohne = root.appendingPathComponent("OhneCSS")
+        try FileManager.default.createDirectory(at: ohne, withIntermediateDirectories: true)
 
         #expect(ThemeLoader.themes(in: root).map(\.identifier) == ["a", "B", "Folder"])
-        #expect(ThemeLoader.themes(in: root.appendingPathComponent("doesnotexist")).isEmpty)
+        #expect(ThemeLoader.themes(in: root.appendingPathComponent("gibtesnicht")).isEmpty)
     }
 
-    @Test("the themes folder lies next to settings.json")
+    @Test("der Themes-Ordner liegt neben settings.json")
     func folderPath() {
         let support = URL(fileURLWithPath: "/Beispiel/Application Support/ApolloShell")
         #expect(ThemeLoader.folder(inApplicationSupport: support).lastPathComponent == "themes")
     }
 
-    // MARK: - Security
+    // MARK: - Sicherheit
 
-    @Test("a theme does not get out of its folder")
+    @Test("ein Theme kommt nicht aus seinem Ordner heraus")
     func assetsStayInsideTheFolder() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        // Something a malicious theme would like to have.
+        // Etwas, das ein boesartiges Theme gerne haette.
         let secret = root.appendingPathComponent("secret.png")
         try pixel.write(to: secret)
-        let folder = try folderTheme(in: root, named: "Attack", css: ":root {}")
+        let folder = try folderTheme(in: root, named: "Angriff", css: ":root {}")
         try pixel.write(to: folder.appendingPathComponent("ok.png"))
-        try write("just text", to: folder.appendingPathComponent("notes.txt"))
+        try write("nur Text", to: folder.appendingPathComponent("notizen.txt"))
         try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link.png"),
                                                    withDestinationURL: secret)
-        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("outside"),
+        try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("hinaus"),
                                                    withDestinationURL: root)
 
         let attacks: [(String, ThemeAssetRejection)] = [
@@ -187,22 +187,22 @@ struct ThemeLoaderTests {
             ("file:///etc/hosts.png", .notALocalPath),
             ("data:image/png;base64,AAAA", .notALocalPath),
             ("link.png", .outsideThemeFolder),
-            ("outside/secret.png", .outsideThemeFolder),
-            ("notes.txt", .unsupportedType("txt")),
-            ("missing.png", .missing),
+            ("hinaus/secret.png", .outsideThemeFolder),
+            ("notizen.txt", .unsupportedType("txt")),
+            ("fehlt.png", .missing),
         ]
         for (reference, expected) in attacks {
             let css = ":root { --apollo-background-image: url(\"\(reference)\"); }"
-            let theme = Theme.make(identifier: "Attack",
+            let theme = Theme.make(identifier: "Angriff",
                                    styleSheet: ThemeStyleSheetParser.parse(css),
                                    assets: .folder(folder))
-            #expect(theme.file(.backgroundImage) == nil, "\(reference) should have been rejected")
+            #expect(theme.file(.backgroundImage) == nil, "\(reference) haette abgelehnt werden muessen")
             #expect(theme.issues.contains(where: { $0.kind == .rejectedAsset(reference: reference, reason: expected) }),
                     "\(reference): \(theme.issues.map(\.description))")
         }
 
-        // And what is allowed really works.
-        let good = Theme.make(identifier: "Attack",
+        // Und was erlaubt ist, geht auch wirklich.
+        let good = Theme.make(identifier: "Angriff",
                               styleSheet: ThemeStyleSheetParser.parse(
                                   ":root { --apollo-background-image: url(\"ok.png\"); }"),
                               assets: .folder(folder))
@@ -210,14 +210,14 @@ struct ThemeLoaderTests {
         #expect(good.issues.isEmpty)
     }
 
-    @Test("an image that is too big is not used")
+    @Test("ein Bild, das zu gross ist, wird nicht benutzt")
     func assetTooLarge() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let folder = try folderTheme(in: root, named: "Big", css: ":root {}")
+        let folder = try folderTheme(in: root, named: "Large", css: ":root {}")
         try pixel.write(to: folder.appendingPathComponent("bg.png"))
         let limits = ThemeLimits(maxAssetBytes: 4)
-        let theme = Theme.make(identifier: "Big",
+        let theme = Theme.make(identifier: "Large",
                                styleSheet: ThemeStyleSheetParser.parse(
                                    ":root { --apollo-background-image: url(\"bg.png\"); }"),
                                assets: .folder(folder, limits: limits), limits: limits)
@@ -227,33 +227,33 @@ struct ThemeLoaderTests {
         })
     }
 
-    @Test("a single .css file gets no images out of the themes folder")
+    @Test("eine einzelne .css-Datei bekommt keine Bilder aus dem Themes-Ordner")
     func singleFileHasNoAssets() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        try pixel.write(to: root.appendingPathComponent("foreign.png"))
-        let file = try write(":root { --apollo-background-image: url(\"foreign.png\"); }",
-                             to: root.appendingPathComponent("Curious.css"))
+        try pixel.write(to: root.appendingPathComponent("fremd.png"))
+        let file = try write(":root { --apollo-background-image: url(\"fremd.png\"); }",
+                             to: root.appendingPathComponent("Neugierig.css"))
         let theme = ThemeLoader.load(at: file)
         #expect(theme.file(.backgroundImage) == nil)
         #expect(theme.issues.contains {
-            $0.kind == .rejectedAsset(reference: "foreign.png", reason: .needsThemeFolder)
+            $0.kind == .rejectedAsset(reference: "fremd.png", reason: .needsThemeFolder)
         })
     }
 
-    // MARK: - Broken files
+    // MARK: - Kaputte Dateien
 
-    @Test("an empty file: the defaults, without any fuss")
+    @Test("leere Datei: die Vorgaben, ohne Aufhebens")
     func emptyFile() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let file = try write("", to: root.appendingPathComponent("Empty.css"))
+        let file = try write("", to: root.appendingPathComponent("Leer.css"))
         let theme = ThemeLoader.load(at: file)
         #expect(theme.color(.accent) == nil)
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("binary data: no crash, the defaults, a notice")
+    @Test("Binaerdaten: kein Absturz, die Vorgaben, ein Hinweis")
     func binaryFile() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -264,7 +264,7 @@ struct ThemeLoaderTests {
         #expect(theme.issues.contains(ThemeIssue(.notText)))
     }
 
-    @Test("the wrong encoding: read as Latin-1, with a notice")
+    @Test("falsche Kodierung: als Latin-1 gelesen, mit Hinweis")
     func latin1File() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -277,7 +277,7 @@ struct ThemeLoaderTests {
         #expect(theme.issues.contains(ThemeIssue(.notUTF8)))
     }
 
-    @Test("a byte order mark does not get in the way")
+    @Test("Byte-Reihenfolge-Marke stoert nicht")
     func byteOrderMark() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -290,30 +290,30 @@ struct ThemeLoaderTests {
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("a file that is too big is not read at all")
+    @Test("zu grosse Datei wird gar nicht erst gelesen")
     func styleSheetTooLarge() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appendingPathComponent("Huge.css")
-        let filler = String(repeating: "/* Filler, to make it hurt */\n", count: 20_000)
+        let file = root.appendingPathComponent("Riesig.css")
+        let filler = String(repeating: "/* Fuellung, damit es weh tut */\n", count: 20_000)
         try write(":root { --apollo-accent-color: #ff0000; }\n" + filler, to: file)
         let theme = ThemeLoader.load(at: file)
         #expect(theme.color(.accent) == nil)
         #expect(theme.issues.contains { if case .styleSheetTooLarge = $0.kind { true } else { false } })
     }
 
-    @Test("a big but allowed file is still read")
+    @Test("eine grosse, aber erlaubte Datei wird noch gelesen")
     func largeButAllowed() throws {
         let root = try tempRoot()
         defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appendingPathComponent("Big.css")
-        let filler = String(repeating: "/* Comment */\n", count: 20_000) // about 320 KB
+        let file = root.appendingPathComponent("Gross.css")
+        let filler = String(repeating: "/* Kommentar */\n", count: 20_000) // rund 320 KB
         try write(filler + ":root { --apollo-accent-color: #ff0000; }\n", to: file)
         let theme = ThemeLoader.load(at: file)
         #expect(theme.color(.accent) == ThemeColor(hex: 0xFF0000))
     }
 
-    @Test("recognising the encoding", arguments: [
+    @Test("Kodierung erkennen", arguments: [
         (Data(), true), (Data([0x00, 0x01]), false), (Data("/* ok */".utf8), true),
     ])
     func decoding(data: Data, readable: Bool) {

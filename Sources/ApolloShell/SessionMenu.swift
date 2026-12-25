@@ -4,28 +4,28 @@ import QuartzCore
 import SwiftUI
 import os
 
-/// The session menu as in Caelestia (modules/session): the screen dims, and on
-/// the right in the middle a panel with log out / shut down / emblem / sleep /
-/// restart glides out of the edge. The look is Apple (Liquid Glass, SF
-/// Symbols), the build and the motion Caelestia - the values out of its source
-/// (research 13.09.2026).
+/// Sitzungsmenue wie bei Caelestia (modules/session): der Bildschirm dunkelt
+/// ab, rechts mittig gleitet ein Panel mit Abmelden / Ausschalten /
+/// Emblem / Ruhezustand / Neustart aus der Kante. Optik Apple (Liquid
+/// Glass, SF Symbols), Aufbau und Bewegung Caelestia - Werte aus dessen
+/// Quellcode (Recherche 13.09.2026).
 @MainActor
 final class SessionMenu {
-    // The measurements out of Caelestia: buttons 80 px, gap 16, inner padding
-    // 16, towards the edge only 6 (padding - borderThickness), corner 25.
+    // Masse aus Caelestia: Knoepfe 80 px, Abstand 16, Innenabstand 16, zur
+    // Kante hin nur 6 (padding - borderThickness), Rundung 25.
     static let buttonSize: CGFloat = 80
     static let spacing: CGFloat = 16
     static let padding: CGFloat = 16
     static let edgePadding: CGFloat = 6
     static let cornerRadius: CGFloat = 25
-    /// The visible width. The window is `cornerRadius` wider and therefore
-    /// sticks out over the screen on the right (`EdgeDrawer`).
+    /// Sichtbare Breite. Das Fenster ist um `cornerRadius` breiter und ragt
+    /// damit rechts ueber den Bildschirm (`EdgeDrawer`).
     static let visibleWidth = padding + buttonSize + edgePadding
-    /// Four buttons plus the emblem in the same grid.
+    /// Vier Knoepfe plus das Emblem im selben Raster.
     static let height = 2 * padding + 5 * buttonSize + 4 * spacing
 
-    /// The dimming, deliberately light (10-20 %), so that the desktop stays
-    /// recognisable; Caelestia itself takes 50 %. Plus Caelestia's
+    /// Abdunkelung, bewusst leicht (10-20 %), damit der Schreibtisch
+    /// erkennbar bleibt; Caelestia selbst nimmt 50 %. Dazu Caelestias
     /// "SlowEffects": 300 ms.
     private static let scrim = DrawerScrim(
         amount: 0.15, duration: 0.3, curve: CAMediaTimingFunction(controlPoints: 0.34, 0.88, 0.34, 1)
@@ -33,8 +33,8 @@ final class SessionMenu {
 
     private let model = SessionMenuModel()
     private let log = Logger(category: "session")
-    /// On the right in the middle, glides out of the edge like the other edge
-    /// windows ("DefaultSpatial", 500 ms), in front of a dimmed screen.
+    /// Rechts mittig, gleitet wie die anderen Kantenfenster aus der Kante
+    /// ("DefaultSpatial", 500 ms), vor abgedunkeltem Bildschirm.
     private let drawer: EdgeDrawer<SessionMenuView>
 
     init() {
@@ -46,7 +46,7 @@ final class SessionMenu {
             model.reset()
             model.isVisible = true
         }
-        // Only now, so that the emblem goes on running while it leaves.
+        // Erst jetzt, damit das Emblem beim Wegfahren weiterlaeuft.
         drawer.onHidden = { [model] in model.isVisible = false }
         model.onPerform = { [weak self] action in self?.perform(action) }
         model.onClose = { [weak self] in self?.close() }
@@ -58,7 +58,8 @@ final class SessionMenu {
         drawer.toggle()
     }
 
-    /// Where the pointer stands: the panel and the dimming on the same screen.
+    /// Dort, wo der Zeiger steht: Panel und Abdunkelung auf demselben
+    /// Bildschirm.
     func open() {
         drawer.open()
     }
@@ -67,11 +68,11 @@ final class SessionMenu {
         drawer.close()
     }
 
-    /// Let the menu leave first, then set it off - otherwise sleep would
-    /// freeze a half-open panel.
+    /// Erst das Menue wegfahren lassen, dann ausloesen - sonst friert der
+    /// Ruhezustand ein halb offenes Panel ein.
     private func perform(_ action: SessionAction) {
-        // A held Enter or a second click while it leaves: only the first
-        // command counts.
+        // Gedrueckt gehaltenes Enter oder ein zweiter Klick waehrend des
+        // Wegfahrens: nur der erste Befehl zaehlt.
         guard isOpen else { return }
         log.notice("Sitzung: \(action.rawValue, privacy: .public)")
         close()
@@ -82,31 +83,31 @@ final class SessionMenu {
     }
 }
 
-/// The state of the buttons and the emblem.
+/// Zustand der Knoepfe und des Emblems.
 @MainActor
 @Observable
 final class SessionMenuModel {
-    /// The keyboard selection (a colored fill).
+    /// Tastatur-Auswahl (farbige Fuellung).
     private(set) var selection = SessionSelection()
-    /// The button under the mouse (only a shimmer, no selection).
+    /// Knopf unter der Maus (nur Schimmer, keine Auswahl).
     private(set) var hovered: SessionAction?
-    /// The running reaction of the emblem together with its start time.
+    /// Laufende Reaktion des Emblems samt Startzeit.
     private(set) var emblem = EmblemTimeline(.idle, at: 0)
-    /// The clock of the emblem only runs while the menu is visible - closed it
-    /// costs no computing time.
+    /// Nur solange das Menue sichtbar ist, laeuft die Uhr des Emblems -
+    /// geschlossen kostet es keine Rechenzeit.
     var isVisible = false
-    /// A fixed point in time (timeIntervalSinceReferenceDate) for image
-    /// samples; `nil` = the real clock.
+    /// Fester Zeitpunkt (timeIntervalSinceReferenceDate) fuer Bildproben;
+    /// `nil` = echte Uhr.
     var fixedTime: TimeInterval?
-    /// Counts up on every opening, so that the view sets the keyboard focus
-    /// anew (the panel stays, and onAppear runs only once).
+    /// Zaehlt bei jedem Oeffnen hoch, damit die Ansicht den Tastaturfokus neu
+    /// setzt (das Panel bleibt bestehen, onAppear laeuft nur einmal).
     private(set) var openCount = 0
 
     @ObservationIgnored var onPerform: (SessionAction) -> Void = { _ in }
     @ObservationIgnored var onClose: () -> Void = {}
     @ObservationIgnored private var emblemEnd: Task<Void, Never>?
 
-    /// The menu opens: no selection, no hover, and the emblem greets.
+    /// Menue geht auf: keine Auswahl, kein Hover, das Emblem begruesst.
     func reset() {
         selection = SessionSelection()
         hovered = nil
@@ -115,8 +116,8 @@ final class SessionMenuModel {
         openCount += 1
     }
 
-    /// The mouse in and out. The emblem reacts to the button under the mouse;
-    /// when it leaves, it falls back to the keyboard selection.
+    /// Maus rein/raus. Das Emblem reagiert auf den Knopf unter der Maus;
+    /// geht sie weg, faellt es auf die Tastatur-Auswahl zurueck.
     func hover(_ action: SessionAction, inside: Bool) {
         if inside {
             hovered = action
@@ -128,16 +129,16 @@ final class SessionMenuModel {
         updateEmblem()
     }
 
-    /// What the emblem is reacting to right now: mouse before keyboard;
-    /// without either, to nothing (then it rests).
+    /// Worauf das Emblem gerade reagiert: Maus vor Tastatur; ohne beides
+    /// auf nichts (dann ruht es).
     private var activeAction: SessionAction? {
         hovered ?? selection.action
     }
 
     private var now: TimeInterval { Date().timeIntervalSinceReferenceDate }
 
-    /// Reacts to mouse and keyboard right away, without a delay; the switch is
-    /// made soft by the cross-fade in SessionMenuView.
+    /// Reagiert sofort auf Maus/Tastatur, ohne Verzoegerung; weich wird der
+    /// Wechsel durch die Ueberblendung in SessionMenuView.
     private func updateEmblem() {
         showEmblem(EmblemReaction.reacting(to: activeAction))
     }
@@ -148,9 +149,9 @@ final class SessionMenuModel {
         scheduleEmblemEnd()
     }
 
-    /// One-off motions (the greeting, the farewell) go over into the resting
-    /// reaction at their end without a wait: a natural ending, not a hectic
-    /// switch.
+    /// Einmal-Bewegungen (Begruessung, Abschied) gehen an ihrem Ende ohne
+    /// Wartezeit in die Ruhe-Reaktion ueber: ein natuerliches Ende, kein
+    /// hektischer Wechsel.
     private func scheduleEmblemEnd() {
         emblemEnd?.cancel()
         guard let duration = emblem.reaction.duration else { return }
@@ -174,7 +175,7 @@ final class SessionMenuModel {
         choose(next)
     }
 
-    /// Enter: only with a selection. Without one nothing happens.
+    /// Enter: nur mit Auswahl. Ohne Auswahl passiert nichts.
     func performSelected() {
         if let action = selection.action { onPerform(action) }
     }
@@ -184,8 +185,8 @@ final class SessionMenuModel {
         onPerform(action)
     }
 
-    /// Which button maps to which reaction stands in `EmblemReaction`
-    /// (ApolloShellCore, tested).
+    /// Die Zuordnung Knopf -> Reaktion steht in `EmblemReaction`
+    /// (ApolloShellCore, getestet).
     private func choose(_ next: SessionSelection) {
         guard next != selection else { return }
         selection = next

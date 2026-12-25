@@ -1,32 +1,32 @@
 import Foundation
 
-/// The descriptive state of an app at the moment of the click - everything
-/// the decision needs, without doing or reading anything itself.
+/// Beschreibender Zustand einer App im Moment des Klicks - alles, was die
+/// Entscheidung braucht, ohne selbst etwas zu tun oder zu lesen.
 public struct DockClickState: Equatable, Sendable {
-    /// Whether a process of the app runs at all.
+    /// Laeuft ueberhaupt ein Prozess der App.
     public let running: Bool
-    /// Just started, the process is not there yet (the icon bounces).
+    /// Gerade erst gestartet, der Prozess ist noch nicht da (Symbol huepft).
     public let launching: Bool
-    /// Whether it is the frontmost app.
+    /// Ist sie die vorderste App.
     public let frontmost: Bool
-    /// Hidden (⌘H).
+    /// Ausgeblendet (⌘H).
     public let hidden: Bool
-    /// Visible (not minimised) windows on the space that can be seen right
-    /// now.
+    /// Sichtbare (nicht minimierte) Fenster auf dem Space, der gerade zu
+    /// sehen ist.
     public let windowsOnActiveSpace: Int
-    /// Visible (not minimised) windows on another space.
+    /// Sichtbare (nicht minimierte) Fenster auf einem anderen Space.
     public let windowsElsewhere: Int
-    /// Minimised windows (put away in the Dock) - the space does not count
-    /// here, they lie nowhere visible anyway.
+    /// Minimierte Fenster (im Dock abgelegt) - Space zaehlt hier nicht,
+    /// die liegen ohnehin nirgends sichtbar.
     public let minimizedWindows: Int
-    /// If it is at the front already and has a window here: does at least one
-    /// of them lie under another app's window (`DockWindowCover`)? Only then
-    /// does the click page through; several windows that are merely open side
-    /// by side are left in peace.
+    /// Ist sie schon vorne und hat hier ein Fenster: liegt mindestens eins
+    /// davon unter einem fremden Fenster (`DockWindowCover`)? Nur dann
+    /// blaettert der Klick; mehrere Fenster, die nur nebeneinander offen
+    /// sind, bleiben in Ruhe.
     public let hasCoveredWindow: Bool
-    /// ⌘ held down.
+    /// ⌘ gedrueckt.
     public let command: Bool
-    /// ⌥ held down.
+    /// ⌥ gedrueckt.
     public let option: Bool
 
     public init(
@@ -47,68 +47,68 @@ public struct DockClickState: Equatable, Sendable {
     }
 }
 
-/// A single action a click in the Dock of the bar can set off. Several of
-/// them together give the order `DockClick.actions` hands back.
+/// Einzelne Aktion, die ein Klick im Dock der Leiste ausloesen kann. Mehrere
+/// zusammen ergeben die Reihenfolge, die `DockClick.actions` liefert.
 public enum DockClickAction: Equatable, Sendable {
-    /// Not there: start it.
+    /// Nicht da: neu starten.
     case launch
-    /// If it was hidden, unhide it.
+    /// War sie ausgeblendet, wieder einblenden.
     case unhide
-    /// To the front. Only when there is no window to raise at all -
-    /// `activate()` fetches none (see `raiseWindowElsewhere`).
+    /// Nach vorne. Nur noch, wenn es gar kein Fenster zu heben gibt -
+    /// `activate()` holt keines (siehe `raiseWindowElsewhere`).
     case activate
-    /// No window on the current space, but one on another: bring exactly that
-    /// one forward, and macOS switches to its desktop with it. Measured
-    /// 20.09.: `activate()` does make the app the frontmost one (the menu bar
-    /// changes) but fetches no window and switches no space - not even as
-    /// `activate(from:options: .activateAllWindows)`, which returns `true`
-    /// and still moves nothing. Only the way through the window works.
+    /// Kein Fenster auf dem aktuellen Space, aber eins auf einem anderen:
+    /// genau das nach vorne holen. macOS wechselt dabei auf dessen
+    /// Schreibtisch. Gemessen 20.09.: `activate()` macht die App zwar zur
+    /// vordersten (Menueleiste wechselt), holt aber kein Fenster und
+    /// wechselt keinen Space - auch nicht als
+    /// `activate(from:options: .activateAllWindows)`, das `true` liefert und
+    /// trotzdem nichts bewegt. Nur der Weg ueber das Fenster wirkt.
     case raiseWindowElsewhere
-    /// A window of the app lies on the current space already: bring that one
-    /// to the front (which activates the app along with it) instead of
-    /// switching to the space of another window.
+    /// Ein Fenster der App liegt schon auf dem aktuellen Space: das nach
+    /// vorne holen (aktiviert die App gleich mit) statt auf den Space eines
+    /// anderen Fensters zu wechseln.
     case raiseWindowOnActiveSpace
-    /// At the front already, but one of its windows here lies under another
-    /// app's: bring the frontmost covered one forward (`DockWindowCover`
-    /// decides which - only that it happens stands here).
+    /// Schon vorne, aber eins ihrer Fenster hier liegt unter einem fremden:
+    /// das vorderste verdeckte nach vorne (`DockWindowCover` bestimmt,
+    /// welches - hier steht nur, dass es dazu kommt).
     case raiseCoveredWindow
-    /// Bring the window put away last back out of the Dock.
+    /// Das zuletzt abgelegte Fenster aus dem Dock zurueckholen.
     case unminimizeLast
-    /// No window open: a new one (like Apple's "reopen").
+    /// Kein Fenster offen: ein neues (wie Apples "reopen").
     case newWindow
-    /// ⌥ click: hide the app that was active before afterwards.
+    /// ⌥-Klick: die vorher aktive App danach ausblenden.
     case hidePrevious
-    /// ⌘ click: show it in the file manager instead of switching.
+    /// ⌘-Klick: im Dateimanager zeigen statt zu wechseln.
     case reveal
 }
 
-/// What a click on a symbol in the Dock of the bar does - as in Apple's Dock:
-/// when the app does not run, it is started; when it runs and is not at the
-/// front, one of its windows comes forward (and the app with it); when one of
-/// them lies on the current space already, the space stays (no jump to
-/// another one), otherwise macOS switches to the window; when it is at the
-/// front already and has a window here, nothing happens; when all windows are
-/// put away, the one put away last comes back; when it has none at all, it
-/// opens one ("reopen"). No more paging through windows on a click - only
-/// scrolling still does that (`DockWindowCycle`).
+/// Was ein Klick auf ein Symbol im Dock der Leiste tut - wie in Apples Dock:
+/// laeuft die App nicht, wird sie gestartet; laeuft sie und steht nicht vorne,
+/// kommt eines ihrer Fenster nach vorne (und mit ihm die App); liegt eins
+/// davon schon auf dem aktuellen Space, bleibt der Space dabei (kein Sprung
+/// zu einem anderen), sonst wechselt macOS zum Fenster; steht sie schon vorne und hat hier ein Fenster, passiert nichts;
+/// sind alle Fenster abgelegt, kommt das zuletzt abgelegte zurueck; hat sie
+/// gar keins, oeffnet sie eins ("reopen"). Kein Blaettern durch Fenster mehr
+/// beim Klick - das macht weiterhin nur Scrollen (`DockWindowCycle`).
 public enum DockClick {
-    /// A plain decision without a side effect: out of the state, an order of
-    /// actions the app layer then carries out.
+    /// Reine Entscheidung ohne Seiteneffekt: aus dem Zustand eine
+    /// Reihenfolge von Aktionen, die die App-Schicht dann ausfuehrt.
     public static func actions(for state: DockClickState) -> [DockClickAction] {
-        // ⌘ only shows it in the file manager, as with Apple regardless of
-        // everything else (not running or just starting included).
+        // ⌘ zeigt nur im Dateimanager, wie bei Apple unabhaengig von allem
+        // anderen (auch nicht laufend oder gerade startend).
         if state.command { return [.reveal] }
-        // While it is starting: do not double up, the next click takes hold
-        // once it is there.
+        // Startet sie gerade: nichts doppeln, der naechste Klick greift, wenn
+        // sie da ist.
         if state.launching { return [] }
 
         var actions: [DockClickAction] = []
         if !state.running {
             actions.append(.launch)
         } else if state.frontmost, state.windowsOnActiveSpace > 0 {
-            // At the front already and a window here: normally nothing (point
-            // 3) - unless one of them is covered, then the click at least
-            // brings that one to light instead of doing nothing.
+            // Schon vorne und hier ein Fenster: normalerweise nichts (Punkt
+            // 3) - ausser eins davon ist verdeckt, dann holt der Klick
+            // wenigstens das ans Licht statt gar nichts zu tun.
             if state.hasCoveredWindow { actions.append(.raiseCoveredWindow) }
         } else {
             actions.append(contentsOf: raiseActions(state))
@@ -117,17 +117,17 @@ public enum DockClick {
         return actions
     }
 
-    /// Not at the front, or at the front without a window on the current space
-    /// (switched to another space by hand while it stayed active, say):
-    /// depending on where the windows lie, bring the one here forward, bring
-    /// the one on another desktop forward (switching space with it), fetch a
-    /// put-away one back or open a new one.
+    /// Nicht vorne, oder vorne ohne Fenster auf dem aktuellen Space (etwa
+    /// von Hand auf einen anderen Space gewechselt, waehrend sie aktiv
+    /// blieb): je nach Fensterlage das hiesige nach vorne, das auf einem
+    /// anderen Schreibtisch nach vorne (samt Space-Wechsel), ein abgelegtes
+    /// zurueckholen oder ein neues oeffnen.
     private static func raiseActions(_ state: DockClickState) -> [DockClickAction] {
         var actions: [DockClickAction] = []
-        // Only unhide when it really is hidden. Measured 16.09.: `unhide()`
-        // on a visible app brings its last used window to the front - when
-        // that lies on another desktop, macOS jumps there although one lies
-        // here.
+        // Nur einblenden, wenn sie wirklich ausgeblendet ist. Gemessen 16.09.:
+        // `unhide()` auf eine sichtbare App holt deren zuletzt benutztes
+        // Fenster nach vorne - liegt das auf einem anderen Schreibtisch,
+        // springt macOS dorthin, obwohl hier eins liegt.
         if state.hidden { actions.append(.unhide) }
         if state.windowsOnActiveSpace > 0 {
             actions.append(.raiseWindowOnActiveSpace)

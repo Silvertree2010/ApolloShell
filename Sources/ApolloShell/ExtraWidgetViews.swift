@@ -430,7 +430,7 @@ struct RecentFilesCard: View {
 // MARK: - Clipboard
 
 struct ClipboardCard: View {
-    let history: ClipboardHistory
+    let history: WidgetClipboard
     let size: CGSize
     @State private var copied: String?
     @Environment(\.shellStyle) private var style

@@ -586,18 +586,22 @@ public enum WeatherCondition {
 /// via a formatter that follows the system language: this keeps the
 /// result testably consistent.
 public enum WeatherText {
-    /// "12°", "-3°". Rounded like Apple Weather; -0.4 becomes "0°", not "-0°".
-    public static func temperature(_ celsius: Double) -> String {
-        "\(Int(celsius.rounded()))°"
+    /// "12°", "-3°". Gerundet wie Apple Wetter; -0.4 wird "0°", nicht "-0°".
+    public static func temperature(_ celsius: Double, unit: TemperatureUnit = .celsius) -> String {
+        "\(Int(unit.value(celsius).rounded()))°"
     }
 
-    /// "H:22° L:14°" like Apple Weather in English.
-    public static func range(max: Double, min: Double) -> String {
-        String(localized: "H:\(temperature(max)) L:\(temperature(min))")
+    /// "H: 22° T: 14°" wie Apple Wetter auf Deutsch ("H:22° L:14°" auf
+    /// Englisch - Apple nennt den Tiefstwert dort "Low", nicht "Tief").
+    public static func range(max: Double, min: Double, unit: TemperatureUnit = .celsius) -> String {
+        String(localized: "H:\(temperature(max, unit: unit)) L:\(temperature(min, unit: unit))")
     }
 
-    public static func wind(_ kmh: Double) -> String {
-        "\(Int(kmh.rounded())) km/h"
+    public static func wind(_ kmh: Double, unit: SpeedUnit = .kmh) -> String {
+        switch unit {
+        case .kmh: "\(Int(kmh.rounded())) km/h"
+        case .mph: "\(Int((kmh / 1.609344).rounded())) mph"
+        }
     }
 
     public static func humidity(_ percent: Int) -> String {
@@ -611,19 +615,28 @@ public enum WeatherText {
         return "\(percent) %"
     }
 
-    public static func clock(_ date: Date, calendar: Calendar) -> String {
+    public static func clock(_ date: Date, calendar: Calendar, cycle: HourCycle = .h24) -> String {
         let c = calendar.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        let h = c.hour ?? 0, m = c.minute ?? 0
+        switch cycle {
+        case .h24: return String(format: "%02d:%02d", h, m)
+        case .h12: return String(format: "%d:%02d %@", (h + 11) % 12 + 1, m, h < 12 ? "AM" : "PM")
+        }
     }
 
-    /// Shows how old the displayed data is, when it is not fresh.
-    public static func stand(_ date: Date, calendar: Calendar) -> String {
-        String(localized: "As of \(clock(date, calendar: calendar))")
+    /// Zeigt an, von wann die angezeigten Daten sind, wenn sie nicht frisch sind.
+    public static func stand(_ date: Date, calendar: Calendar, cycle: HourCycle = .h24) -> String {
+        String(localized: "As of \(clock(date, calendar: calendar, cycle: cycle))")
     }
 
-    /// "Now" or "2:00".
-    public static func hourLabel(_ date: Date, isNow: Bool, calendar: Calendar) -> String {
-        isNow ? String(localized: "Now") : String(localized: "\(calendar.component(.hour, from: date)):00")
+    /// "Now" oder "14 Uhr".
+    public static func hourLabel(_ date: Date, isNow: Bool, calendar: Calendar, cycle: HourCycle = .h24) -> String {
+        if isNow { return String(localized: "Now") }
+        let h = calendar.component(.hour, from: date)
+        switch cycle {
+        case .h24: return String(localized: "\(h):00")
+        case .h12: return "\((h + 11) % 12 + 1) \(h < 12 ? "AM" : "PM")"
+        }
     }
 
     /// "Today", otherwise two letters like in the calendar ("Mo", "Tu").
@@ -688,5 +701,53 @@ public enum WeatherRefresh {
     public static func showsStand(fetchedAt: Date?, lastAttemptFailed: Bool, now: Date) -> Bool {
         guard let fetchedAt else { return false }
         return lastAttemptFailed || now.timeIntervalSince(fetchedAt) > staleAfter
+    }
+}
+
+// MARK: - Einheit
+
+public enum TemperatureUnit: Sendable {
+    case celsius, fahrenheit
+
+    public static let overrideKey = "ApolloTemperatureUnit"
+
+    public static var system: TemperatureUnit {
+        resolve(preference: UserDefaults.standard.string(forKey: overrideKey)
+                    ?? UserDefaults.standard.string(forKey: "AppleTemperatureUnit"),
+                measurementSystem: Locale.current.measurementSystem)
+    }
+
+    public static func resolve(preference: String?, measurementSystem: Locale.MeasurementSystem) -> TemperatureUnit {
+        switch preference {
+        case "Fahrenheit": .fahrenheit
+        case "Celsius": .celsius
+        default: measurementSystem == .us ? .fahrenheit : .celsius
+        }
+    }
+
+    public func value(_ celsius: Double) -> Double {
+        switch self {
+        case .celsius: celsius
+        case .fahrenheit: celsius * 9 / 5 + 32
+        }
+    }
+}
+
+public enum SpeedUnit: Sendable {
+    case kmh, mph
+
+    public static var system: SpeedUnit { resolve(measurementSystem: Locale.current.measurementSystem) }
+
+    public static func resolve(measurementSystem: Locale.MeasurementSystem) -> SpeedUnit {
+        measurementSystem == .metric ? .kmh : .mph
+    }
+}
+
+public enum HourCycle: Sendable {
+    case h24, h12
+
+    public static var system: HourCycle {
+        let f = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: .current) ?? "H"
+        return f.contains("a") || f.contains("h") || f.contains("K") ? .h12 : .h24
     }
 }

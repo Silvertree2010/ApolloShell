@@ -25,11 +25,6 @@ enum EditDragPayload {
     /// what those moves rely on.
     static func home(of text: String) -> Home? {
         if text.hasPrefix(BentoWidgetDragPayload.prefix) { return .dashboard }
-        if text.hasPrefix(UtilitiesToggleDragPayload.prefix) || text.hasPrefix(UtilitiesCardDragPayload.prefix) {
-            return .controlCentre
-        }
-        // The entry prefix starts with the kind prefix, so it is asked first.
-        if text.hasPrefix(BarEntryDragPayload.prefix) || text.hasPrefix(BarModuleDragPayload.prefix) { return .bar }
         return nil
     }
 

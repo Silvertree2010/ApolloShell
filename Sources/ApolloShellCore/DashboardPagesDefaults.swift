@@ -89,6 +89,7 @@ public extension DashboardPages {
             case .calendar(let o): options.calendar = o
             case .resources(let o): options.resources = o
             case .media(let o): options.media = o
+            case .timer(let o): options.minutes = o.minutes
             }
             return WidgetInstance(kind: kind, frame: WidgetFrame(placement.frame), options: options)
         }

@@ -1,12 +1,12 @@
 import Foundation
 
-/// One battery warning level (Caelestia: general.battery.warnLevels).
+/// Eine Akku-Warnstufe (Caelestia: general.battery.warnLevels).
 public struct BatteryWarningLevel: Equatable, Sendable {
     public let level: Int
     public let title: String
     public let message: String
     public let symbol: String
-    /// Critical = the error color instead of a warning.
+    /// Kritisch = Fehler-Farbe statt Warnung.
     public let critical: Bool
 
     public init(level: Int, title: String, message: String, symbol: String, critical: Bool = false) {
@@ -19,10 +19,10 @@ public struct BatteryWarningLevel: Equatable, Sendable {
 
     public var kind: ToastKind { critical ? .error : .warning }
 
-    /// Caelestia's defaults: 20, 10, 5 (critical), together with the tone of
-    /// the texts. The "criticalLevel" 3 with sleep after 5 s is deliberately
-    /// not here: macOS sleeps by itself with an empty battery, and the launcher
-    /// never sets off a session action.
+    /// Caelestias Vorgaben: 20, 10, 5 (kritisch), samt dem Ton der Texte.
+    /// Die "criticalLevel" 3 mit Ruhezustand nach 5 s gibt es hier bewusst
+    /// nicht: macOS schlaeft bei leerem Akku selbst, der Launcher loest nie
+    /// eine Sitzungsaktion aus.
     public static let caelestiaDefaults: [BatteryWarningLevel] = [
         BatteryWarningLevel(level: 20, title: String(localized: "Low Battery"),
                             message: String(localized: "You should plug in a charger soon"),
@@ -32,12 +32,19 @@ public struct BatteryWarningLevel: Equatable, Sendable {
                             symbol: "battery.0percent"),
         BatteryWarningLevel(level: 5, title: String(localized: "Battery Almost Empty"),
                             message: String(localized: "PLUG IN THE CHARGER NOW!!"),
-                            // Caelestia: battery_android_alert (a battery with "!").
+                            // Caelestia: battery_android_alert (Akku mit "!").
                             symbol: "minus.plus.batteryblock.exclamationmark.fill", critical: true),
     ]
+
+    public static func levels(first: Int) -> [BatteryWarningLevel] {
+        let d = caelestiaDefaults
+        guard let top = d.first, first != top.level else { return d }
+        let head = BatteryWarningLevel(level: first, title: top.title, message: top.message, symbol: top.symbol)
+        return [head] + d.dropFirst().filter { $0.level < first }
+    }
 }
 
-/// What the battery sets off in toasts.
+/// Was der Akku an Kurzmeldungen ausloest.
 public enum BatteryToastEvent: Equatable, Sendable {
     case chargerConnected
     case chargerDisconnected
@@ -55,24 +62,24 @@ extension ToastText {
     }
 }
 
-/// Caelestia's BatteryMonitor as plain logic.
+/// Caelestias BatteryMonitor als reine Logik.
 ///
-/// - A warning when the level crosses a step downwards on battery
-///   (`new <= step < old`). When one jump crosses several, the lowest wins
-///   (the steps sorted upwards, the first hit).
-/// - On the power adapter no warnings; the level is only kept up.
-/// - Plugging in sets the comparison value to 100: unplugging right away
-///   brings the warning for the current level once more.
-/// - Unlike Caelestia, no toast on the start: the starting state is the
-///   starting point, not an event (Caelestia compares with 100 on the start
-///   and warns right away).
+/// - Warnung, wenn der Stand im Akkubetrieb eine Stufe nach unten kreuzt
+///   (`neu <= Stufe < alt`). Kreuzt ein Sprung mehrere, gewinnt die
+///   niedrigste (Stufen aufsteigend, erster Treffer).
+/// - Am Netzteil keine Warnungen; der Stand wird nur mitgefuehrt.
+/// - Einstecken setzt den Vergleichswert auf 100: zieht man gleich wieder
+///   ab, kommt die Warnung fuer den aktuellen Stand noch einmal.
+/// - Anders als Caelestia beim Start keine Meldung: der Anfangszustand ist
+///   Ausgangspunkt, nicht Ereignis (Caelestia vergleicht beim Start mit 100
+///   und warnt sofort).
 public struct BatteryToastTracker: Sendable {
-    /// Sorted upwards.
+    /// Aufsteigend sortiert.
     public let levels: [BatteryWarningLevel]
-    /// Caelestia: lastPercentage - the comparison value for the steps.
+    /// Caelestia: lastPercentage - der Vergleichswert fuer Stufen.
     public private(set) var reference: Int
-    /// The level that was seen last. IOKit reports far more often than only on
-    /// a new percentage; Caelestia reacts only to `percentageChanged`.
+    /// Zuletzt gesehener Stand. IOKit meldet viel oefter als nur bei neuem
+    /// Prozentwert; Caelestia reagiert nur auf `percentageChanged`.
     public private(set) var percent: Int
     public private(set) var onBattery: Bool
 

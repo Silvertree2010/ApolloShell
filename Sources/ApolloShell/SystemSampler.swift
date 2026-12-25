@@ -1,13 +1,14 @@
 import Darwin
 import Foundation
+import Synchronization
 import ApolloShellCore
 
-/// Reads CPU, memory and disk for the resource rings of the
-/// dashboard. All public Mach/Foundation interfaces, no
-/// permission needed.
+/// Liest CPU, Arbeitsspeicher und Festplatte fuer die Ressourcen-Ringe des
+/// Dashboards. Alles oeffentliche Mach-/Foundation-Schnittstellen, keine
+/// Freigabe noetig.
 enum SystemSampler {
-    /// Fetch mach_host_self() once: otherwise every call would take up a new
-    /// port reference.
+    /// mach_host_self() einmal holen: jeder Aufruf belegt sonst einen neuen
+    /// Port-Verweis.
     private static let host = mach_host_self()
 
     static func cpuTicks() -> CPUTicks? {
@@ -21,7 +22,7 @@ enum SystemSampler {
             }
         }
         guard result == KERN_SUCCESS else { return nil }
-        // Order per <mach/machine.h>: USER, SYSTEM, IDLE, NICE.
+        // Reihenfolge laut <mach/machine.h>: USER, SYSTEM, IDLE, NICE.
         return CPUTicks(
             user: UInt64(info.cpu_ticks.0),
             system: UInt64(info.cpu_ticks.1),
@@ -30,8 +31,8 @@ enum SystemSampler {
         )
     }
 
-    /// "Memory used" as in Activity Monitor, roughly: active +
-    /// wired + compressed.
+    /// "Belegter Speicher" wie in der Aktivitaetsanzeige, grob: aktiv +
+    /// fest verdrahtet + komprimiert.
     static func memory() -> (used: UInt64, total: UInt64)? {
         var stats = vm_statistics64()
         var count = mach_msg_type_number_t(
@@ -48,24 +49,17 @@ enum SystemSampler {
         return (used, ProcessInfo.processInfo.physicalMemory)
     }
 
-    /// How long a reading of the boot volume is reused. Asking the file
-    /// system costs a synchronous round trip on the main thread (measured
-    /// 20.09.: the single most expensive thing in the dashboard's per-second
-    /// refresh), and a disk does not fill up within a second.
-    private static let storageMaxAge: TimeInterval = 20
-    private nonisolated(unsafe) static var storageCache: (value: (used: UInt64, total: UInt64), read: Date)?
-
-    /// Boot volume: used = total - available for important usage (this counts
-    /// deletable caches as free too, just like Finder does). Cached for
-    /// `storageMaxAge`.
+    /// Startvolume: belegt = gesamt - fuer Wichtiges verfuegbar (das zaehlt
+    /// auch loeschbare Caches als frei, wie der Finder).
     static func storage() -> (used: UInt64, total: UInt64)? {
-        if let cache = storageCache, Date().timeIntervalSince(cache.read) < storageMaxAge {
-            return cache.value
-        }
-        let fresh = readStorage()
-        if let fresh { storageCache = (fresh, Date()) }
-        return fresh
+        let now = ProcessInfo.processInfo.systemUptime
+        if let c = cache.withLock({ $0 }), now - c.at < 30 { return c.v }
+        let v = readStorage()
+        cache.withLock { $0 = (now, v) }
+        return v
     }
+
+    private static let cache = Mutex<(at: TimeInterval, v: (used: UInt64, total: UInt64)?)?>(nil)
 
     private static func readStorage() -> (used: UInt64, total: UInt64)? {
         let keys: Set<URLResourceKey> = [.volumeTotalCapacityKey, .volumeAvailableCapacityForImportantUsageKey]

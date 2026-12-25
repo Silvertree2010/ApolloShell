@@ -170,7 +170,7 @@ private struct PickerView: View {
         }
         .task {
             searching = true
-            let scanned = await Task.detached(priority: .userInitiated) { AppCatalog().scan() }.value
+            let scanned = await AppCatalog().scanOffMain()
             let open = Set(running.compactMap { item -> String? in
                 if case .running(let app) = item.choice { return app.bundleIdentifier }
                 return nil

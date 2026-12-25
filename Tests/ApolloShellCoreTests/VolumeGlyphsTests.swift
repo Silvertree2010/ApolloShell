@@ -1,9 +1,9 @@
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Volume display")
+@Suite("Lautstaerke-Anzeige")
 struct VolumeGlyphsTests {
-    @Test("Symbol by volume", arguments: [
+    @Test("Symbol nach Lautstaerke", arguments: [
         (Float(0), "speaker.slash.fill"), (Float(0.2), "speaker.wave.1.fill"),
         (Float(0.5), "speaker.wave.2.fill"), (Float(0.9), "speaker.wave.3.fill"),
     ])
@@ -11,12 +11,12 @@ struct VolumeGlyphsTests {
         #expect(VolumeGlyphs.symbol(volume: volume, muted: false) == expected)
     }
 
-    @Test("muted is always slashed, even at full volume")
+    @Test("stumm ist immer durchgestrichen, auch bei voller Lautstaerke")
     func mutedAlwaysSlash() {
         #expect(VolumeGlyphs.symbol(volume: 1, muted: true) == "speaker.slash.fill")
     }
 
-    @Test("percent rounded and clamped")
+    @Test("Prozent gerundet und begrenzt")
     func percent() {
         #expect(VolumeGlyphs.percent(0.456) == 46)
         #expect(VolumeGlyphs.percent(1.4) == 100)

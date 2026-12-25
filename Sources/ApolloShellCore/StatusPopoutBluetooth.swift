@@ -1,7 +1,7 @@
 import Foundation
 
-/// One battery value of a Bluetooth device. AirPods report left, right and the
-/// case separately, a keyboard and a mouse only one.
+/// Ein Akkuwert eines Bluetooth-Geraets. AirPods melden links, rechts und
+/// Case getrennt, Tastatur und Maus nur einen.
 public struct StatusPopoutBluetoothBattery: Equatable, Sendable {
     public enum Part: String, Sendable {
         case main, left, right, `case`
@@ -15,7 +15,7 @@ public struct StatusPopoutBluetoothBattery: Equatable, Sendable {
         self.percent = percent
     }
 
-    /// A short label before the number; none with a single value.
+    /// Kurzbeschriftung vor der Zahl; beim einzigen Wert keine.
     public var label: String? {
         switch part {
         case .main: nil
@@ -26,13 +26,13 @@ public struct StatusPopoutBluetoothBattery: Equatable, Sendable {
     }
 }
 
-/// One paired device the way system_profiler lists it.
+/// Ein gekoppeltes Geraet, wie system_profiler es auflistet.
 public struct StatusPopoutBluetoothDevice: Equatable, Sendable, Identifiable {
     public var name: String
     /// system_profiler: `device_minorType` ("Headphones", "Keyboard", ...).
     public var minorType: String?
     public var connected: Bool
-    /// Only with connected devices; the order main, L, R, case.
+    /// Nur bei verbundenen Geraeten; Reihenfolge Haupt, L, R, Case.
     public var batteries: [StatusPopoutBluetoothBattery]
 
     public init(name: String, minorType: String?, connected: Bool, batteries: [StatusPopoutBluetoothBattery]) {
@@ -44,9 +44,9 @@ public struct StatusPopoutBluetoothDevice: Equatable, Sendable, Identifiable {
 
     public var id: String { "\(connected ? 1 : 0)-\(name)" }
 
-    /// The SF Symbol for the row. Apple devices are recognised by the name (the
-    /// headphone kind alone does not tell AirPods from others), otherwise by
-    /// the device kind; unknown: a general radio symbol.
+    /// SF Symbol fuer die Zeile. Apple-Geraete am Namen erkannt (die
+    /// Kopfhoerer-Art allein unterscheidet AirPods nicht von anderen), sonst
+    /// nach Geraeteart; unbekannt: allgemeines Funksymbol.
     public var symbol: String {
         let lower = name.lowercased()
         if lower.contains("airpods max") { return "airpodsmax" }
@@ -66,11 +66,11 @@ public struct StatusPopoutBluetoothDevice: Equatable, Sendable, Identifiable {
     }
 }
 
-/// Everything the Bluetooth detail window shows.
+/// Alles, was das Bluetooth-Detailfenster zeigt.
 public struct StatusPopoutBluetoothSnapshot: Equatable, Sendable {
-    /// `nil`: the state cannot be read.
+    /// `nil`: Zustand nicht lesbar.
     public var powerOn: Bool?
-    /// The connected ones first, otherwise in the order of system_profiler.
+    /// Verbundene zuerst, sonst in der Reihenfolge von system_profiler.
     public var devices: [StatusPopoutBluetoothDevice]
 
     public init(powerOn: Bool?, devices: [StatusPopoutBluetoothDevice]) {
@@ -82,14 +82,14 @@ public struct StatusPopoutBluetoothSnapshot: Equatable, Sendable {
     public var pairedCount: Int { devices.count }
 }
 
-/// Reads devices out of `system_profiler SPBluetoothDataType -json` (without a
-/// permission dialog, see `BluetoothStatus`).
+/// Liest Geraete aus `system_profiler SPBluetoothDataType -json` (ohne
+/// Freigabe-Dialog, siehe `BluetoothStatus`).
 ///
-/// The shape (measured 14.09., macOS 26): `device_connected` and
-/// `device_not_connected` are lists of one-key dictionaries
-/// `{ "<name>": { "device_minorType": ..., "device_batteryLevelMain": "85%" } }`.
-/// Devices that are not connected sometimes carry a battery value too - the
-/// last known one. That would be stale, so only with connected ones.
+/// Form (gemessen 14.09., macOS 26): `device_connected` und
+/// `device_not_connected` sind Listen aus Ein-Schluessel-Woerterbuechern
+/// `{ "<Name>": { "device_minorType": ..., "device_batteryLevelMain": "85%" } }`.
+/// Auch getrennte Geraete tragen manchmal einen Akkuwert - den letzten
+/// bekannten. Der waere veraltet, deshalb nur bei verbundenen.
 public enum StatusPopoutBluetoothParser {
     public static func snapshot(fromSystemProfilerJSON data: Data) -> StatusPopoutBluetoothSnapshot? {
         guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -128,7 +128,7 @@ public enum StatusPopoutBluetoothParser {
         }
     }
 
-    /// "85%" or 85 -> 85; everything else (outside 0...100 too) -> nil.
+    /// "85%" oder 85 -> 85; alles andere (auch ausserhalb 0...100) -> nil.
     static func percent(_ value: Any?) -> Int? {
         let number: Int?
         switch value {

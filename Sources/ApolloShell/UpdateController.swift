@@ -3,62 +3,64 @@ import ApolloShellCore
 import Sparkle
 import SwiftUI
 
-/// Self-updating of the shell (Nexus > Updates).
+/// Selbstaktualisierung der Shell (Nexus > Updates).
 ///
-/// Two ways, depending on where the installation came from (`InstallKind`):
+/// Zwei Wege, je nach Herkunft der Installation (`InstallKind`):
 ///
-/// - Out of the DMG: Sparkle checks daily, downloads in the background and
-///   installs on quit. Because a shell is practically never quit, this class
-///   catches the installing (`willInstallUpdateOnQuit`) and holds on to the
-///   block: Nexus shows "Restart now", and whoever does not click gets the
-///   update at the next logout.
-/// - From Homebrew: there the app belongs to Homebrew. It does not renew
-///   itself but asks GitHub for the newest version and names
+/// - Aus dem DMG: Sparkle prueft taeglich, laedt im Hintergrund und spielt
+///   beim Beenden ein. Weil eine Shell praktisch nie beendet wird, faengt
+///   diese Klasse das Einspielen ab (`willInstallUpdateOnQuit`) und haelt den
+///   Block fest: Nexus zeigt "Jetzt neu starten", und wer nicht klickt,
+///   bekommt das Update beim naechsten Abmelden.
+/// - Von Homebrew: Dort gehoert die App Homebrew. Sie erneuert sich nicht
+///   selbst, sondern fragt GitHub nach der neuesten Fassung und nennt
 ///   `brew upgrade apolloshell`.
 ///
-/// Sparkle's windows never appear by themselves
-/// (`standardUserDriverShouldHandleShowingScheduledUpdate` = `false`): in a
-/// background app (`LSUIElement`) a window that pushes itself to the front
-/// unasked would be an overreach. The notice stands in Nexus, and only
-/// "Check now" opens Sparkle's window on purpose.
+/// Sparkles Fenster erscheinen nie von selbst
+/// (`standardUserDriverShouldHandleShowingScheduledUpdate` = `false`): In
+/// einer Hintergrund-App (`LSUIElement`) waere ein Fenster, das sich
+/// unaufgefordert nach vorne schiebt, ein Uebergriff. Der Hinweis steht in
+/// Nexus, und nur "Check now" oeffnet Sparkles Fenster ausdruecklich.
 @MainActor
 @Observable
 final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate {
-    /// What the user sees on the page.
+    /// Was der Benutzer auf der Seite sieht.
     enum Status: Equatable {
-        /// Nothing done yet.
+        /// Noch nichts getan.
         case idle
-        /// Running right now.
+        /// Laeuft gerade.
         case checking
-        /// Nothing new.
+        /// Nichts Neues.
         case upToDate
-        /// Found, and downloading (DMG) or merely reported (Homebrew).
+        /// Gefunden und wird geladen (DMG) beziehungsweise nur gemeldet (Homebrew).
         case found(version: String, page: URL?)
-        /// Downloaded, waiting to be installed.
+        case upgrading(version: String)
+        /// Geladen, wartet aufs Einspielen.
         case ready(version: String)
-        /// Failed; the text comes from Sparkle or from the network.
+        /// Fehlgeschlagen; Text von Sparkle oder vom Netz.
         case failed(String)
-        /// No update possible: no bundle (`swift run`) or no public key in
-        /// the bundle.
+        /// Kein Update moeglich: kein Bundle (`swift run`) oder kein
+        /// oeffentlicher Schluessel im Bundle.
         case unavailable
     }
 
     private(set) var status: Status = .idle
-    /// When it last looked. In the Homebrew build the time stands in the
-    /// settings, so that "at most once a day" holds across a restart too;
-    /// in the DMG build Sparkle keeps the books itself.
+    /// Wann zuletzt gesucht wurde. Bei der Homebrew-Fassung steht der
+    /// Zeitpunkt in den Einstellungen, damit "hoechstens einmal am Tag" auch
+    /// ueber einen Neustart hinweg gilt; bei der DMG-Fassung fuehrt Sparkle
+    /// selbst Buch.
     private(set) var lastCheck: Date?
     let installKind: InstallKind
 
     private let settings: ShellSettingsStore
     private var updaterController: SPUStandardUpdaterController?
-    /// Handed over by Sparkle as soon as a downloaded update waits for the quit.
+    /// Von Sparkle gereicht, sobald ein geladenes Update aufs Beenden wartet.
     private var installNow: (() -> Void)?
     private var checkTask: Task<Void, Never>?
-    /// Follows the two switches, wherever they are changed (the menu bar).
-    private var settingsObservation: Task<Void, Never>?
+    private var tick: Timer?
+    private var brewing = false
 
-    /// Checks the Homebrew build at most once a day by itself.
+    /// Prueft die Homebrew-Fassung hoechstens einmal pro Tag von selbst.
     private static let checkInterval: TimeInterval = 86400
 
     init(settings: ShellSettingsStore,
@@ -67,6 +69,14 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         self.installKind = installKind
         super.init()
         lastCheck = settings.settings.updates.lastCheck
+
+        if installKind == .homebrew {
+            let t = Timer(timeInterval: 3600, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.checkInBackgroundIfDue() }
+            }
+            RunLoop.main.add(t, forMode: .common)
+            tick = t
+        }
 
         guard installKind.updatesItself, Self.bundleCanUpdate else {
             status = .unavailable
@@ -77,32 +87,29 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         updaterController = controller
         applySettings()
         lastCheck = controller.updater.lastUpdateCheckDate
-        // Delivers the current value first, then every change; lives as
-        // long as the app (AppDelegate holds the controller).
-        settingsObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.updates }) {
-                self?.applySettings()
-            }
-        }
     }
 
-    /// Sparkle needs a bundle with an Info.plist and a public key. Without the
-    /// key (not generated yet, see scripts/make-release-keys.sh) Sparkle turns
-    /// down every update anyway - then do not even start it, instead of
-    /// failing daily.
+    /// Sparkle braucht ein Bundle mit Info.plist und einen oeffentlichen
+    /// Schluessel. Fehlt der Schluessel (noch nicht erzeugt, siehe
+    /// scripts/make-release-keys.sh), lehnt Sparkle jedes Update ohnehin ab -
+    /// dann gar nicht erst starten, statt taeglich zu scheitern.
     private static var bundleCanUpdate: Bool {
         guard Bundle.main.bundleIdentifier != nil else { return false }
         let key = Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String
         return !(key ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Can this installation update itself at all?
+    /// Kann diese Installation ueberhaupt selbst aktualisieren?
     var canUpdateItself: Bool { updaterController != nil }
 
-    /// The command for the Homebrew build.
+    /// Der Befehl fuer die Homebrew-Fassung.
     var upgradeCommand: String { InstallKind.homebrewUpgradeCommand }
 
-    /// Takes over the two switches from Nexus. Call after every change.
+    var canUpgradeViaHomebrew: Bool {
+        installKind == .homebrew && HomebrewUpgrade.locate(bundlePath: Bundle.main.bundlePath) != nil
+    }
+
+    /// Uebernimmt die beiden Schalter aus Nexus. Nach jeder Aenderung rufen.
     func applySettings() {
         guard let updater = updaterController?.updater else { return }
         updater.automaticallyChecksForUpdates = settings.settings.updates.checkAutomatically
@@ -110,14 +117,17 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         updater.updateCheckInterval = Self.checkInterval
     }
 
-    /// "Check now". In the DMG build Sparkle takes over with its window -
-    /// on purpose here, because the user has just clicked.
+    /// "Check now". Bei der DMG-Fassung uebernimmt Sparkle mit seinem
+    /// Fenster - hier ausdruecklich gewollt, weil der Benutzer gerade
+    /// geklickt hat.
     func checkNow() {
+        guard !brewing else { return }
+        if updaterController == nil, installNow != nil { return }
         rememberCheck(at: Date())
         if let updaterController {
-            // When an update lies ready already, Sparkle only brings that one
-            // back up (its window offers the install) - "Restart now" keeps
-            // standing while it does.
+            // Liegt schon ein Update bereit, holt Sparkle nur dieses wieder
+            // hervor (sein Fenster bietet das Einspielen an) - "Jetzt neu
+            // starten" bleibt dabei stehen.
             if installNow == nil { status = .checking }
             updaterController.updater.checkForUpdates()
             return
@@ -125,17 +135,17 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         checkViaGitHub()
     }
 
-    /// Background check on the start, only for the Homebrew build and only
-    /// when the switch is on. Sparkle brings a schedule of its own.
+    /// Hintergrundpruefung beim Start, nur fuer die Homebrew-Fassung und nur
+    /// wenn der Schalter an ist. Sparkle bringt seinen eigenen Zeitplan mit.
     func checkInBackgroundIfDue() {
-        guard updaterController == nil, installKind == .homebrew else { return }
+        guard updaterController == nil, installKind == .homebrew, !brewing, installNow == nil else { return }
         guard settings.settings.updates.checkAutomatically else { return }
         if let lastCheck, Date().timeIntervalSince(lastCheck) < Self.checkInterval { return }
         checkViaGitHub()
     }
 
-    /// "Restart now": installs the downloaded update right away. Sparkle quits
-    /// the app for that and starts it again.
+    /// "Jetzt neu starten": spielt das geladene Update sofort ein. Sparkle
+    /// beendet die App dabei und startet sie neu.
     func installNowIfReady() {
         guard let installNow else { return }
         self.installNow = nil
@@ -147,7 +157,7 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         return false
     }
 
-    /// Remember the time - in memory and, with Homebrew, on the disk too.
+    /// Zeitpunkt merken - im Speicher und, bei Homebrew, auch auf der Platte.
     private func rememberCheck(at date: Date) {
         lastCheck = date
         guard updaterController == nil else { return }
@@ -164,18 +174,64 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
             self?.rememberCheck(at: Date())
             switch outcome {
             case .current: self?.status = .upToDate
-            case let .newer(release): self?.status = .found(version: release.version.description, page: release.page)
+            case let .newer(release):
+                self?.status = .found(version: release.version.description, page: release.page)
+                self?.upgradeViaHomebrewIfWanted(release.version)
             case let .failed(message): self?.status = .failed(message)
             }
+        }
+    }
+
+    private func upgradeViaHomebrewIfWanted(_ version: AppVersion) {
+        guard installKind == .homebrew, settings.settings.updates.installAutomatically else { return }
+        upgradeViaHomebrew(version)
+    }
+
+    func upgradeViaHomebrew(_ version: AppVersion? = nil) {
+        guard installKind == .homebrew, !brewing, installNow == nil,
+              let ins = HomebrewUpgrade.locate(bundlePath: Bundle.main.bundlePath) else { return }
+        brewing = true
+        status = .upgrading(version: version?.description ?? "")
+        let cur = AppVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
+        let env = HomebrewUpgrade.environment(base: ProcessInfo.processInfo.environment, install: ins)
+        checkTask = Task { [weak self] in
+            let res = await Subprocess.output("/usr/bin/nice", ["-n", "10", ins.brew] + HomebrewUpgrade.arguments(),
+                                              environment: env, mergeStderr: true, qos: .utility)
+            let got = Bundle(path: ins.optBundlePath)?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            let out = HomebrewUpgrade.outcome(status: res?.status ?? -1, output: res?.text ?? "",
+                                              current: cur, installed: got.flatMap(AppVersion.init))
+            guard let self else { return }
+            self.brewing = false
+            switch out {
+            case let .upgraded(v):
+                self.installNow = { Self.relaunch(ins.optBundlePath) }
+                self.status = .ready(version: v.description)
+            case .unchanged:
+                if case .upgrading = self.status { self.status = .found(version: version?.description ?? "", page: nil) }
+            case let .failed(msg):
+                self.status = .failed(msg)
+            }
+        }
+    }
+
+    private static func relaunch(_ path: String) {
+        LauncherActions.store?.flush()
+        let plan = AppRestart.plan(environment: ProcessInfo.processInfo.environment, bundlePath: path)
+        switch plan {
+        case .launchd(let label):
+            Subprocess.launch("/usr/bin/launchctl", AppRestart.launchctlArguments(label: label, uid: Int32(getuid())))
+        case .relaunch(let p):
+            Subprocess.launch("/bin/sh", AppRestart.relaunchArguments(bundlePath: p))
+            NSApp.terminate(nil)
         }
     }
 
     // MARK: - SPUUpdaterDelegate
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        // Sparkle reports an update it has downloaded already as found again
-        // on the next check (SPUBasicUpdateDriver picks it up instead of
-        // looking anew). Ready stays ready.
+        // Ein schon geladenes Update meldet Sparkle beim erneuten Pruefen
+        // noch einmal als gefunden (SPUBasicUpdateDriver nimmt es wieder
+        // auf, statt neu zu suchen). Bereit bleibt bereit.
         if installNow != nil {
             status = .ready(version: item.displayVersionString)
             return
@@ -196,9 +252,9 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
     }
 
     func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
-        // A cancel by the user is no error that has to stand on the page -
-        // but the page must not go on showing "checking" forever after it
-        // either.
+        // Abbruch durch den Benutzer ist kein Fehler, der auf der Seite stehen
+        // muss - aber die Seite darf danach auch nicht ewig "wird geprüft"
+        // zeigen.
         guard (error as NSError).code != Int(SUError.installationCanceledError.rawValue) else {
             if case .checking = status { status = .idle }
             return
@@ -211,9 +267,9 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
         if case .checking = status, error == nil { status = .upToDate }
     }
 
-    /// Sparkle wants to install on quit. We say yes ("yes, we take care of
-    /// it") and lift the block, so "Restart now" can set it off. Without a
-    /// click Sparkle installs on the next quit.
+    /// Sparkle will beim Beenden einspielen. Wir sagen zu ("ja, wir kuemmern
+    /// uns") und heben den Block auf, damit "Jetzt neu starten" ihn ausloesen
+    /// kann. Ohne Klick spielt Sparkle beim naechsten Beenden ein.
     func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem,
                  immediateInstallationBlock immediateInstallHandler: @escaping () -> Void) -> Bool {
         installNow = immediateInstallHandler
@@ -223,11 +279,11 @@ final class UpdateController: NSObject, SPUUpdaterDelegate, SPUStandardUserDrive
 
     // MARK: - SPUStandardUserDriverDelegate
 
-    /// Yes: we show the notice ourselves (Nexus), Sparkle does not push in.
+    /// Ja: Wir zeigen den Hinweis selbst (Nexus), Sparkle draengt sich nicht vor.
     ///
-    /// `nonisolated`, because Sparkle does not put this protocol on the main
-    /// actor (unlike `SPUUpdaterDelegate`). Both answers are fixed values and
-    /// read no state, so that is safe.
+    /// `nonisolated`, weil Sparkle dieses Protokoll (anders als
+    /// `SPUUpdaterDelegate`) nicht dem Hauptakteur zuordnet. Beide Antworten
+    /// sind feste Werte und lesen keinen Zustand, also ist das gefahrlos.
     nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
 
     nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem,

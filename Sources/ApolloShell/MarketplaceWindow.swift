@@ -21,16 +21,13 @@ final class MarketplaceWindow: NSObject, NSWindowDelegate {
     }
 
     private func makeWindow(store: MarketplaceStore, themes: ThemeStore) -> NSWindow {
-        let window = ShellWindow(
+        let window = NexusWindow(
             contentRect: NSRect(x: 0, y: 0, width: 780, height: 620),
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered,
             defer: true
         )
         window.title = String(localized: "Marketplace")
-        // Stays above other apps' windows: the shell's own windows are
-        // meant to be looked at while working in something else.
-        window.level = .floating
         window.isReleasedWhenClosed = false
         window.tabbingMode = .disallowed
         window.collectionBehavior = [.moveToActiveSpace]

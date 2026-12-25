@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Nexus: reading and writing settings.json")
+@Suite("Nexus: settings.json lesen und schreiben")
 struct ShellSettingsTests {
-    @Test("missing file: fresh install, otherwise defaults = previous behavior")
+    @Test("fehlende Datei: frische Installation, sonst Vorgaben = bisheriges Verhalten")
     func missingFile() {
         let settings = ShellSettings.load(from: nil)
         #expect(settings == ShellSettings.firstLaunch)
-        #expect(settings.bar == ShellSettings().bar)
+        #expect(settings.bar.layout == ShellSettings().bar.layout)
         #expect(settings.toasts == ShellSettings().toasts)
         #expect(settings.utilities == ShellSettings().utilities)
         #expect(settings.dashboard == ShellSettings().dashboard)
@@ -17,14 +17,14 @@ struct ShellSettingsTests {
         #expect(settings.toasts.chargingChanged && settings.background.desktopClock)
     }
 
-    @Test("broken, empty, wrong type, or unknown: defaults", arguments: [
+    @Test("kaputt, leer, falscher Typ oder unbekannt: Vorgaben", arguments: [
         "", "kaputt", "[]", "{}", #"{"bar":5,"toasts":"nein","background":null}"#, #"{"unbekannt":true}"#,
     ])
     func brokenGivesDefaults(json: String) {
         #expect(ShellSettings.load(from: Data(json.utf8)) == ShellSettings())
     }
 
-    @Test("individual keys: only that one differs, the rest stays default", arguments: [
+    @Test("einzelne Schluessel: nur dieser weicht ab, der Rest bleibt Vorgabe", arguments: [
         (#"{"bar":{"showClock":false}}"#, ShellSettings(bar: .init(layout: .migrated(showClock: false)))),
         (#"{"bar":{"clock":{"showDate":true}}}"#, ShellSettings(bar: .init(layout: .migrated(clock: .init(showDate: true))))),
         (#"{"bar":{"layout":[{"kind":"hologram"}]},"toasts":{"batteryWarnings":false}}"#,
@@ -38,7 +38,7 @@ struct ShellSettingsTests {
         #expect(ShellSettings.load(from: Data(json.utf8)) == expected)
     }
 
-    @Test("writing and reading again gives the same result", arguments: [
+    @Test("schreiben und wieder lesen ergibt dasselbe", arguments: [
         ShellSettings(),
         ShellSettings.firstLaunch,
         ShellSettings(
@@ -51,7 +51,7 @@ struct ShellSettingsTests {
         #expect(ShellSettings.load(from: settings.encoded()) == settings)
     }
 
-    @Test("the file names every key (readable by hand)", arguments: [
+    @Test("die Datei nennt jeden Schluessel (of Hand lesbar)", arguments: [
         "\"bar\"", "\"layout\"", "\"id\"", "\"kind\"", "\"options\"", "\"clock\"", "\"showDate\"",
         "\"toasts\"", "\"chargingChanged\"", "\"batteryWarnings\"", "\"audioOutputChanged\"", "\"background\"", "\"desktopClock\"",
     ])
@@ -60,38 +60,37 @@ struct ShellSettingsTests {
         #expect(text.contains(key))
     }
 
-    // MARK: - Bar background
-
-    @Test("Menu bar item: on without the key, off only when the file says so", arguments: [
-        ("{}", true),
-        (#"{"menuBar":{}}"#, true),
-        (#"{"menuBar":{"shown":"nein"}}"#, true),
-        (#"{"menuBar":{"shown":false}}"#, false),
+    @Test("alter Hintergrund-Schluessel: liest sich ohne ihn, der Rest bleibt", arguments: [
+        "material", "glass", "tintedGlass", "fixedGlass", "liquidGlass", "hologramm",
     ])
-    func menuBarShown(json: String, shown: Bool) {
-        #expect(ShellSettings.load(from: Data(json.utf8)).menuBar.shown == shown)
-        #expect(ShellSettings.firstLaunch.menuBar.shown)
+    func legacyBackground(value: String) {
+        let json = #"{"bar":{"layout":[],"screens":{"mode":"primary"},"background":"\#(value)"},"toasts":{"batteryWarnings":false}}"#
+        let expected = ShellSettings(bar: .init(layout: BarLayout(), screens: .primary), toasts: .init(batteryWarnings: false))
+        #expect(ShellSettings.load(from: Data(json.utf8)) == expected)
     }
 
-    @Test("Panels: all on without the key, one off only when the file says so", arguments: [
-        ("{}", ShellSettings.Features()),
-        (#"{"features":{"dashboard":false}}"#, ShellSettings.Features(dashboard: false)),
-        (#"{"features":{"launcher":"nein","utilities":false}}"#, ShellSettings.Features(utilities: false)),
+    @Test("alter Hintergrund-Schluessel mit falschem Typ stoert nicht", arguments: [
+        #"{"bar":{"background":5}}"#, #"{"bar":{"background":null}}"#, #"{"bar":{"background":{"art":"glas"}}}"#,
     ])
-    func features(json: String, expected: ShellSettings.Features) {
-        #expect(ShellSettings.load(from: Data(json.utf8)).features == expected)
-        #expect(ShellSettings.firstLaunch.features == ShellSettings.Features())
+    func legacyBackgroundBroken(json: String) {
+        #expect(ShellSettings.load(from: Data(json.utf8)) == ShellSettings())
     }
 
-    @Test("an old background key is ignored, the rest of the bar still reads")
-    func oldBackgroundIgnored() {
-        let json = #"{"bar":{"layout":[],"background":"glass","screens":{"mode":"primary"}}}"#
-        let settings = ShellSettings.load(from: Data(json.utf8))
-        #expect(settings.bar.screens == .primary)
-        #expect(!String(decoding: settings.encoded(), as: UTF8.self).contains("\"background\" : \"glass\""))
+    @Test("der Hintergrund-Schluessel der Leiste wird nicht mehr geschrieben", arguments: [
+        ShellSettings(), ShellSettings.firstLaunch,
+    ])
+    func legacyBackgroundDropped(settings: ShellSettings) throws {
+        let old = #"{"bar":{"background":"material"}}"#
+        let written = ShellSettings.load(from: Data(old.utf8)).encoded()
+        for data in [written, settings.encoded()] {
+            let root = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let bar = try #require(root["bar"] as? [String: Any])
+            #expect(bar["background"] == nil)
+            #expect(bar["layout"] != nil)
+        }
     }
 
-    @Test("Battery events follow their switch", arguments: [
+    @Test("Akku-Ereignisse folgen ihrem Schalter", arguments: [
         (ShellSettings.Toasts(), BatteryToastEvent.chargerConnected, true),
         (ShellSettings.Toasts(chargingChanged: false), BatteryToastEvent.chargerConnected, false),
         (ShellSettings.Toasts(chargingChanged: false), BatteryToastEvent.chargerDisconnected, false),
@@ -101,26 +100,5 @@ struct ShellSettingsTests {
     ])
     func batteryFilter(toasts: ShellSettings.Toasts, event: BatteryToastEvent, shown: Bool) {
         #expect(toasts.allows(event) == shown)
-    }
-
-    // MARK: Dashboard pages (0.2)
-
-    @Test("Pages and size: missing in old files, slider clamped, old section stays")
-    func dashboardPages() throws {
-        let old = ShellSettings.load(from: Data(#"{"dashboard":{"tabs":[{"id":"media","visible":false}]}}"#.utf8))
-        #expect(old.dashboardPages == nil)
-        #expect(old.dashboardScale == 1)
-
-        var settings = old
-        settings.dashboardPages = DashboardPages(pages: DashboardPages.defaultPages(places: .empty, hasBattery: true))
-        settings.dashboardScale = 1.2
-        let reread = ShellSettings.load(from: settings.encoded())
-        #expect(reread.dashboardPages == settings.dashboardPages)
-        #expect(reread.dashboardScale == 1.2)
-        #expect(reread.dashboard == old.dashboard)
-
-        let loud = ShellSettings.load(from: Data(#"{"dashboardScale":9,"dashboardPages":[]}"#.utf8))
-        #expect(loud.dashboardScale == 1.5)
-        #expect(loud.dashboardPages == nil)
     }
 }

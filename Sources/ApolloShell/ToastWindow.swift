@@ -2,29 +2,29 @@ import AppKit
 import ApolloShellCore
 import SwiftUI
 
-/// The window for the stack of toasts, at the bottom right 12 from the edge
+/// Das Fenster fuer den Stapel der Kurzmeldungen, unten rechts 12 vom Rand
 /// (Caelestia: Toasts in modules/drawers/Panels.qml, `anchors.margins:
-/// padding.medium`). When the utilities panel is open, the stack sits 12
-/// above it and glides with it (Caelestia hangs it on `utilities.top`).
+/// padding.medium`). Ist das Utilities-Panel offen, sitzt der Stapel 12
+/// darueber und gleitet mit ihm (Caelestia haengt ihn an `utilities.top`).
 ///
-/// Why a fixed, tall window instead of one that grows with the stack: that
-/// way all the motion (fading in, moving up, getting out of the panel's way)
-/// runs in SwiftUI on Caelestia's curves. Letting a window grow along would
-/// mean moving the window frame and the content in the same frame - that
-/// stutters, and toasts fading out would be cut off.
+/// Warum ein festes, hohes Fenster statt eines, das mit dem Stapel waechst:
+/// Alle Bewegungen (Einblenden, Nachruecken, Ausweichen vor dem Panel)
+/// laufen so in SwiftUI auf Caelestias Kurven. Ein Fenster mitwachsen zu
+/// lassen hiesse, Fensterrahmen und Inhalt im selben Bild zu verschieben -
+/// das ruckelt, und ausblendende Meldungen wuerden abgeschnitten.
 ///
-/// So that the window blocks nothing all the same, it lets mouse events
-/// through (`ignoresMouseEvents`) and only takes them while the pointer lies
-/// over a toast. A timer checks that at 30 Hz, and only while there are
-/// toasts (a few seconds at most). Never focus: a panel that cannot become
-/// the key window and does not activate the app.
+/// Damit das Fenster trotzdem nichts blockiert, laesst es Mausereignisse
+/// durch (`ignoresMouseEvents`) und nimmt sie nur, solange der Zeiger ueber
+/// einer Meldung liegt. Das prueft ein Timer mit 30 Hz, und nur solange
+/// Meldungen da sind (hoechstens ein paar Sekunden). Nie Fokus: Panel, das
+/// kein Schluesselfenster werden kann und die App nicht aktiviert.
 @MainActor
 final class ToastWindow {
-    /// The margin around the stack inside the window: room for the overshoot
-    /// of the fade-in curve (worked out: at most 1.4 % of the size, ~3 pt at 406).
+    /// Rand um den Stapel im Fenster: Platz fuer das Ueberschiessen der
+    /// Einblendkurve (gerechnet: hoechstens 1.4 % Groesse, ~3 pt bei 406).
     static let overscan: CGFloat = 8
-    /// Stays for this long after the last toast, until the fade-out (500 ms)
-    /// is done.
+    /// Nach der letzten Meldung noch so lange da, bis die Ausblendung
+    /// (500 ms) fertig ist.
     private static let hideDelay: TimeInterval = 0.6
     private static let pollInterval: TimeInterval = 1.0 / 30
 
@@ -33,16 +33,16 @@ final class ToastWindow {
     private var pollTimer: Timer?
     private var hideTimer: Timer?
     private var utilitiesOpen = false
-    /// Which screen the stack stands on. Fixed when the first toast opens - it
-    /// does not wander with the pointer afterwards, otherwise it would jump
-    /// away while being read.
+    /// Auf welchem Bildschirm der Stapel steht. Festgelegt, wenn die erste
+    /// Meldung aufgeht - er wandert danach nicht mit dem Zeiger, sonst
+    /// spraenge er beim Lesen davon.
     private var currentScreen: ShellScreen?
 
-    /// The visible height of the utilities panel - the window has to be that
-    /// much taller for the stack to fit above it. Follows the panel when cards
-    /// or rows are added or removed in Nexus: while it is open the stack
-    /// glides along (`lift`), and a visible window grows upwards - the stack
-    /// sticks to the bottom, so it does not jump.
+    /// Sichtbare Hoehe des Utilities-Panels - so hoch muss das Fenster
+    /// zusaetzlich sein, damit der Stapel darueber passt. Folgt dem Panel,
+    /// wenn in Nexus Karten oder Reihen dazukommen oder wegfallen: offen
+    /// gleitet der Stapel mit (`lift`), und ein sichtbares Fenster waechst
+    /// nach oben - der Stapel klebt unten, springt also nicht.
     var utilitiesHeight: CGFloat {
         didSet {
             guard utilitiesHeight != oldValue else { return }
@@ -65,11 +65,11 @@ final class ToastWindow {
         observeScreenChanges()
     }
 
-    /// Replugged or at a different resolution while toasts are open: measure
-    /// again. When the screen of the stack is gone, it moves to the one under
-    /// the pointer - otherwise it would stand on a frame that no longer
-    /// exists. Lives as long as the process; the observer holds the window
-    /// only weakly.
+    /// Umgesteckt oder anders aufgeloest, waehrend Meldungen offen sind:
+    /// neu vermessen. Ist der Bildschirm des Stapels weg, zieht er auf den
+    /// unter dem Zeiger um - sonst stuende er auf einem Rahmen, den es nicht
+    /// mehr gibt. Lebt so lange wie der Prozess, der Beobachter haelt das
+    /// Fenster nur schwach.
     private func observeScreenChanges() {
         ShellScreens.onChange { [weak self] in self?.screensChanged() }
     }
@@ -84,7 +84,7 @@ final class ToastWindow {
         panel.setFrame(frame(on: next), display: true)
     }
 
-    /// The utilities panel opens or closes.
+    /// Das Utilities-Panel geht auf oder zu.
     func utilitiesChanged(open: Bool) {
         utilitiesOpen = open
         toaster.lift = open ? utilitiesHeight : 0
@@ -92,21 +92,21 @@ final class ToastWindow {
 
     private func update() {
         if toaster.visible.isEmpty {
-            // Only away once the last one has finished fading out.
+            // Erst weg, wenn die letzte fertig ausgeblendet ist.
             guard panel.isVisible, hideTimer == nil else { return }
             hideTimer = .once(after: Self.hideDelay, owner: self) { $0.hide() }
             return
         }
         hideTimer?.invalidate()
         hideTimer = nil
-        // When the stack opens anew: where the pointer stands right now.
+        // Geht der Stapel neu auf: dort, wo der Zeiger gerade steht.
         if !panel.isVisible, let screen = ShellScreens.underPointer() {
             currentScreen = screen
             panel.setFrame(frame(on: screen), display: false)
             panel.ignoresMouseEvents = true
         }
-        // Forward every time: if the utilities panel opened afterwards, it
-        // would otherwise lie above it on the same level. Does not activate the app.
+        // Jedes Mal nach vorne: ging das Utilities-Panel danach auf, liegt es
+        // sonst auf gleicher Ebene darueber. Aktiviert die App nicht.
         panel.orderFrontRegardless()
         startPolling()
     }
@@ -118,31 +118,32 @@ final class ToastWindow {
         pollTimer = nil
         panel.ignoresMouseEvents = true
         panel.orderOut(nil)
-        // The next stack looks for its screen anew.
+        // Der naechste Stapel sucht sich seinen Bildschirm neu.
         currentScreen = nil
     }
 
-    // MARK: - Geometry
+    // MARK: - Geometrie
 
-    /// 12 from the right and the bottom edge of the screen (like the utilities
-    /// panel, on the whole screen, not the visible area), tall enough for 4
-    /// toasts above the open panel.
+    /// Rechts und unten 12 vom Bildschirmrand (wie das Utilities-Panel am
+    /// ganzen Bildschirm, nicht am sichtbaren Bereich), hoch genug fuer 4
+    /// Meldungen ueber dem offenen Panel. Steht dort die Leiste rechts: links,
+    /// ueber dem dorthin ausgewichenen Utilities-Panel.
     private func frame(on screen: ShellScreen) -> NSRect {
-        // Below the menu bar, like the utilities panel.
-        let s = screen.barFreeFrame
+        let s = screen.frame
         let margin = CGFloat(ToastLayout.margin)
         let width = CGFloat(ToastLayout.width)
         let stack = CGFloat(ToastLayout.stackHeight(count: ToastQueue.maxVisible))
-        return NSRect(
+        let r = NSRect(
             x: s.maxX - margin - width - Self.overscan,
-            y: s.minY + margin - Self.overscan,
+            y: (Sidebar.innerEdge(.bottom, on: screen.displayID) ?? s.minY) + margin - Self.overscan,
             width: width + 2 * Self.overscan,
             height: utilitiesHeight + stack + 2 * Self.overscan
         )
+        return Sidebar.rightScreens.contains(screen.displayID) ? BarSide.mirrored(r, in: s) : r
     }
 
-    /// Where the visible toasts lie, in screen coordinates. The gaps between
-    /// them (8 pt) count in - that is bearable.
+    /// Wo die sichtbaren Meldungen liegen, in Bildschirmkoordinaten. Die
+    /// Luecken zwischen ihnen (8 pt) zaehlen mit - das ist verschmerzbar.
     private var hitRect: NSRect {
         let count = toaster.visible.count
         guard count > 0 else { return .zero }
@@ -155,7 +156,7 @@ final class ToastWindow {
         )
     }
 
-    // MARK: - Mouse
+    // MARK: - Maus
 
     private func startPolling() {
         guard pollTimer == nil else { return }
@@ -167,7 +168,7 @@ final class ToastWindow {
         poll()
     }
 
-    /// Over a toast: take clicks. Otherwise let them through.
+    /// Ueber einer Meldung: Klicks annehmen. Sonst durchlassen.
     private func poll() {
         let inside = hitRect.contains(NSEvent.mouseLocation)
         if panel.ignoresMouseEvents == inside {
@@ -176,13 +177,13 @@ final class ToastWindow {
     }
 }
 
-/// A borderless panel for the toasts: the same level as the edge windows,
-/// never the key window, no window shadow (which would give a second frame
-/// around the glass). Without `.fullScreenAuxiliary`: it stays out of
-/// full-screen spaces, like Caelestia's default "off".
+/// Randloses Panel fuer die Kurzmeldungen: gleiche Ebene wie die
+/// Kantenfenster, nie Schluesselfenster, kein Fensterschatten (sonst ein
+/// zweiter Rahmen um das Glas). Ohne `.fullScreenAuxiliary`: in
+/// Vollbild-Spaces bleibt es draussen, wie Caelestias Vorgabe "off".
 final class ToastPanel: ShellPanel {
-    /// May stick out a few points over the screen edge (the margin for the
-    /// overshoot). Takes neither keyboard nor mouse.
+    /// Darf ein paar Punkte ueber den Bildschirmrand ragen (Rand fuers
+    /// Ueberschiessen). Nimmt weder Tastatur noch Maus.
     init() {
         super.init(level: .popUpMenu, behavior: [.canJoinAllSpaces, .transient, .ignoresCycle],
                    mayLeaveScreen: true)

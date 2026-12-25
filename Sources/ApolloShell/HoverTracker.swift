@@ -1,14 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Reliably reports whether the mouse is over a view.
+/// Meldet zuverlaessig, ob die Maus ueber einer Ansicht ist.
 ///
-/// SwiftUI's `onHover` relies on tracking areas which, for windows of a never-
-/// active app (bar, launcher menus), don't always report a "mouse left"
-/// event - the hover effect then stayed stuck. This tracking area applies
-/// always (`.activeAlways`), regardless of which window is currently active.
+/// SwiftUIs `onHover` haengt an Tracking-Areas, die bei Fenstern einer nie
+/// aktiven App (Leiste, Menues des Launchers) nicht immer ein "Maus weg"
+/// melden - der Hover-Effekt blieb dann stehen. Diese Tracking-Area gilt
+/// immer (`.activeAlways`), egal welches Fenster gerade aktiv ist.
 ///
-/// Clicks pass through it to the button underneath.
+/// Klicks gehen durch sie hindurch an den Knopf darunter.
 struct HoverTracker: NSViewRepresentable {
     let onChange: (Bool) -> Void
 
@@ -22,13 +22,14 @@ struct HoverTracker: NSViewRepresentable {
 
     final class TrackingView: NSView {
         var onChange: (Bool) -> Void
+        private var inside = false
 
         init(onChange: @escaping (Bool) -> Void) {
             self.onChange = onChange
             super.init(frame: .zero)
         }
 
-        required init?(coder: NSCoder) { fatalError("not used") }
+        required init?(coder: NSCoder) { fatalError("nicht benutzt") }
 
         override func updateTrackingAreas() {
             super.updateTrackingAreas()
@@ -38,22 +39,26 @@ struct HoverTracker: NSViewRepresentable {
                 options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                 owner: self
             ))
+            guard inside, let w = window else { return }
+            if !visibleRect.contains(convert(w.mouseLocationOutsideOfEventStream, from: nil)) { report(false) }
         }
 
         override func mouseEntered(with event: NSEvent) { report(true) }
         override func mouseExited(with event: NSEvent) { report(false) }
 
-        /// Delivered one run-loop turn later: a hover change can make SwiftUI
-        /// tear down other tracking views while AppKit is still routing the
-        /// same enter/exit batch to them, which crashed on a freed view.
+        /// Einen Runloop-Durchgang spaeter melden: ein Hover-Wechsel kann SwiftUI
+        /// andere Tracking-Ansichten abbauen lassen, waehrend AppKit dieselben
+        /// Enter/Exit-Ereignisse noch verteilt - das stuerzte auf einer
+        /// freigegebenen Ansicht ab.
         private func report(_ hovering: Bool) {
+            inside = hovering
             DispatchQueue.main.async { [weak self] in self?.onChange(hovering) }
         }
 
-        /// If the window disappears while the mouse is on it, no
-        /// mouseExited arrives anymore - so end the hover here instead.
-        /// The tracking area goes too, so AppKit can't route to a view
-        /// that is about to be freed.
+        /// Verschwindet das Fenster, waehrend die Maus drauf ist, kommt kein
+        /// mouseExited mehr - dann hier den Hover beenden.
+        /// Die Tracking-Area geht mit, damit AppKit nicht an eine Ansicht
+        /// liefert, die gleich freigegeben wird.
         override func viewWillMove(toWindow newWindow: NSWindow?) {
             super.viewWillMove(toWindow: newWindow)
             if newWindow == nil {

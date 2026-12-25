@@ -5,36 +5,37 @@ import Observation
 import os
 import SwiftUI
 
-/// The global keyboard shortcuts of the shell: registers what stands in
-/// settings.json (`hotKeys`) and matches up on every change - a new shortcut
-/// in Nexus holds right away, without a restart.
+/// Die globalen Tastenkuerzel der Shell: registriert, was in settings.json
+/// steht (`hotKeys`), und gleicht bei jeder Aenderung ab - ein neues Kuerzel
+/// in Nexus gilt sofort, ohne Neustart.
 ///
-/// Records new shortcuts too. While recording runs, ALL shortcuts are
-/// unregistered: Carbon catches a registered shortcut before the app sees the
-/// key press - one could otherwise never enter the current one again or swap
-/// two actions.
+/// Nimmt auch neue Kuerzel auf. Solange aufgenommen wird, sind ALLE
+/// Kuerzel abgemeldet: Carbon faengt ein registriertes Kuerzel ab, bevor die
+/// App den Tastendruck sieht - man koennte das bisherige sonst nie noch
+/// einmal eingeben oder zwei Aktionen tauschen.
 @MainActor
 @Observable
 final class HotKeyCenter {
     enum Status: Equatable {
-        /// No shortcut set.
+        /// Kein Kuerzel eingestellt.
         case none
         case active
         case failed(String)
-        /// Unregistered right now, because recording is running.
+        /// Gerade abgemeldet, weil aufgenommen wird.
         case paused
     }
 
-    /// Which action is recording a new shortcut right now.
+    /// Welche Aktion gerade ein neues Kuerzel aufnimmt.
     private(set) var recording: HotKeyAction?
-    /// The modifier keys already held during the recording ("⌥⌘ …").
+    /// Waehrend der Aufnahme schon gedrueckte Sondertasten ("⌥⌘ …").
     private(set) var liveModifiers: HotKeyModifiers = []
-    /// The last feedback while recording (refused, taken already).
+    /// Letzte Rueckmeldung beim Aufnehmen (abgelehnt, schon vergeben).
     private(set) var feedback: [HotKeyAction: String] = [:]
+    private(set) var clash: [HotKeyAction: HotKeyClash] = [:]
     private(set) var failures: [HotKeyAction: HotKeyRegistrationError] = [:]
 
     @ObservationIgnored private let store: ShellSettingsStore
-    /// `false` for image samples: never registers and never listens.
+    /// `false` fuer Bildproben: registriert und belauscht nie etwas.
     @ObservationIgnored private let live: Bool
     @ObservationIgnored private var handlers: [HotKeyAction: @MainActor () -> Void] = [:]
     @ObservationIgnored private var registered: [HotKeyAction: (key: HotKey, hotKey: GlobalHotKey)] = [:]
@@ -53,7 +54,7 @@ final class HotKeyCenter {
         live = false
     }
 
-    /// For image samples: a fixed state, no registration.
+    /// Fuer Bildproben: fester Stand, keine Registrierung.
     static func preview(store: ShellSettingsStore, failures: [HotKeyAction: HotKeyRegistrationError] = [:],
                         recording: HotKeyAction? = nil, liveModifiers: HotKeyModifiers = [],
                         feedback: [HotKeyAction: String] = [:]) -> HotKeyCenter {
@@ -65,19 +66,19 @@ final class HotKeyCenter {
         return center
     }
 
-    /// What a shortcut sets off. Actions without a handler (launcher-only
-    /// mode: everything but the launcher) are not registered.
+    /// Was ein Kuerzel ausloest. Aktionen ohne Handler (Nur-Launcher-Modus:
+    /// alles ausser dem Launcher) werden nicht registriert.
     func setHandler(_ action: HotKeyAction, _ handler: @escaping @MainActor () -> Void) {
         handlers[action] = handler
     }
 
-    /// Once after the handlers are set. Delivers the current state first, then
-    /// every change out of Nexus; lives as long as the app.
+    /// Einmal nach dem Setzen der Handler. Liefert zuerst den aktuellen
+    /// Stand, danach jede Aenderung aus Nexus; lebt so lange wie die App.
     func start() {
         guard live, observation == nil else { return }
         apply()
         observation = Task { [weak self, store] in
-            for await _ in Observations({ store.settings.hotKeys }) {
+            for await _ in Observations({ store.settings.hotKeys }).distinct() {
                 self?.apply()
             }
         }
@@ -90,12 +91,12 @@ final class HotKeyCenter {
         return .active
     }
 
-    /// Match the registered shortcuts up with the settings.
+    /// Registrierte Kuerzel mit den Einstellungen abgleichen.
     private func apply() {
         guard live, recording == nil else { return }
         let wanted = store.settings.hotKeys
-        // Unregister everything that changes first: otherwise swapping two
-        // shortcuts would fail because the other one is still registered.
+        // Erst alle abmelden, die sich aendern: sonst scheiterte ein Tausch
+        // zweier Kuerzel daran, dass das andere noch registriert ist.
         for (action, entry) in registered where wanted[action] != entry.key || handlers[action] == nil {
             entry.hotKey.unregister()
             registered[action] = nil
@@ -108,7 +109,7 @@ final class HotKeyCenter {
                 registered[action] = (key, hotKey)
             case .failure(let error):
                 failed[action] = error
-                log.error("\(action.rawValue, privacy: .public): \(key.display(), privacy: .public) not registered (OSStatus \(error.status, privacy: .public))")
+                log.error("\(action.rawValue, privacy: .public): \(key.display(), privacy: .public) nicht registriert (OSStatus \(error.status, privacy: .public))")
             }
         }
         if failed != failures { failures = failed }
@@ -119,13 +120,14 @@ final class HotKeyCenter {
         registered = [:]
     }
 
-    // MARK: - Recording
+    // MARK: - Aufnehmen
 
     func startRecording(_ action: HotKeyAction) {
         if recording != nil { stopRecording() }
         recording = action
         liveModifiers = []
         feedback[action] = nil
+        clash[action] = nil
         guard live else { return }
         unregisterAll()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
@@ -137,8 +139,8 @@ final class HotKeyCenter {
             }
             return consumed ? nil : event
         }
-        // When one switches apps, no more keys arrive - then do not get stuck
-        // with unregistered shortcuts.
+        // Wechselt man die App, kommen keine Tasten mehr an - dann nicht
+        // mit abgemeldeten Kuerzeln haengen bleiben.
         resignObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didResignActiveNotification, object: nil, queue: .main
         ) { [weak self] _ in
@@ -146,7 +148,7 @@ final class HotKeyCenter {
         }
     }
 
-    /// Cancel without changing anything (⎋, the window closes, another app).
+    /// Abbrechen, ohne etwas zu aendern (⎋, Fenster zu, andere App).
     func cancelRecording() {
         guard recording != nil else { return }
         stopRecording()
@@ -159,10 +161,11 @@ final class HotKeyCenter {
         resignObserver = nil
         recording = nil
         liveModifiers = []
+        clash = [:]
         apply()
     }
 
-    /// `true`: the key press is used up (it goes to no field and no menu).
+    /// `true`: Tastendruck verbraucht (geht an kein Feld und kein Menue).
     private func handle(type: NSEvent.EventType, keyCode: UInt16, flags: NSEvent.ModifierFlags) -> Bool {
         guard let action = recording else { return false }
         let modifiers = Self.modifiers(from: flags)
@@ -170,6 +173,11 @@ final class HotKeyCenter {
             liveModifiers = modifiers
             return false
         }
+        if clash[action] != nil, keyCode == 36, modifiers.isEmpty {
+            replace(action)
+            return true
+        }
+        clash[action] = nil
         switch HotKeyRecording.evaluate(keyCode: UInt32(keyCode), modifiers: modifiers) {
         case .cancel:
             stopRecording()
@@ -177,11 +185,12 @@ final class HotKeyCenter {
             store.settings.hotKeys[action] = nil
             stopRecording()
         case .rejected(let reason):
-            // Go on recording: try the next combination right away.
+            // Weiter aufnehmen: gleich die naechste Kombination probieren.
             feedback[action] = HotKeyText.rejection(reason)
         case .record(let key):
             if let owner = store.settings.hotKeys.action(using: key, except: action) {
                 feedback[action] = HotKeyText.taken(by: owner)
+                clash[action] = HotKeyClash(key: key, owner: owner)
             } else {
                 store.settings.hotKeys[action] = key
                 stopRecording()
@@ -190,8 +199,17 @@ final class HotKeyCenter {
         return true
     }
 
-    /// Only the four that make up a shortcut; the caps lock, fn and numeric
-    /// keypad flags (which come along with F and arrow keys) fall away.
+    func replace(_ action: HotKeyAction) {
+        guard let c = clash[action] else { return }
+        var h = store.settings.hotKeys
+        h[c.owner] = nil
+        h[action] = c.key
+        store.settings.hotKeys = h
+        stopRecording()
+    }
+
+    /// Nur die vier, die ein Kuerzel ausmachen; Feststell-, fn- und
+    /// Ziffernblock-Merker (kommen bei F- und Pfeiltasten mit) fallen weg.
     static func modifiers(from flags: NSEvent.ModifierFlags) -> HotKeyModifiers {
         var result: HotKeyModifiers = []
         if flags.contains(.command) { result.insert(.command) }
@@ -202,10 +220,10 @@ final class HotKeyCenter {
     }
 }
 
-/// The label of a key on the current keyboard layout. Carbon only knows the
-/// place of the key (kVK_ANSI_Z is the Y on a German keyboard) - so for
-/// letters and punctuation the display asks macOS (UCKeyTranslate, without
-/// modifiers). Everything else stands in `HotKeyKey`.
+/// Beschriftung einer Taste auf der aktuellen Tastaturbelegung. Carbon
+/// kennt nur die Lage der Taste (kVK_ANSI_Z ist auf einer deutschen Tastatur
+/// das Y) - fuer Buchstaben und Satzzeichen fragt die Anzeige deshalb macOS
+/// (UCKeyTranslate, ohne Sondertasten). Alles andere steht in `HotKeyKey`.
 enum HotKeyKeyboard {
     static func display(_ key: HotKey) -> String {
         key.display(keyName: keyName(for: key.keyCode))
@@ -222,7 +240,7 @@ enum HotKeyKeyboard {
             var deadKeys: UInt32 = 0
             var chars = [UniChar](repeating: 0, count: 4)
             var length = 0
-            // Dead keys (´ ^ `) as their own character, not as "nothing".
+            // Tote Tasten (´ ^ `) als ihr eigenes Zeichen, nicht als "nichts".
             let status = UCKeyTranslate(
                 layout, UInt16(keyCode), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
                 OptionBits(1 << kUCKeyTranslateNoDeadKeysBit), &deadKeys, chars.count, &length, &chars
@@ -231,53 +249,91 @@ enum HotKeyKeyboard {
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters))
         guard !trimmed.isEmpty else { return nil }
-        // "ß" would become "SS" in capitals - better leave it small.
+        // "ß" wuerde gross zu "SS" - dann lieber klein lassen.
         let upper = trimmed.uppercased()
         return upper.count == trimmed.count ? upper : trimmed
     }
 }
 
-// MARK: - User interface
+// MARK: - Oberflaeche
 
-/// A field that shows a shortcut and records a new one on a click - like the
-/// shortcut fields in System Settings (Keyboard > Keyboard Shortcuts).
+/// Feld, das ein Kuerzel zeigt und per Klick ein neues aufnimmt - wie die
+/// Kuerzel-Felder in den Systemeinstellungen (Tastatur > Tastaturkurzbefehle).
+struct HotKeyClash: Equatable {
+    let key: HotKey
+    let owner: HotKeyAction
+}
+
 struct HotKeyRecorder: View {
     let center: HotKeyCenter
     let store: ShellSettingsStore
     let action: HotKeyAction
 
+    private static let mods: Set<Character> = ["⌃", "⌥", "⇧", "⌘"]
+
+    static func caps(_ s: String) -> [String] {
+        var out: [String] = []
+        var rest = ""
+        for c in s {
+            if rest.isEmpty, mods.contains(c) { out.append(String(c)) } else { rest.append(c) }
+        }
+        let t = rest.trimmingCharacters(in: .whitespaces)
+        if !t.isEmpty { out.append(t) }
+        return out
+    }
+
     var body: some View {
         let key = store.settings.hotKeys[action]
-        let recording = center.recording == action
+        let rec = center.recording == action
+        let cl = rec ? center.clash[action] : nil
         HStack(spacing: 6) {
+            if let cl {
+                Button("Replace ⏎") { center.replace(action) }
+                    .controlSize(.small)
+                    .help("Take this shortcut away from \(cl.owner.title)")
+            }
             Button {
-                recording ? center.cancelRecording() : center.startRecording(action)
+                rec ? center.cancelRecording() : center.startRecording(action)
             } label: {
-                Text(label(key: key, recording: recording))
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(recording ? AnyShapeStyle(Color.accentColor)
-                        : key == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
-                    .lineLimit(1)
-                    .frame(minWidth: 104)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .fill(recording ? Color.accentColor.opacity(0.12) : Color.primary.opacity(0.06))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
-                            .strokeBorder(recording ? Color.accentColor : Color.primary.opacity(0.12),
-                                          lineWidth: recording ? 1.5 : 1)
-                    )
-                    .contentShape(.rect)
+                let cs = chips(key: key, rec: rec, cl: cl)
+                HStack(spacing: 3) {
+                    if cs.isEmpty {
+                        Text(rec ? HotKeyText.recordingPrompt : HotKeyText.none)
+                            .font(.system(size: 12))
+                            .foregroundStyle(rec ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.secondary))
+                            .padding(.horizontal, 6)
+                    }
+                    ForEach(Array(cs.enumerated()), id: \.offset) { _, c in
+                        Text(c)
+                            .font(.system(size: 12, weight: .semibold, design: .rounded))
+                            .frame(minWidth: 14)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 3)
+                            .background(RoundedRectangle(cornerRadius: 5, style: .continuous)
+                                .fill(cl != nil ? Color.red.opacity(0.18) : Color.primary.opacity(rec ? 0.12 : 0.08)))
+                            .foregroundStyle(cl != nil ? AnyShapeStyle(Color.red) : AnyShapeStyle(.primary))
+                            .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    }
+                    if rec, cl == nil, !cs.isEmpty {
+                        Text("…").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
+                    }
+                }
+                .animation(.spring(response: 0.2, dampingFraction: 0.6), value: cs)
+                .frame(minWidth: 96, minHeight: 24)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(rec ? Color.accentColor.opacity(0.08) : Color.clear))
+                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(cl != nil ? Color.red : rec ? Color.accentColor : Color.primary.opacity(0.12),
+                                  lineWidth: rec ? 1.5 : 1))
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .help(recording ? HotKeyText.recordingHelp : String(localized: "Click and press the new combination"))
+            .help(rec ? HotKeyText.recordingHelp : String(localized: "Click and press the new combination"))
             .accessibilityLabel("Shortcut for \(action.title)")
             .accessibilityValue(key.map(HotKeyKeyboard.display) ?? HotKeyText.none)
 
-            // Keep the room, so the field does not jump while recording.
             Button {
                 store.settings.hotKeys[action] = nil
             } label: {
@@ -286,21 +342,20 @@ struct HotKeyRecorder: View {
             }
             .buttonStyle(.borderless)
             .help("Remove Shortcut")
-            .opacity(key != nil && !recording ? 1 : 0)
-            .disabled(key == nil || recording)
+            .opacity(key != nil && !rec ? 1 : 0)
+            .disabled(key == nil || rec)
         }
     }
 
-    private func label(key: HotKey?, recording: Bool) -> String {
-        if recording {
-            return center.liveModifiers.isEmpty ? HotKeyText.recordingPrompt : center.liveModifiers.symbols + " …"
-        }
-        return key.map(HotKeyKeyboard.display) ?? HotKeyText.none
+    private func chips(key: HotKey?, rec: Bool, cl: HotKeyClash?) -> [String] {
+        if let cl { return Self.caps(HotKeyKeyboard.display(cl.key)) }
+        if rec { return Self.caps(center.liveModifiers.symbols) }
+        return key.map { Self.caps(HotKeyKeyboard.display($0)) } ?? []
     }
 }
 
-/// One row: tile, action, recording field - below it, if need be, why it does
-/// not work or what is tricky about it.
+/// Eine Zeile: Kachel, Aktion, Aufnahmefeld - darunter, falls noetig, warum
+/// es nicht geht oder was daran heikel ist.
 struct HotKeyRow: View {
     let center: HotKeyCenter
     let store: ShellSettingsStore
@@ -310,7 +365,7 @@ struct HotKeyRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
-                SymbolTile(symbol: action.symbol, tint: tint, size: 24)
+                NexusTile(symbol: action.symbol, tint: tint, size: 24)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(action.title)
                     Text(action.subtitle)
@@ -332,7 +387,9 @@ struct HotKeyRow: View {
 
     private var message: (text: String, symbol: String, color: Color)? {
         if center.recording == action {
-            if let feedback = center.feedback[action] { return (feedback, "exclamationmark.circle.fill", .orange) }
+            if let feedback = center.feedback[action] {
+                return (feedback, "exclamationmark.circle.fill", center.clash[action] != nil ? .red : .orange)
+            }
             return (HotKeyText.recordingHelp, "keyboard", .secondary)
         }
         if case .failed(let text) = center.status(for: action) {

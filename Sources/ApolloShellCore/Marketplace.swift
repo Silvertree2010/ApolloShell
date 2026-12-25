@@ -2,7 +2,7 @@ import Foundation
 
 // The Marketplace as the app sees it: the types the server sends, a client
 // for its API and the GitHub device flow for signing in. No UI here, and no
-// Keychain - the app keeps the session and hands it in.
+// session storage - the app keeps the session and hands it in.
 
 // MARK: - Types
 

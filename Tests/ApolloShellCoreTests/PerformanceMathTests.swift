@@ -168,4 +168,27 @@ struct PerformanceMathTests {
         #expect(BatteryTankText.status(BatteryState(level: 100, charging: false, onAC: true), minutes: 0) == "Charged")
         #expect(BatteryTankText.fill(BatteryState(level: 120, charging: false, onAC: true)) == 1)
     }
+
+    @Test("Draw gate: a share is only republished when the shown percent changes")
+    func drawGateShare() {
+        #expect(DrawGate.changed(from: nil, to: 0.05))
+        #expect(DrawGate.changed(from: 0.05, to: nil))
+        #expect(!DrawGate.changed(from: nil, to: nil))
+        #expect(!DrawGate.changed(from: 0.051, to: 0.0549))
+        #expect(DrawGate.changed(from: 0.054, to: 0.056))
+        #expect(!DrawGate.changed(from: 1.2, to: 1))
+        #expect(DrawGate.step(.nan) == nil)
+    }
+
+    @Test("Draw gate: bytes only when percent, arc or a byte text would move")
+    func drawGateUsage() {
+        let gb: UInt64 = 1_000_000_000
+        let total = 8 * gb
+        #expect(DrawGate.changed(from: nil, to: (used: 4 * gb, total: total)))
+        #expect(!DrawGate.changed(from: (used: 4 * gb, total: total), to: (used: 4 * gb + 1_000_000, total: total)))
+        #expect(DrawGate.changed(from: (used: 4 * gb, total: total), to: (used: 4 * gb, total: total + 1)))
+        #expect(DrawGate.changed(from: (used: 4 * gb, total: total), to: (used: 4 * gb + 20_000_000, total: total)))
+        #expect(DrawGate.changed(from: (used: 4_049_000_000, total: total), to: (used: 4_051_000_000, total: total)))
+        #expect(!DrawGate.changed(from: (used: 4 * gb, total: total), to: (used: 4 * gb, total: total)))
+    }
 }

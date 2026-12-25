@@ -1,11 +1,11 @@
 import CoreGraphics
 
-/// When an edge window appears by mouse and goes again - the rules out of
+/// Wann ein Kantenfenster per Maus erscheint und wieder geht - Regeln aus
 /// Caelestia (modules/drawers/Interactions.qml):
-/// - The mouse in the area: visible, the mouse out: away.
-/// - Opened by a shortcut or a symbol ("shortcut mode"): it stays open,
-///   wherever the mouse is - until it moves in once; from then on the mouse
-///   rule holds again.
+/// - Maus im Bereich: sichtbar, Maus raus: weg.
+/// - Per Tastenkombination oder Symbol geoeffnet ("Shortcut-Modus"): bleibt
+///   offen, egal wo die Maus ist - bis sie einmal hineinfaehrt; ab dann gilt
+///   wieder die Maus-Regel.
 public struct EdgeHoverState: Equatable, Sendable {
     public var visible: Bool
     public var shortcutActive: Bool
@@ -23,24 +23,24 @@ public struct EdgeHoverState: Equatable, Sendable {
         return self
     }
 
-    /// Caelestia: when the mouse lies in the area at the opening, the mouse
-    /// rule holds right away.
+    /// Caelestia: liegt die Maus beim Oeffnen schon im Bereich, gilt gleich
+    /// die Maus-Regel.
     public static func openedByShortcut(mouseInArea: Bool) -> EdgeHoverState {
         EdgeHoverState(visible: true, shortcutActive: !mouseInArea)
     }
 }
 
-/// The area in which the mouse opens an edge window or keeps it open (AppKit
-/// coordinates, y upwards).
+/// Der Bereich, in dem die Maus ein Kantenfenster oeffnet bzw. offen haelt
+/// (AppKit-Koordinaten, y nach oben).
 public enum EdgeHoverArea {
-    /// Caelestia: border.minThickness - this is how thick the trigger strip at
-    /// the edge is while the window is closed.
+    /// Caelestia: border.minThickness - so dick ist der Ausloese-Streifen an
+    /// der Kante, solange das Fenster zu ist.
     public static let edgeThickness: CGFloat = 2
 
-    /// Top centre. Closed: only the strip at the top edge, as wide as the
-    /// window plus the corner. Open: the whole window (`depth` from the top
-    /// edge). It sticks out over the edge a little, so that the topmost row of
-    /// pixels surely belongs to it.
+    /// Oben mittig. Zu: nur der Streifen an der Oberkante, so breit wie das
+    /// Fenster plus Rundung. Offen: das ganze Fenster (`depth` ab der
+    /// Oberkante). Ragt etwas ueber den Rand, damit die oberste Pixelzeile
+    /// sicher dazugehoert.
     public static func top(screen: CGRect, width: CGFloat, depth: CGFloat, margin: CGFloat, open: Bool) -> CGRect {
         let reach = open ? depth : edgeThickness
         return CGRect(
@@ -51,35 +51,56 @@ public enum EdgeHoverArea {
         )
     }
 
-    /// The hot corner at the bottom right is taken by macOS out of the box for
-    /// the quick note. The last points before the corner therefore set nothing
-    /// off: driving right into the corner brings the quick note, just beside it
-    /// at the edge the panel.
-    public static let cornerGap: CGFloat = 12
-
-    /// Bottom right (utilities). Closed: a strip at the bottom edge, from the
-    /// left panel edge (minus the corner) to just before the corner. Open: the
-    /// whole panel up to the right edge.
-    public static func bottomRight(screen: CGRect, width: CGFloat, height: CGFloat, margin: CGFloat, open: Bool) -> CGRect {
+    /// Unten rechts (Utilities). Zu: Streifen am unteren Rand, von der
+    /// linken Panelkante (minus Rundung) bis kurz vor die Ecke. Offen: das
+    /// ganze Panel bis an den rechten Rand.
+    public static func bottomRight(screen: CGRect, width: CGFloat, height: CGFloat, margin: CGFloat, open: Bool,
+                                   corners: HotCorners = .none) -> CGRect {
         let left = screen.maxX - width - margin
-        let right = open ? screen.maxX + edgeThickness : screen.maxX - cornerGap
+        let right = open ? screen.maxX + edgeThickness
+            : corners.isReserved(.bottomRight) ? screen.maxX - HotCorners.reach : screen.maxX
         let reach = open ? height : edgeThickness
-        return CGRect(x: left, y: screen.minY - edgeThickness, width: right - left, height: reach + edgeThickness)
+        return CGRect(x: left, y: screen.minY - edgeThickness, width: max(right - left, 0), height: reach + edgeThickness)
     }
 }
 
-/// What `EdgeDrawer.close(then:)` does with its action. The panel stays
-/// clickable while it fades out: a second click in that time (a double click
-/// on the screenshot) may set the action off neither right away nor a second
-/// time.
+public enum AttachedHoverArea {
+    public static let delay = 0.15
+    public static let watchPad: CGFloat = 40
+
+    public static func span(screen: CGRect, width: CGFloat, centered: Bool) -> ClosedRange<CGFloat> {
+        centered ? screen.midX - width / 2...screen.midX + width / 2 : screen.maxX - width...screen.maxX
+    }
+
+    public static func area(strip: CGRect, screen: CGRect, span: ClosedRange<CGFloat>, depth: CGFloat, open: Bool,
+                            corners: HotCorners = .none) -> CGRect {
+        let top = strip.midY > screen.midY
+        let t = EdgeHoverArea.edgeThickness
+        let x0 = max(span.lowerBound, screen.minX), x1 = min(span.upperBound, screen.maxX)
+        let y0 = top ? strip.minY - (open ? depth : 0) : strip.minY <= screen.minY + t ? screen.minY - t : strip.minY
+        let y1 = top ? (strip.maxY >= screen.maxY - t ? screen.maxY + t : strip.maxY) : strip.maxY + (open ? depth : 0)
+        let r = CGRect(x: x0, y: y0, width: max(x1 - x0, 0), height: max(y1 - y0, 0))
+        return open ? r : corners.trimmed(r, in: screen)
+    }
+
+    public static func watch(strip: CGRect, screen: CGRect) -> CGRect {
+        area(strip: strip, screen: screen, span: screen.minX...screen.maxX, depth: 0, open: true)
+            .insetBy(dx: 0, dy: -watchPad)
+    }
+}
+
+/// Was `EdgeDrawer.close(then:)` mit seiner Aktion tut. Das Panel bleibt
+/// klickbar, solange es ausblendet: Ein zweiter Klick in dieser Zeit (ein
+/// Doppelklick auf Bildschirmfoto) darf die Aktion weder sofort noch ein
+/// zweites Mal ausloesen.
 public enum DrawerCloseStep: Equatable, Sendable {
-    /// Open: close, and the action after the fade-out.
+    /// Offen: schliessen, die Aktion nach dem Ausblenden.
     case closeThenRun
-    /// Fading out right now, nothing noted yet: after the fade-out.
+    /// Blendet gerade aus, noch nichts vorgemerkt: nach dem Ausblenden.
     case runAfterFade
-    /// Fading out, an action noted already: the first one holds.
+    /// Blendet aus, eine Aktion ist schon vorgemerkt: die erste gilt.
     case drop
-    /// Fully gone: right away.
+    /// Ganz weg: sofort.
     case runNow
 
     public init(isOpen: Bool, isVisible: Bool, hasPendingAction: Bool) {

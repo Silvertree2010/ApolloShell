@@ -1,32 +1,29 @@
 import ApolloShellCore
 import SwiftUI
 
-/// The content of the utilities panel (Caelestia: modules/utilities) in an
-/// Apple look: the cards of the control centre below each other. The
-/// default is Caelestia's order - "Keep Awake" at the top, the sound card in
-/// the middle (where Caelestia has the recording; ours is done by Apple's bar
-/// through the screenshot button), the quick toggles at the bottom.
+/// Inhalt des Utilities-Panels (Caelestia: modules/utilities) in Apple-Optik:
+/// die Karten aus Nexus > Schnellaktionen untereinander. Vorgabe ist
+/// Caelestias Reihenfolge - oben "Keep Awake", in der Mitte die Ton-Karte
+/// (dort sitzt bei Caelestia die Aufnahme; die macht bei uns Apples Leiste
+/// ueber den Bildschirmfoto-Knopf), unten die Schnellschalter.
 ///
-/// Transparent: the glass below it comes from the edge-window block. The
-/// width is fixed, the height comes out of the arrangement
-/// (`UtilitiesLayout.panelHeight`) - every card gets exactly its height out of
-/// `UtilitiesMetrics`. That is why every row has a fixed height and every text
-/// exactly one line: no state (a long device name, a missing device, Keep
-/// Awake on) may change the height, otherwise it no longer matches the window.
+/// Durchsichtig: das Glas darunter liefert der Kantenfenster-Baustein.
+/// Breite fest, Hoehe aus der Anordnung (`UtilitiesLayout.panelHeight`) -
+/// jede Karte bekommt genau ihre Hoehe aus `UtilitiesMetrics`. Deshalb hat
+/// jede Zeile eine feste Hoehe und jeder Text genau eine Zeile: kein Zustand
+/// (langer Geraetename, fehlendes Geraet, Wach halten an) darf die Hoehe
+/// aendern, sonst stimmte sie nicht mehr mit dem Fenster ueberein.
 struct UtilitiesView: View {
-    /// The measurements out of Caelestia: 430 wide, 16 margin, 12 between the
-    /// cards. 430 is enough for five buttons per row (about 68 wide each) and
-    /// two device menus side by side; wider would only be emptier.
+    /// Masse aus Caelestia: 430 breit, 16 Rand, 12 zwischen den Karten.
+    /// 430 reicht fuer fuenf Knoepfe pro Reihe (je ~68 breit) und zwei
+    /// Geraetemenues nebeneinander; breiter wuerde nur leerer.
     static let width = CGFloat(UtilitiesMetrics.width)
     static let padding = CGFloat(UtilitiesMetrics.padding)
     static let spacing = CGFloat(UtilitiesMetrics.spacing)
 
     @Bindable var model: UtilitiesModel
     let layout: UtilitiesLayout
-    /// For the now-playing card; the panel starts and stops its stream
-    /// (`UtilitiesPanel.swift`), the same way `Dashboard.swift` does for
-    /// the Dashboard's own media card.
-    let media: MediaModel
+    var edit = QAEdit.shared
 
     var body: some View {
         let rows = layout.toggleRows
@@ -39,11 +36,38 @@ struct UtilitiesView: View {
             ForEach(cards) { kind in
                 card(kind, rows: rows)
                     .environment(\.utilitiesCardHeight, CGFloat(UtilitiesMetrics.cardHeight(kind, toggleRows: rows.count)))
+                    .modifier(QACardFrame(kind: kind, edit: edit))
             }
         }
+        .overlay(alignment: .topLeading) { ghost(rows: rows) }
+        .coordinateSpace(.named(QAEdit.space))
+        .contextMenu {
+            if !edit.isOn, let st = LauncherActions.store {
+                Button("Edit Quick Actions…") { edit.begin(st) }
+                Button("Quick Actions Settings…") { LauncherActions.openSetting("utilities") }
+            }
+        }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { edit.size = $0 }
         .padding(Self.padding)
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private func ghost(rows: [[UtilitiesToggleEntry]]) -> some View {
+        if let id = edit.dragging {
+            let at = CGPoint(x: edit.pointer.x - edit.grab.x, y: edit.pointer.y - edit.grab.y)
+            if let k = UtilitiesCardKind(rawValue: id.replacingOccurrences(of: "card:", with: "")), id.hasPrefix("card:") {
+                card(k, rows: rows)
+                    .environment(\.utilitiesCardHeight, CGFloat(UtilitiesMetrics.cardHeight(k, toggleRows: rows.count)))
+                    .modifier(EditGhost(at: at, size: edit.held, out: edit.outside, r: 18))
+            } else if let e = rows.joined().first(where: { $0.id == id }) {
+                let item = UtilitiesToggleItem(entry: e, model: model)
+                QuickToggleButton(icon: item.icon, look: item.look, action: {})
+                    .modifier(EditGhost(at: at, size: edit.held, out: edit.outside,
+                                        r: QuickToggles.cornerRadius(active: false, pressed: false, height: QuickToggleButton.height)))
+            }
+        }
     }
 
     @ViewBuilder
@@ -52,21 +76,21 @@ struct UtilitiesView: View {
         case .keepAwake: KeepAwakeCard(model: model)
         case .audio: UtilitiesAudioCard(model: model)
         case .quickToggles: QuickTogglesCard(model: model, rows: rows)
-        case .brightness: UtilitiesBrightnessCard(model: model)
-        case .nowPlaying: UtilitiesNowPlayingCard(model: media)
-        case .timer: UtilitiesTimerCard(timer: .shared)
+        case .sensors: UtilitiesSensorsCard(model: .shared)
+        case .drives: UtilitiesDrivesCard(model: UtilitiesDrives.shared)
+        case .mixer: UtilitiesMixerCard(model: .shared)
         }
     }
 }
 
 enum UtilitiesMotion {
-    /// Caelestia's motion curve for buttons and chips: 200 ms, coming to rest
-    /// with a slight bounce.
+    /// Caelestias Bewegungskurve fuer Knoepfe und Chips: 200 ms, leicht
+    /// nachfedernd auslaufend.
     static let toggle = Animation.timingCurve(0.34, 0.8, 0.34, 1, duration: 0.2)
 }
 
-/// The fixed height of the card `UtilitiesView` is drawing right now. A
-/// classic environment key instead of `@Entry`: the macro plugin is missing.
+/// Feste Hoehe der Karte, die `UtilitiesView` gerade zeichnet. Klassischer
+/// Umgebungsschluessel statt `@Entry`: ohne Xcode fehlt das Makro-Plugin.
 private struct UtilitiesCardHeightKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
@@ -78,9 +102,9 @@ extension EnvironmentValues {
     }
 }
 
-/// A card: a slightly set-off area on the glass, radius 16 as in Caelestia.
-/// Exactly as high as `UtilitiesMetrics` works out for it - the area fills
-/// the height even if the content turned out shorter one day.
+/// Karte: leicht abgesetzte Flaeche auf dem Glas, Radius 16 wie Caelestia.
+/// Genau so hoch, wie `UtilitiesMetrics` es fuer sie rechnet - die Flaeche
+/// fuellt die Hoehe auch, falls der Inhalt einmal knapper ausfiele.
 struct UtilitiesCard<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.utilitiesCardHeight) private var height
@@ -94,12 +118,10 @@ struct UtilitiesCard<Content: View>: View {
     }
 }
 
-/// A symbol chip on the left, two lines of text, a switch on the right
-/// (Caelestia: IdleInhibit). The time stands in the lower line instead of in a
-/// chip of its own below: that way the card stays the same height and the
-/// panel does not jump. Not `private`: `UtilitiesEditOverlay.swift` shows the
-/// same card while editing, only with the controls switched off.
-struct KeepAwakeCard: View {
+/// Symbol-Chip links, zwei Zeilen Text, Schalter rechts (Caelestia:
+/// IdleInhibit). Die Uhrzeit steht in der Unterzeile statt in einem eigenen
+/// Chip darunter: so bleibt die Karte gleich hoch und das Panel springt nicht.
+private struct KeepAwakeCard: View {
     @Bindable var model: UtilitiesModel
     @Environment(\.shellStyle) private var style
 
@@ -119,7 +141,7 @@ struct KeepAwakeCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(KeepAwakeText.title)
                         .font(style.font(size: 14, weight: .medium))
-                    // Anew every minute, so that "yesterday" is right after midnight.
+                    // Jede Minute neu, damit "gestern" nach Mitternacht stimmt.
                     TimelineView(.everyMinute) { context in
                         Text(KeepAwakeText.subtitle(since: model.keepAwakeSince, now: context.date, lid: model.lid))
                             .font(style.font(size: 12))
@@ -139,11 +161,9 @@ struct KeepAwakeCard: View {
     }
 }
 
-/// Everything switched off: instead of empty glass, a note on where to switch
-/// it on again. As high as "Keep Awake" (one line with a chip). Not
-/// `private`: shown while editing without cards as well
-/// (`UtilitiesEditOverlay.swift`).
-struct UtilitiesEmptyCard: View {
+/// Alles ausgeschaltet: statt eines leeren Glases ein Hinweis, wo man es
+/// wieder einschaltet. So hoch wie "Keep Awake" (eine Zeile mit Chip).
+private struct UtilitiesEmptyCard: View {
     let model: UtilitiesModel
     @State private var hovering = false
     @Environment(\.shellStyle) private var style
@@ -160,7 +180,7 @@ struct UtilitiesEmptyCard: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Nothing Shown")
                         .font(style.font(size: 14, weight: .medium))
-                    Text("Cards and buttons are chosen under Edit Interface")
+                    Text("Cards and buttons are chosen in Nexus")
                         .font(style.font(size: 12))
                         .foregroundStyle(.secondary)
                 }
@@ -176,21 +196,21 @@ struct UtilitiesEmptyCard: View {
                 }
                 .buttonStyle(.plain)
                 .background(HoverTracker { hovering = $0 })
-                .help("Open the Nexus Menu")
+                .help("Open Nexus > Quick Actions")
             }
         }
     }
 }
 
-/// A switch in the look of the macOS 26 switch, but "on" always in the accent
-/// color.
+/// Schalter im Aussehen des macOS-26-Schalters, aber "an" immer in
+/// Akzentfarbe.
 ///
-/// Why not `.toggleStyle(.switch)`: AppKit draws the switched-on switch grey
-/// while the app is not active - and the launcher never becomes active. Image
-/// sample 14.09.: grey even in a window that reports itself as the key window;
-/// `controlActiveState` changes nothing about it. The measurements were taken
-/// off the real switch: track 54 x 24, knob 32 x 20, margin 2, the track out
-/// of about 10 % foreground, the knob slightly grey in the dark.
+/// Warum nicht `.toggleStyle(.switch)`: AppKit zeichnet den eingeschalteten
+/// Schalter grau, solange die App nicht aktiv ist - und der Launcher wird nie
+/// aktiv. Bildprobe 14.09.: grau sogar in einem Fenster, das sich als
+/// Schluesselfenster meldet; `controlActiveState` aendert daran nichts.
+/// Masse am echten Schalter abgemessen: Bahn 54 x 24, Knopf 32 x 20, Rand 2,
+/// Bahn aus etwa 10 % Vordergrund, Knopf im Dunkeln leicht grau.
 private struct AccentSwitchStyle: ToggleStyle {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.shellStyle) private var style
@@ -208,7 +228,7 @@ private struct AccentSwitchStyle: ToggleStyle {
                         .fill(colorScheme == .dark ? Color(white: 0.91) : Color.white)
                         .shadow(color: .black.opacity(0.18), radius: 1, y: 0.5)
                         .frame(width: 32, height: 20)
-                        // 18 of travel between the stops, so +-9 around the middle.
+                        // 18 Weg zwischen den Anschlaegen, also +-9 um die Mitte.
                         .offset(x: on ? 9 : -9)
                 }
                 .contentShape(.capsule)
@@ -216,18 +236,18 @@ private struct AccentSwitchStyle: ToggleStyle {
         .buttonStyle(.plain)
         .animation(UtilitiesMotion.toggle, value: on)
         .accessibilityAddTraits(.isToggle)
-        .accessibilityValue(on ? "on" : "off")
+        .accessibilityValue(on ? "On" : "Off")
     }
 }
 
-/// A heading and the buttons out of Nexus in rows of five equally wide ones
-/// (Caelestia: Toggles, which also goes to two rows from seven entries on).
-/// The default: the switches with a state at the top, the actions at the
-/// bottom - the way Apple's Control Centre separates switches and buttons.
+/// Ueberschrift und die Knoepfe aus Nexus in Reihen zu fuenf gleich breiten
+/// (Caelestia: Toggles, dort ab sieben Eintraegen ebenfalls zweireihig).
+/// Vorgabe: oben die Schalter mit Zustand, unten die Aktionen - wie Apples
+/// Kontrollzentrum Schalter und Knoepfe trennt.
 ///
-/// A switch without a function (Night Shift on a screen without it) stays
-/// standing as a greyed-out button too. That way the grid only changes when
-/// one changes it in Nexus, and the panel height is right.
+/// Auch ein Schalter ohne Funktion (Night Shift auf einem Bildschirm ohne)
+/// bleibt als ausgegrauter Knopf stehen. So aendert sich das Raster nur,
+/// wenn man es in Nexus aendert, und die Panelhoehe stimmt.
 private struct QuickTogglesCard: View {
     let model: UtilitiesModel
     let rows: [[UtilitiesToggleEntry]]
@@ -236,25 +256,20 @@ private struct QuickTogglesCard: View {
     var body: some View {
         UtilitiesCard {
             VStack(alignment: .leading, spacing: 12) {
-                Text(UtilitiesToggleText.cardTitle)
-                    .font(style.font(size: 14, weight: .medium))
-                    .lineLimit(1)
-                VStack(spacing: 8) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                        HStack(spacing: 8) {
-                            ForEach(row) { entry in
-                                let item = UtilitiesToggleItem(entry: entry, model: model)
-                                QuickToggleButton(icon: item.icon, look: item.look, action: item.action)
-                            }
-                            // A short last row: empty places, so that every
-                            // column stays as wide as in the full rows.
-                            ForEach(row.count..<QuickToggles.columns, id: \.self) { _ in
-                                Color.clear
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: QuickToggleButton.height)
-                                    .accessibilityHidden(true)
-                            }
-                        }
+                HStack {
+                    Text(UtilitiesToggleText.cardTitle)
+                        .font(style.font(size: 14, weight: .medium))
+                        .lineLimit(1)
+                    if QAEdit.shared.isOn {
+                        Spacer(minLength: 8)
+                        QAAddMenu(edit: QAEdit.shared)
+                    }
+                }
+                ToggleGrid(columns: QuickToggles.columns, spacing: 8, height: QuickToggleButton.height) {
+                    ForEach(Array(rows.joined())) { entry in
+                        let item = UtilitiesToggleItem(entry: entry, model: model)
+                        QuickToggleButton(icon: item.icon, look: item.look, action: item.action)
+                            .modifier(QAToggleFrame(entry: entry, edit: QAEdit.shared))
                     }
                 }
             }
@@ -262,7 +277,7 @@ private struct QuickTogglesCard: View {
     }
 }
 
-/// One quick toggle, 48 high, the width shared.
+/// Ein Schnellschalter, 48 hoch, Breite geteilt.
 struct QuickToggleButton: View {
     static let height: CGFloat = 48
 
@@ -277,9 +292,9 @@ struct QuickToggleButton: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.height)
         }
-        .buttonStyle(QuickToggleStyle(active: look.active, danger: look.danger, hovered: hovering))
+        .buttonStyle(QuickToggleStyle(active: look.active, hovered: hovering))
         .disabled(!look.enabled)
-        // Not `onHover`: the panel belongs to an app that is never active, see
+        // Nicht `onHover`: das Panel gehoert einer nie aktiven App, siehe
         // HoverTracker.
         .background(HoverTracker { hovering = $0 })
         .help(look.help)
@@ -287,9 +302,9 @@ struct QuickToggleButton: View {
     }
 }
 
-/// What stands in the button: an SF Symbol, the Bluetooth rune or an app
-/// symbol. Nexus draws the grid and the gallery with it too - so one sees
-/// exactly the button that appears in the panel.
+/// Was im Knopf steht: SF Symbol, Bluetooth-Rune oder App-Symbol. Auch
+/// Nexus zeichnet damit Raster und Galerie - so sieht man dort genau den
+/// Knopf, der im Panel erscheint.
 struct UtilitiesToggleGlyph: View {
     let icon: UtilitiesToggleItem.Icon
     var scale: CGFloat = 1
@@ -300,7 +315,7 @@ struct UtilitiesToggleGlyph: View {
             Image(systemName: name)
                 .font(.system(size: 17 * scale, weight: .semibold))
         case .bluetooth:
-            // No SF Symbol for Bluetooth, see BluetoothRune.
+            // Kein SF Symbol fuer Bluetooth, siehe BluetoothRune.
             BluetoothRune()
                 .stroke(style: StrokeStyle(lineWidth: 1.9 * scale, lineCap: .round, lineJoin: .round))
                 .frame(width: 11 * scale, height: 17 * scale)
@@ -318,14 +333,11 @@ struct UtilitiesToggleGlyph: View {
     }
 }
 
-/// Caelestia's IconButton in Apple colors: off is a round, quiet area with a
-/// grey symbol; on is a rectangle with radius 12 in the accent color, the
-/// symbol white (dark on yellow, see `Color.onAccent`); pressed radius 8. Shape and color glide in 200 ms.
-/// `danger`: red instead of the accent color while `active` - the armed
-/// step of "Empty Trash", so it reads as a warning, not a normal switch.
+/// Caelestias IconButton in Apple-Farben: aus eine runde, dezente Flaeche mit
+/// grauem Symbol; an ein Rechteck mit Radius 12 in Akzentfarbe, Symbol
+/// weiss (auf Gelb dunkel, siehe `Color.onAccent`); gedrueckt Radius 8. Form und Farbe gleiten in 200 ms.
 private struct QuickToggleStyle: ButtonStyle {
     let active: Bool
-    var danger: Bool = false
     let hovered: Bool
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.shellStyle) private var style
@@ -335,17 +347,42 @@ private struct QuickToggleStyle: ButtonStyle {
             active: active, pressed: configuration.isPressed, height: QuickToggleButton.height
         )
         configuration.label
-            .foregroundStyle(active ? (danger ? AnyShapeStyle(Color.white) : AnyShapeStyle(style.onAccent)) : AnyShapeStyle(.secondary))
+            .foregroundStyle(active ? AnyShapeStyle(style.onAccent) : AnyShapeStyle(.secondary))
             .background(
-                active ? (danger ? AnyShapeStyle(Color.red) : AnyShapeStyle(style.accent)) : AnyShapeStyle(Color.primary.opacity(0.10)),
+                active ? AnyShapeStyle(style.accent) : AnyShapeStyle(Color.primary.opacity(0.10)),
                 in: .rect(cornerRadius: radius)
             )
-            // The hover shimmer: 8 % on top, like Caelestia's StateLayer.
+            // Hover-Schimmer: 8 % obendrauf, wie Caelestias StateLayer.
             .overlay(Color.primary.opacity(hovered && isEnabled ? 0.08 : 0), in: .rect(cornerRadius: radius))
             .contentShape(.rect(cornerRadius: radius))
             .opacity(isEnabled ? 1 : 0.4)
             .animation(UtilitiesMotion.toggle, value: radius)
             .animation(UtilitiesMotion.toggle, value: active)
             .animation(.easeOut(duration: 0.12), value: hovered)
+    }
+}
+
+private struct ToggleGrid: Layout {
+    let columns: Int
+    let spacing: CGFloat
+    let height: CGFloat
+
+    private func cell(_ w: CGFloat) -> CGFloat {
+        max(0, (w - spacing * CGFloat(columns - 1)) / CGFloat(columns))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let w = proposal.width ?? CGFloat(columns) * 60
+        let rows = (subviews.count + columns - 1) / columns
+        return CGSize(width: w, height: rows == 0 ? 0 : CGFloat(rows) * height + CGFloat(rows - 1) * spacing)
+    }
+
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let c = cell(b.width)
+        for (i, v) in subviews.enumerated() {
+            let x = b.minX + CGFloat(i % columns) * (c + spacing)
+            let y = b.minY + CGFloat(i / columns) * (height + spacing)
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: c, height: height))
+        }
     }
 }

@@ -1,9 +1,9 @@
 import ApolloShellCore
 import Testing
 
-@Suite("Only one instance")
+@Suite("Nur eine Instanz")
 struct SingleInstanceTests {
-    @Test("Decision", arguments: [
+    @Test("Entscheidung", arguments: [
         (0, false, false, SingleInstance.Decision.run),
         (0, true, false, .run),
         (1, false, false, .handOver),
@@ -15,11 +15,11 @@ struct SingleInstanceTests {
         #expect(SingleInstance.decide(otherInstances: others, replacesOld: replacesOld, waitedLongEnough: waited) == expected)
     }
 
-    @Test("Replaces an old instance", arguments: [
+    @Test("Ersetzt eine alte Instanz", arguments: [
         ([], [:], false),
         (["ApolloShell", "--relaunch"], [:], true),
         ([], ["XPC_SERVICE_NAME": "org.example.apolloshell"], true),
-        // Finder, Dock, `open`: LaunchServices sets "application.…".
+        // Finder, Dock, `open`: LaunchServices setzt "application.…".
         ([], ["XPC_SERVICE_NAME": "application.io.github.example.123.456"], false),
         ([], ["XPC_SERVICE_NAME": "0"], false),
     ] as [([String], [String: String], Bool)])

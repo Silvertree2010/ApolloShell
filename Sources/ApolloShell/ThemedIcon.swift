@@ -2,19 +2,19 @@ import AppKit
 import ApolloShellCore
 import SwiftUI
 
-/// One symbol of the shell: the image out of the theme, otherwise the built-in
+/// Ein Symbol der Shell: das Bild aus dem Theme, sonst das eingebaute
 /// SF Symbol.
 ///
-/// Every place that shows a symbol names its id out of `ThemeIconCatalog`.
-/// When the theme brings `icons/<id>.png`, that image stands there; otherwise
-/// nothing changes.
+/// Jede Stelle, die ein Symbol zeigt, nennt dessen Kennung aus
+/// `ThemeIconCatalog`. Bringt das Theme `icons/<kennung>.png` mit, steht dort
+/// das Bild; sonst aendert sich nichts.
 ///
-/// Images are loaded once and remembered (`ThemedIconCache`), so that the bar
-/// does not read off the disk on every redraw.
+/// Bilder werden einmal geladen und gemerkt (`ThemedIconCache`), damit die
+/// Leiste nicht bei jedem Neuzeichnen von der Platte liest.
 struct ThemedIcon: View {
     let id: String
-    /// The SF Symbol when the theme brings none. Empty: then the view shows
-    /// nothing at all without a theme image (the drawn emblem, say).
+    /// Das SF Symbol, wenn das Theme nichts mitbringt. Leer: dann zeigt die
+    /// Ansicht ohne Theme-Bild gar nichts (etwa das gezeichnete Emblem).
     var fallback: String
 
     @Environment(\.shellStyle) private var style
@@ -26,8 +26,8 @@ struct ThemedIcon: View {
 
     var body: some View {
         if let url = style.iconFile(id), let image = ThemedIconCache.image(at: url) {
-            // As a template only when the theme asks for it: otherwise a
-            // multicolor set would lose its colors.
+            // Als Schablone nur, wenn das Theme es verlangt: sonst verloere
+            // ein mehrfarbiges Set seine Farben.
             Image(nsImage: image)
                 .renderingMode(style.tintsThemeIcons ? .template : .original)
                 .resizable()
@@ -38,10 +38,10 @@ struct ThemedIcon: View {
     }
 }
 
-/// The loaded theme images, by file and modification time.
+/// Geladene Theme-Bilder, nach Datei und Aenderungszeit.
 ///
-/// The modification time belongs to the key, so that a theme somebody is
-/// working on really does appear anew when it is saved.
+/// Die Aenderungszeit gehoert zum Schluessel, damit ein Theme, an dem gerade
+/// gearbeitet wird, beim Speichern auch wirklich neu erscheint.
 @MainActor
 enum ThemedIconCache {
     private static var images: [String: NSImage] = [:]
@@ -51,7 +51,7 @@ enum ThemedIconCache {
         let key = "\(url.path)|\(modified?.timeIntervalSince1970 ?? 0)"
         if let image = images[key] { return image }
         guard let image = NSImage(contentsOf: url) else { return nil }
-        // A theme has no more than a few symbols; the list stays small.
+        // Mehr als ein paar Symbole hat ein Theme nicht; die Liste bleibt klein.
         if images.count > ThemeIconCatalog.standard.icons.count * 2 { images.removeAll() }
         images[key] = image
         return image

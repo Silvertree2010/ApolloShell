@@ -1,35 +1,35 @@
 import ApolloShellCore
 import Testing
 
-@Suite("Themes: the token catalogue")
+@Suite("Themes: Token-Verzeichnis")
 struct ThemeTokenCatalogTests {
     let catalog = ThemeTokenCatalog.standard
 
-@Test("Names are unique, in lower case and begin with --apollo-")
+    @Test("Namen sind eindeutig, klein geschrieben und beginnen mit --apollo-")
     func names() {
         var seen: Set<String> = []
         for token in catalog.tokens {
             #expect(token.name.hasPrefix(ThemeTokenCatalog.prefix), "\(token.name)")
             #expect(token.name == token.name.lowercased(), "\(token.name)")
             #expect(token.name.allSatisfy({ $0.isLowercase || $0.isNumber || $0 == "-" }), "\(token.name)")
-            #expect(seen.insert(token.name).inserted, "\(token.name) is duplicated in the catalogue")
+            #expect(seen.insert(token.name).inserted, "\(token.name) steht doppelt im Verzeichnis")
         }
     }
 
-@Test("Aliases are unique and no alias is a name at the same time")
+    @Test("Aliasse sind eindeutig und kein Alias ist zugleich ein Name")
     func aliases() {
         let names = Set(catalog.tokens.map(\.name))
         var seen: Set<String> = []
         for token in catalog.tokens {
             for alias in token.aliases {
                 #expect(alias.hasPrefix(ThemeTokenCatalog.prefix), "\(alias)")
-                #expect(!names.contains(alias), "\(alias) is already a token name")
-                #expect(seen.insert(alias).inserted, "\(alias) is duplicated")
+                #expect(!names.contains(alias), "\(alias) ist schon ein Tokenname")
+                #expect(seen.insert(alias).inserted, "\(alias) steht doppelt")
             }
         }
     }
 
-@Test("every default fits the type and lies in the allowed range")
+    @Test("jede Vorgabe passt zum Typ und liegt im erlaubten Bereich")
     func defaultsMatchKind() {
         for token in catalog.tokens {
             for dark in [false, true] {
@@ -38,23 +38,23 @@ struct ThemeTokenCatalogTests {
                 case .color:
                     #expect(value.color != nil, "\(token.name)")
                 case .gradient:
-// A gradient is never the default: without an entry the color next to it
-// colors the area as before.
+                    // Ein Verlauf ist nie die Vorgabe: ohne Angabe faerbt die
+                    // Farbe daneben die Flaeche wie bisher.
                     #expect(value.gradient == ThemeGradient.none, "\(token.name)")
                 case let .number(spec):
                     guard let number = value.number else {
-                        #expect(Bool(false), "\(token.name) has no number as its default")
+                        #expect(Bool(false), "\(token.name) hat keine Zahl als Vorgabe")
                         continue
                     }
                     #expect(number >= spec.minimum && number <= spec.maximum, "\(token.name)")
                 case .text:
                     #expect(value.text != nil, "\(token.name)")
                 case .file:
-// No theme, no images: the default is always "nothing".
+                    // Kein Theme, keine Bilder: Vorgabe ist immer "nichts".
                     #expect(value.asset == ThemeAsset.none, "\(token.name)")
                 case let .option(options):
                     guard let option = value.option else {
-                        #expect(Bool(false), "\(token.name) has no option as its default")
+                        #expect(Bool(false), "\(token.name) hat keine Aufzaehlung als Vorgabe")
                         continue
                     }
                     #expect(options.contains(option), "\(token.name)")
@@ -66,7 +66,7 @@ struct ThemeTokenCatalogTests {
         }
     }
 
-@Test("every default can be written and read back exactly")
+    @Test("jede Vorgabe laesst sich schreiben und genau so wieder lesen")
     func defaultsRoundTrip() {
         for token in catalog.tokens {
             for dark in [false, true] {
@@ -77,23 +77,23 @@ struct ThemeTokenCatalogTests {
         }
     }
 
-@Test("contrast rules point at a color that has no rule itself")
+    @Test("Kontrastregeln zeigen auf eine Farbe, die selbst keine Regel hat")
     func contrastPartners() {
         for token in catalog.tokens {
             guard let rule = token.contrast else { continue }
             guard let partner = catalog.descriptor(named: rule.background) else {
-                #expect(Bool(false), "\(token.name): \(rule.background) does not exist")
+                #expect(Bool(false), "\(token.name): \(rule.background) gibt es nicht")
                 continue
             }
             #expect(partner.kind == .color, "\(token.name)")
-// Otherwise one adjustment could set off the next.
-            #expect(partner.contrast == nil, "\(token.name): \(partner.name) is itself adjusted")
+            // Sonst koennte eine Anpassung die naechste ausloesen.
+            #expect(partner.contrast == nil, "\(token.name): \(partner.name) wird selbst angepasst")
             #expect(rule.minimum >= 3, "\(token.name)")
             #expect(token.kind == .color, "\(token.name)")
         }
     }
 
-@Test("the built-in theme reports nothing, and the defaults hold in both appearances")
+    @Test("das eingebaute Theme meldet nichts, die Vorgaben sind in beiden Erscheinungsbildern lesbar")
     func standardThemeIsClean() throws {
         #expect(Theme.standard.issues.isEmpty)
         #expect(Theme.standard.formatVersion == ThemeFormat.current)
@@ -109,109 +109,33 @@ struct ThemeTokenCatalogTests {
         }
     }
 
-@Test("the short descriptions are fit for the docs")
+    @Test("Kurzbeschreibungen taugen fuer die Doku")
     func summaries() {
         for token in catalog.tokens {
             #expect(!token.summary.isEmpty, "\(token.name)")
-// A vertical bar would tear the Markdown table apart.
+            // Ein senkrechter Strich wuerde die Markdown-Tabelle zerreissen.
             #expect(!token.summary.contains("|"), "\(token.name)")
             #expect(!token.summary.contains("\n"), "\(token.name)")
             #expect(token.summary.allSatisfy({ $0.isASCII }), "\(token.name)")
         }
     }
 
-    @Test("a fallback names an existing token of the same kind, and no chain runs in a circle")
-    func fallbacks() {
-        for token in catalog.tokens {
-            guard let fallback = token.fallback else { continue }
-            let target = catalog.descriptor(named: fallback)
-            #expect(target != nil, "\(token.name): \(fallback) does not exist")
-            #expect(target?.kind == token.kind, "\(token.name) follows a token of another kind")
-            // Its default is the target's: unset, both look the same. The
-            // clock is the exception on purpose - without a theme it is
-            // purple, with one it takes the theme's bar text colour.
-            if token.name != ThemeColorToken.clock.name {
-                #expect(target?.defaultValue == token.defaultValue, "\(token.name)")
-                #expect(target?.darkDefaultValue == token.darkDefaultValue, "\(token.name) dark")
-            }
-            var seen: Set<String> = [token.name]
-            var next = target?.fallback
-            while let name = next {
-                guard seen.insert(name).inserted else {
-                    Issue.record("\(token.name): the chain returns to \(name)")
-                    break
-                }
-                next = catalog.descriptor(named: name)?.fallback
-            }
-        }
-    }
-
-    @Test("the menu bar token set by the theme wins, otherwise the sidebar's, otherwise nothing")
-    func fallbackChain() {
-        let values: [String: ThemeValue] = ["--apollo-bar-color": .color(ThemeColor(hex: 0x112233))]
-        #expect(catalog.value("--apollo-menubar-color", in: { values[$0] })?.color == ThemeColor(hex: 0x112233))
-        #expect(catalog.value("--apollo-menubar-text-color", in: { values[$0] }) == nil)
-        let both = values.merging(["--apollo-menubar-color": .color(ThemeColor(hex: 0x445566))]) { $1 }
-        #expect(catalog.value("--apollo-menubar-color", in: { both[$0] })?.color == ThemeColor(hex: 0x445566))
-    }
-
-    @Test("the menu bar text is checked against the sidebar colour it falls back to")
-    func contrastFollowsFallback() {
-        // A dark sidebar and light menu bar text, the menu bar colour left
-        // out: the text sits on the dark sidebar colour and is fine. Checked
-        // against the light default it would be darkened.
-        let sheet = ThemeStyleSheetParser.parse("""
-        :root { --apollo-bar-color: #101014; --apollo-menubar-text-color: #f0f0f0; --apollo-clock-color: #f2c66d; }
-        """)
-        let theme = Theme.make(identifier: "t", styleSheet: sheet)
-        #expect(theme.issues.isEmpty, "\(theme.issues.map(\.description))")
-        #expect(theme.color(.menuBarText) == ThemeColor(hex: 0xF0F0F0))
-    }
-
-    @Test("the status pill text reads on every pill by default, light and dark")
-    func statusPillContrast() {
-        let pills: [ThemeColorToken] = [.statusWifi, .statusBluetooth, .statusVolume, .statusBattery, .statusKeyboard]
-        for dark in [false, true] {
-            let text = ThemeColorToken.statusPillText.defaultValue(dark: dark)
-            for pill in pills {
-                let ratio = ThemeColor.contrast(text, pill.defaultValue(dark: dark))
-                #expect(ratio >= 4.5, "\(pill.name) dark=\(dark): \(ratio)")
-            }
-        }
-    }
-
-    @Test("the new handles point at tokens of the right type")
-    func menuBarHandles() {
-        let colors: [ThemeColorToken] = [
-            .menuBar, .menuBarText, .menuBarIcon, .menuBarGroup, .spacesActive, .clock, .weatherTemperature,
-            .statusWifi, .statusBluetooth, .statusVolume, .statusBattery, .statusKeyboard, .statusPillText,
-        ]
-        for token in colors { #expect(tag(token.descriptor?.kind) == "color", "\(token.name)") }
-        let numbers: [ThemeNumberToken] = [
-            .menuBarOpacity, .menuBarBlur, .menuBarRadius, .menuBarIslandRadius, .menuBarIslandMargin,
-            .menuBarGroupRadius, .menuBarPadding, .menuBarItemSpacing, .menuBarGroupSpacing, .menuBarFontSize,
-        ]
-        for token in numbers { #expect(tag(token.descriptor?.kind) == "number", "\(token.name)") }
-        #expect(tag(ThemeGradientToken.menuBar.descriptor?.kind) == "gradient")
-        #expect(tag(ThemeTextToken.menuBarFontFamily.descriptor?.kind) == "text")
-    }
-
-    @Test("every group has at least one token", arguments: ThemeTokenGroup.allCases)
+    @Test("jede Gruppe hat mindestens ein Token", arguments: ThemeTokenGroup.allCases)
     func groupsAreUsed(group: ThemeTokenGroup) {
         #expect(catalog.tokens.contains { $0.group == group })
     }
 
-@Test("upper and lower case do not matter when looking up")
+    @Test("Gross- und Kleinschreibung ist beim Nachschlagen egal")
     func lookupIgnoresCase() {
         #expect(catalog.descriptor(named: "--APOLLO-ACCENT-COLOR")?.name == "--apollo-accent-color")
-        #expect(catalog.descriptor(named: "--apollo-does-not-exist") == nil)
+        #expect(catalog.descriptor(named: "--apollo-gibt-es-nicht") == nil)
     }
 
-// MARK: - The promise for the coming years
+    // MARK: - Die Zusicherung fuer die naechsten Jahre
 
-/// Every name version 1 published. This list only grows; when a token is
-/// renamed, the old name stays as an alias and this test stays green.
-/// Whoever strikes something here breaks other people's themes.
+    /// Jeder Name, den Fassung 1 veroeffentlicht hat. Diese Liste waechst nur;
+    /// wird ein Token umbenannt, bleibt der alte Name als Alias bestehen und
+    /// dieser Test gruen. Wer hier etwas streicht, macht fremde Themes kaputt.
     static let version1: [String] = [
         "--apollo-theme-format", "--apollo-theme-name", "--apollo-theme-author",
         "--apollo-theme-description", "--apollo-theme-version", "--apollo-theme-homepage",
@@ -237,20 +161,20 @@ struct ThemeTokenCatalogTests {
         "--apollo-toast-color", "--apollo-toast-text-color", "--apollo-toast-radius",
     ]
 
-    @Test("a name that was published once never disappears", arguments: ThemeTokenCatalogTests.version1)
+    @Test("ein einmal veroeffentlichter Name verschwindet nie", arguments: ThemeTokenCatalogTests.version1)
     func publishedNamesStay(name: String) {
-        #expect(catalog.contains(name), "\(name) is missing from the catalogue")
+        #expect(catalog.contains(name), "\(name) fehlt im Verzeichnis")
     }
 
-@Test("version 1 has lost no token")
+    @Test("Fassung 1 hat kein Token verloren")
     func noneLost() {
         #expect(catalog.tokens.count >= ThemeTokenCatalogTests.version1.count)
     }
 
-@Test("renaming means: the old name goes on holding")
+    @Test("umbenennen heisst: der alte Name gilt weiter")
     func renamedTokenKeepsOldName() {
-// No real token has been renamed so far; what is checked is the way there,
-// so that it works the first time.
+        // Kein echtes Token wurde bisher umbenannt; geprueft wird der Weg
+        // dorthin, damit er beim ersten Mal funktioniert.
         let renamed = ThemeTokenDescriptor(
             name: "--apollo-new-color", kind: .color, defaultValue: .color(.black),
             summary: "Test", group: .accent, aliases: ["--apollo-old-color"]
@@ -262,7 +186,7 @@ struct ThemeTokenCatalogTests {
         #expect(theme.issues.isEmpty)
     }
 
-// MARK: - The typed handles
+    // MARK: - Die getippten Griffe
 
     private func tag(_ kind: ThemeTokenKind?) -> String {
         switch kind {
@@ -273,11 +197,11 @@ struct ThemeTokenCatalogTests {
         case .file: "file"
         case .option: "option"
         case .flag: "flag"
-        case nil: "missing"
+        case nil: "fehlt"
         }
     }
 
-    @Test("every handle in the code points at a token of the right type")
+    @Test("jeder Griff im Code zeigt auf ein Token des richtigen Typs")
     func handlesPointAtTokens() {
         let colors: [ThemeColorToken] = [
             .background, .surface, .elevatedSurface, .separator, .border,

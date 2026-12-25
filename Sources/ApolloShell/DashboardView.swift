@@ -63,6 +63,12 @@ struct DashboardView: View {
         // Coordinate space of the whole view (top left, scaled) - only
         // for the self-test of edit mode (`debugPageRectInHost`).
         .coordinateSpace(name: Self.rootSpace)
+        .contextMenu {
+            if !editor.isEditing {
+                Button("Edit Dashboard…") { LauncherActions.editDashboard() }
+                Button("Dashboard Settings…") { LauncherActions.openSetting("dashboard") }
+            }
+        }
         // A change in the shown widgets (page change - also from
         // `Dashboard.show(tab:)` or during an edit -, or a widget dropped
         // on/removed from the same page) re-checks whether the
@@ -264,6 +270,7 @@ struct DashboardView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled()
         // Context menu only while editing (task 4): rename, icon,
         // duplicate, delete (never the last page - `DashboardEditor`
         // does not allow it anyway, the button still stays visible so the
@@ -460,7 +467,7 @@ struct CalendarCard: View {
     @Environment(\.shellStyle) private var style
 
     var body: some View {
-        let calendar = options.applied(to: model.calendar)
+        let calendar = options.applied(to: model.calendar, region: ShellFlags.settings.region)
         Card(radius: 28) {
             VStack(spacing: tall ? 16 : 8) {
                 HStack {

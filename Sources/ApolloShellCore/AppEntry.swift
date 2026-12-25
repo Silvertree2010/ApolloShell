@@ -1,10 +1,10 @@
 import Foundation
 
-/// A launchable app, as it appears in the list.
+/// Eine startbare App, so wie sie in der Liste erscheint.
 public struct AppEntry: Hashable, Sendable, Identifiable {
     public var id: URL { url }
 
-    /// Key for the usage statistics: bundle ID, otherwise the path.
+    /// Schluessel fuer die Nutzungsstatistik: Bundle-ID, sonst der Pfad.
     public var usageKey: String { bundleID ?? url.path }
 
     public let name: String

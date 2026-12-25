@@ -16,13 +16,13 @@ import OSLog
 @MainActor
 final class DashboardExtras {
     let timer: ShellTimer
-    let clipboard: ClipboardHistory
+    let clipboard: WidgetClipboard
     let files: RecentFilesModel
     let network: NetworkInfoModel
     let drives: DrivesModel
     let photos: PhotoFrames
 
-    init(timer: ShellTimer = .shared, clipboard: ClipboardHistory = .shared, files: RecentFilesModel = RecentFilesModel(),
+    init(timer: ShellTimer = .shared, clipboard: WidgetClipboard = .shared, files: RecentFilesModel = RecentFilesModel(),
          network: NetworkInfoModel = NetworkInfoModel(), drives: DrivesModel = DrivesModel(),
          photos: PhotoFrames = PhotoFrames()) {
         self.timer = timer
@@ -130,8 +130,8 @@ final class ShellTimer {
 /// everything in memory only, nothing goes to disk.
 @MainActor
 @Observable
-final class ClipboardHistory {
-    static let shared = ClipboardHistory()
+final class WidgetClipboard {
+    static let shared = WidgetClipboard()
 
     private(set) var list = ClipboardList()
     @ObservationIgnored private var poll: Timer?
@@ -158,7 +158,7 @@ final class ClipboardHistory {
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
-        guard lastChange != ownChange else { return }
+        guard lastChange != ownChange, ShellFlags.features.clipboardHistory else { return }
         let types = pasteboard.types?.map(\.rawValue) ?? []
         guard ClipboardList.records(types: types), let text = pasteboard.string(forType: .string) else { return }
         list.add(text)
@@ -177,8 +177,8 @@ final class ClipboardHistory {
     func remove(_ text: String) { list.remove(text) }
     func clear() { list.clear() }
 
-    static func preview(_ texts: [String]) -> ClipboardHistory {
-        let history = ClipboardHistory()
+    static func preview(_ texts: [String]) -> WidgetClipboard {
+        let history = WidgetClipboard()
         for text in texts.reversed() { history.list.add(text) }
         return history
     }
@@ -412,6 +412,10 @@ final class DrivesModel {
             log.error("Eject failed: \((error as NSError).code, privacy: .public)")
         }
         refresh()
+    }
+
+    func ejectAll() {
+        for d in drives where d.ejectable { eject(d) }
     }
 
     func reveal(_ drive: DriveInfo) { NSWorkspace.shared.open(drive.url) }

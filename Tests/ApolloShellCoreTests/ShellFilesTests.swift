@@ -2,18 +2,18 @@ import Foundation
 import Testing
 @testable import ApolloShellCore
 
-@Suite("File paths")
+@Suite("Dateipfade")
 struct ShellFilesTests {
-    @Test("the real directory lives under Application Support/ApolloShell")
+    @Test("Der echte Ordner liegt unter Application Support/ApolloShell")
     func liveDirectory() {
         let directory = ShellFiles.live.directory
         #expect(directory.lastPathComponent == "ApolloShell")
         #expect(directory.deletingLastPathComponent().lastPathComponent == "Application Support")
     }
 
-    // Existing installations read exactly these names. If anything changes
-    // here, settings, pins, and weather locations are gone after the update.
-    @Test("file names stay as they were published")
+    // Bestehende Installationen lesen genau diese Namen. Aendert sich hier
+    // etwas, sind Einstellungen, Pins und Wetterorte nach dem Update weg.
+    @Test("Dateinamen bleiben, wie sie veroeffentlicht sind")
     func fileNames() {
         let files = ShellFiles(directory: URL(fileURLWithPath: "/base", isDirectory: true))
         #expect(files.settings.path == "/base/settings.json")
@@ -23,9 +23,12 @@ struct ShellFilesTests {
         #expect(files.appleDock.path == "/base/apple-dock.json")
         #expect(files.lidAwakeMarker.path == "/base/lid-awake")
         #expect(files.themes.path == "/base/themes")
+        #expect(files.twmLayout.path == "/base/twm-layout.json")
+        #expect(files.twmConfig.path == "/base/twm.conf")
+        #expect(files.twmSocket.path == "/base/twm.sock")
     }
 
-    @Test("same paths as the former derivation from usage.json")
+    @Test("Gleiche Pfade wie die fruehere Herleitung aus usage.json")
     func matchesOldDerivation() {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         let oldUsage = support.appendingPathComponent("ApolloShell/usage.json")
@@ -37,22 +40,22 @@ struct ShellFilesTests {
         #expect(ShellFiles.live.lidAwakeMarker == support.appendingPathComponent("ApolloShell/lid-awake"))
     }
 
-    @Test("writing creates missing directories, an unreadable file survives as a copy")
+    @Test("Schreiben legt fehlende Ordner an, eine unlesbare Datei bleibt als Kopie")
     func writeAndPreserve() throws {
         let base = FileManager.default.temporaryDirectory
             .appendingPathComponent("ShellFilesTests-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: base) }
-        let url = ShellFiles(directory: base.appendingPathComponent("new", isDirectory: true)).settings
+        let url = ShellFiles(directory: base.appendingPathComponent("neu", isDirectory: true)).settings
 
-        try ShellFiles.write(Data("broken".utf8), to: url)
-        #expect(ShellFiles.read(url) == Data("broken".utf8))
+        try ShellFiles.write(Data("kaputt".utf8), to: url)
+        #expect(ShellFiles.read(url) == Data("kaputt".utf8))
         #expect(ShellFiles.read(nil) == nil)
-        #expect(!ShellFiles.isJSONObject(Data("broken".utf8)))
+        #expect(!ShellFiles.isJSONObject(Data("kaputt".utf8)))
         #expect(ShellFiles.isJSONObject(Data("{}".utf8)))
 
         ShellFiles.preserveUnreadable(url)
-        ShellFiles.preserveUnreadable(url) // twice: replaces the old copy
+        ShellFiles.preserveUnreadable(url) // zweimal: ersetzt die alte Kopie
         let copy = url.appendingPathExtension("unreadable")
-        #expect(ShellFiles.read(copy) == Data("broken".utf8))
+        #expect(ShellFiles.read(copy) == Data("kaputt".utf8))
     }
 }

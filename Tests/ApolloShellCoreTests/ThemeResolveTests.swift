@@ -1,7 +1,7 @@
 import ApolloShellCore
 import Testing
 
-@Suite("Themes: bringing the values together")
+@Suite("Themes: Werte zusammenfuehren")
 struct ThemeResolveTests {
     private func theme(_ css: String, identifier: String = "test") -> Theme {
         Theme.make(identifier: identifier, styleSheet: ThemeStyleSheetParser.parse(css))
@@ -11,7 +11,7 @@ struct ThemeResolveTests {
         theme.issues.contains { match($0.kind) }
     }
 
-    @Test("Appearance: light/dark out of the theme, otherwise auto", arguments: [
+    @Test("Erscheinungsbild: light/dark aus dem Theme, sonst auto", arguments: [
         (":root { --apollo-theme-appearance: light; }", ThemeAppearance.light),
         (":root { --apollo-theme-appearance: dark; }", .dark),
         (":root { --apollo-theme-appearance: auto; }", .auto),
@@ -23,7 +23,7 @@ struct ThemeResolveTests {
         #expect(ThemeAppearance(theme: .standard) == .auto)
     }
 
-    @Test("a missing token: stays empty, and the app then takes the system values")
+    @Test("fehlendes Token: bleibt leer, die App nimmt dann die Systemwerte")
     func missingToken() {
         let theme = theme(":root { --apollo-accent-color: #ff0000; }")
         #expect(theme.color(.accent) == ThemeColor(hex: 0xFF0000))
@@ -34,18 +34,18 @@ struct ThemeResolveTests {
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("an unknown token: ignore it, but report it - with a line number")
+    @Test("unbekanntes Token: ignorieren, aber melden - mit Zeilennummer")
     func unknownToken() {
-        let theme = theme(":root {\n  --apollo-does-not-exist: red;\n}")
-        #expect(theme.issues == [ThemeIssue(.unknownToken("--apollo-does-not-exist"), line: 2)])
+        let theme = theme(":root {\n  --apollo-gibt-es-nicht: red;\n}")
+        #expect(theme.issues == [ThemeIssue(.unknownToken("--apollo-gibt-es-nicht"), line: 2)])
     }
 
-    @Test("another namespace stays silent")
+    @Test("ein fremder Namensraum bleibt still")
     func foreignNamespace() {
         #expect(theme(":root { --my-blue: #00f; }").issues.isEmpty)
     }
 
-    @Test("an unreadable value: no value and a notice with a line number")
+    @Test("unlesbarer Wert: kein Wert und ein Hinweis mit Zeilennummer")
     func unreadableValue() {
         let theme = theme(":root {\n  --apollo-accent-color: nonsense;\n}")
         #expect(theme.color(.accent) == nil)
@@ -53,13 +53,13 @@ struct ThemeResolveTests {
                                             line: 2)])
     }
 
-    @Test("one unreadable value does not topple the readable one before it")
+    @Test("ein unlesbarer Wert kippt den lesbaren davor nicht um")
     func lastReadableWins() {
-        let theme = theme(":root { --apollo-bar-width: 40px; --apollo-bar-width: no-idea; }")
+        let theme = theme(":root { --apollo-bar-width: 40px; --apollo-bar-width: keine-ahnung; }")
         #expect(theme.number(.barWidth) == 40)
     }
 
-    @Test("numbers outside the range are clamped and reported")
+    @Test("Zahlen ausserhalb des Bereichs werden geklemmt und gemeldet")
     func clamping() {
         let cases: [(String, ThemeNumberToken, Double)] = [
             ("--apollo-bar-width: 4000px", .barWidth, 160),
@@ -78,7 +78,7 @@ struct ThemeResolveTests {
         }
     }
 
-    @Test("text that is too long is shortened")
+    @Test("zu langer Text wird gekuerzt")
     func textIsCapped() {
         let long = String(repeating: "a", count: 500)
         let theme = theme(":root { --apollo-theme-name: \"\(long)\"; }")
@@ -86,26 +86,26 @@ struct ThemeResolveTests {
         #expect(hasKind(theme) { if case .clamped = $0 { true } else { false } })
     }
 
-    @Test("dark inherits what stands in :root")
+    @Test("dunkel erbt, was in :root steht")
     func darkInheritsLight() {
         let theme = theme(":root { --apollo-accent-color: #ff0000; }")
         #expect(theme.color(.accent, dark: true) == ThemeColor(hex: 0xFF0000))
     }
 
-    @Test("without an entry it stays empty in the dark too")
+    @Test("ohne Angabe bleibt es auch im Dunkeln leer")
     func darkStaysEmpty() {
         let theme = theme(":root { --apollo-accent-color: #ff0000; }")
         #expect(theme.color(.surface, dark: true) == nil)
     }
 
-    @Test("what stands only in the dark block is missing in the light")
+    @Test("was nur im dunklen Block steht, fehlt im Hellen")
     func darkOnlyStaysDark() throws {
         let theme = theme("@media (prefers-color-scheme: dark) { :root { --apollo-bar-color: #101014; } }")
         #expect(theme.color(.bar) == nil)
         #expect(try #require(theme.color(.bar, dark: true)) == ThemeColor(hex: 0x101014))
     }
 
-    @Test("the @media block only holds in the dark")
+    @Test("der @media-Block gilt nur im Dunkeln")
     func darkOverride() {
         let theme = theme("""
         :root { --apollo-accent-color: #ff0000; --apollo-bar-width: 40px; }
@@ -117,22 +117,22 @@ struct ThemeResolveTests {
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("contrast: an unreadable text color is nudged into place")
+    @Test("Kontrast: eine unlesbare Schriftfarbe wird zurechtgerueckt")
     func contrastGuard() throws {
         let theme = theme(":root { --apollo-text-color: #fbfbfb; }")
         let text = try #require(theme.color(.text))
-        // Without a ground of its own the check measures on the ground of the shell.
+        // Ohne eigenen Untergrund misst die Pruefung am Untergrund der Shell.
         let surface = ThemeColorToken.surface.defaultValue()
         #expect(text != ThemeColor(hex: 0xFBFBFB))
         #expect(ThemeColor.contrast(text.composited(over: surface), surface) >= 4.5)
         #expect(hasKind(theme) { if case .contrastAdjusted = $0 { true } else { false } })
     }
 
-    @Test("contrast: readable colors stay exactly as they are")
+    @Test("Kontrast: lesbare Farben bleiben genau, wie sie sind")
     func contrastLeavesGoodColorsAlone() {
-        // With a dark variant, otherwise the dark text would stand on a dark
-        // ground in the dark appearance - and that is exactly what the contrast
-        // limit would (rightly) touch.
+        // Mit dunkler Abweichung, sonst stuende die dunkle Schrift im
+        // dunklen Erscheinungsbild auf dunklem Grund - und genau das wuerde
+        // die Kontrastgrenze (zu Recht) anfassen.
         let theme = theme("""
         :root { --apollo-text-color: #102030; }
         @media (prefers-color-scheme: dark) { :root { --apollo-text-color: #e8e8ea; } }
@@ -142,7 +142,7 @@ struct ThemeResolveTests {
         #expect(theme.issues.isEmpty)
     }
 
-    @Test("contrast: a light text without a dark variant stands out in the dark")
+    @Test("Kontrast: eine helle Schrift ohne dunkle Abweichung faellt im Dunkeln auf")
     func contrastReportsTheAppearance() throws {
         let theme = theme(":root { --apollo-text-color: #102030; }")
         #expect(theme.color(.text) == ThemeColor(hex: 0x102030))
@@ -155,7 +155,7 @@ struct ThemeResolveTests {
         }))
     }
 
-    @Test("huge numbers are clamped without crashing")
+    @Test("riesige Zahlen werden geklemmt, ohne abzustuerzen")
     func hugeNumbers() {
         let digits20 = String(repeating: "9", count: 20)
         let digits307 = String(repeating: "9", count: 307)
@@ -167,7 +167,7 @@ struct ThemeResolveTests {
         }
     }
 
-    @Test("numbers outside Int can be written")
+    @Test("Zahlen ausserhalb of Int lassen sich schreiben")
     func cssTextBeyondInt() {
         #expect(!ThemeUnit.scalar.cssText(1e23).isEmpty)
         #expect(!ThemeUnit.points.cssText(-1e307).isEmpty)
@@ -175,7 +175,7 @@ struct ThemeResolveTests {
         #expect(ThemeUnit.ratio.cssText(0.5) == "0.5")
     }
 
-    @Test("contrast: on a medium-light ground it is darkened, not replaced by black")
+    @Test("Kontrast: auf mittelhellem Grund wird abgedunkelt, nicht durch Schwarz ersetzt")
     func contrastOnMidBackground() {
         let background = ThemeColor(hex: 0xAAAAAA)
         let fixed = ThemeGuards.readable(ThemeColor(hex: 0xB0B0B0), on: background, minimum: 4.5)
@@ -183,7 +183,7 @@ struct ThemeResolveTests {
         #expect(fixed != ThemeColor(hex: 0x000000))
     }
 
-    @Test("contrast: it is measured on the ground the theme sets")
+    @Test("Kontrast: gemessen wird auf dem Untergrund, den das Theme setzt")
     func contrastUsesThemeBackground() throws {
         let theme = theme(":root { --apollo-surface-color: #000000; --apollo-text-color: #111111; }")
         let text = try #require(theme.color(.text))
@@ -191,7 +191,7 @@ struct ThemeResolveTests {
         #expect(ThemeColor.contrast(text, ThemeColor(hex: 0x000000)) >= 4.5)
     }
 
-    @Test("contrast: almost transparent text becomes opaque if need be")
+    @Test("Kontrast: fast durchsichtige Schrift wird notfalls deckend")
     func contrastWithAlpha() throws {
         let theme = theme(":root { --apollo-text-color: rgba(0, 0, 0, 0.02); }")
         let text = try #require(theme.color(.text))
@@ -199,7 +199,7 @@ struct ThemeResolveTests {
         #expect(ThemeColor.contrast(text.composited(over: surface), surface) >= 4.5)
     }
 
-    @Test("contrast is enforced in both appearances")
+    @Test("Kontrast wird in beiden Erscheinungsbildern erzwungen")
     func contrastInBothAppearances() throws {
         let theme = theme("@media (prefers-color-scheme: dark) { :root { --apollo-text-color: #1d1d1d; } }")
         let text = try #require(theme.color(.text, dark: true))
@@ -207,29 +207,29 @@ struct ThemeResolveTests {
         #expect(ThemeColor.contrast(text.composited(over: surface), surface) >= 4.5)
     }
 
-    @Test("a higher format number: read it, skip the unknown, show a notice")
+    @Test("hoehere Formatnummer: lesen, Unbekanntes ueberspringen, Hinweis zeigen")
     func newerFormat() {
         let theme = theme("""
         :root {
           --apollo-theme-format: 7;
           --apollo-accent-color: #ff0000;
-          --apollo-comes-later: 12px;
+          --apollo-kommt-erst-spaeter: 12px;
         }
         """)
         #expect(theme.formatVersion == 7)
         #expect(theme.color(.accent) == ThemeColor(hex: 0xFF0000))
         #expect(theme.issues.contains(ThemeIssue(.newerFormat(found: 7, known: ThemeFormat.current))))
-        #expect(theme.issues.contains(ThemeIssue(.unknownToken("--apollo-comes-later"), line: 4)))
+        #expect(theme.issues.contains(ThemeIssue(.unknownToken("--apollo-kommt-erst-spaeter"), line: 4)))
     }
 
-    @Test("without an entry the format number is the one of this version")
+    @Test("ohne Angabe ist die Formatnummer die dieser Fassung")
     func defaultFormat() {
         #expect(theme("").formatVersion == ThemeFormat.current)
         #expect(theme(":root { --apollo-theme-format: 0; }").formatVersion == 1)
         #expect(theme(":root { --apollo-theme-format: abc; }").formatVersion == 1)
     }
 
-    @Test("identifier and short name")
+    @Test("Kennung und Kurzname")
     func identifiers() {
         #expect(Theme.make(identifier: "My Theme", styleSheet: ThemeStyleSheet()).slug == "my-theme")
         #expect(Theme.make(identifier: "  ", styleSheet: ThemeStyleSheet()).identifier == "theme")
@@ -237,7 +237,7 @@ struct ThemeResolveTests {
         #expect(Theme.make(identifier: "Grün & Blau!", styleSheet: ThemeStyleSheet()).slug == "gr-n-blau")
     }
 
-    @Test("title: the name out of the theme, otherwise the identifier")
+    @Test("Titel: der Name aus dem Theme, sonst die Kennung")
     func title() {
         #expect(Theme.make(identifier: "Sunset", styleSheet: ThemeStyleSheet()).title == "Sunset")
         let named = theme(":root { --apollo-theme-name: \"Abendrot\"; }", identifier: "Sunset")
@@ -245,7 +245,7 @@ struct ThemeResolveTests {
         #expect(named.identifier == "Sunset")
     }
 
-    @Test("images without a theme folder: no image, but a notice")
+    @Test("Bilder ohne Theme-Ordner: kein Bild, aber ein Hinweis")
     func assetsNeedFolder() {
         let theme = theme(":root { --apollo-background-image: url(\"bg.png\"); }")
         #expect(theme.file(.backgroundImage) == nil)
@@ -253,7 +253,7 @@ struct ThemeResolveTests {
                                                  line: 1)))
     }
 
-    @Test("after reading, only a named token has a value - light as well as dark")
+    @Test("nach dem Lesen hat nur ein genanntes Token einen Wert - hell wie dunkel")
     func onlyDeclaredTokensHaveAValue() {
         let theme = theme(":root { --apollo-accent-color: red; }")
         for token in ThemeTokenCatalog.standard.tokens {
@@ -263,40 +263,40 @@ struct ThemeResolveTests {
         }
     }
 
-    @Test("the built-in theme does not have a single value")
+    @Test("das eingebaute Theme hat keinen einzigen Wert")
     func standardIsEmpty() {
         #expect(Theme.standard.lightValues.isEmpty)
         #expect(Theme.standard.darkValues.isEmpty)
     }
 
-    @Test("text on the accent: made readable as soon as the theme names the accent")
+    @Test("Schrift auf dem Akzent: lesbar gemacht, sobald das Theme den Akzent nennt")
     func readableOnAccent() throws {
-        // Yellow: white on it would be unreadable.
+        // Gelb: weiss darauf waere unlesbar.
         let yellow = theme(":root { --apollo-accent-color: #ffd60a; }")
         let onYellow = try #require(yellow.readableColor(.onAccent))
         #expect(ThemeColor.contrast(onYellow, ThemeColor(hex: 0xFFD60A)) >= 3)
         #expect(onYellow != ThemeColorToken.onAccent.defaultValue())
-        // Names neither accent nor text: nothing, the app stays with macOS.
+        // Nennt es weder Akzent noch Schrift: nichts, die App bleibt bei macOS.
         #expect(theme(":root { --apollo-bar-width: 40px; }").readableColor(.onAccent) == nil)
-        // Names the text itself: exactly that applies.
+        // Nennt es die Schrift selbst, gilt genau die.
         let own = theme(":root { --apollo-accent-color: #000000; --apollo-on-accent-color: #ffffff; }")
         #expect(own.readableColor(.onAccent) == ThemeColor(hex: 0xFFFFFF))
     }
 
-    @Test("an empty sheet yields exactly the built-in theme")
+    @Test("ein leeres Blatt ergibt genau das eingebaute Theme")
     func emptySheetEqualsStandard() {
         let theme = Theme.make(identifier: "default", styleSheet: ThemeStyleSheet())
         #expect(theme == Theme.standard)
     }
 }
 
-@Suite("Themes: only what's stated applies")
+@Suite("Themes: nur was dasteht, gilt")
 struct ThemeDeclaredTests {
     private func theme(_ css: String) -> Theme {
         Theme.make(identifier: "test", styleSheet: ThemeStyleSheetParser.parse(css))
     }
 
-    @Test("a theme names exactly the tokens from its file")
+    @Test("ein Theme nennt genau die Token aus seiner Datei")
     func declaresWhatItSets() {
         let value = theme(":root { --apollo-accent-color: #ff0000; }")
         #expect(value.declares("--apollo-accent-color"))
@@ -304,7 +304,7 @@ struct ThemeDeclaredTests {
         #expect(!value.declares("--apollo-card-color"))
     }
 
-    @Test("a token that stands only in the dark block also counts")
+    @Test("auch ein Token, das nur im dunklen Block steht, zaehlt")
     func darkOnlyCounts() {
         let value = theme("""
         :root { --apollo-accent-color: #ff0000; }
@@ -313,15 +313,15 @@ struct ThemeDeclaredTests {
         #expect(value.declares("--apollo-bar-color"))
     }
 
-    @Test("case does not matter, an earlier name counts too")
+    @Test("Gross- und Kleinschreibung ist egal, ein frueherer Name zaehlt mit")
     func caseAndAliases() {
         let value = theme(":root { --APOLLO-ACCENT-COLOR: #ff0000; }")
         #expect(value.declares("--apollo-accent-color"))
     }
 
-    @Test("an unreadable value does not count as named")
+    @Test("ein unlesbarer Wert gilt nicht als genannt")
     func unreadableValueIsNotDeclared() {
-        let value = theme(":root { --apollo-bar-width: totally wrong; }")
+        let value = theme(":root { --apollo-bar-width: völlig daneben; }")
         #expect(!value.declares("--apollo-bar-width"))
         #expect(!value.issues.isEmpty)
     }

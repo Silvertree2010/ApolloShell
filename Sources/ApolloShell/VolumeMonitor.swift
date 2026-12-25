@@ -2,29 +2,24 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 
-/// The volume and the mute of the default output device, live through a
-/// CoreAudio listener. When the output device changes (headphones plugged in,
-/// AirPods connected), it hangs itself on the new device.
+/// Lautstaerke und Stumm des Standard-Ausgabegeraets, live ueber
+/// CoreAudio-Listener. Wechselt das Ausgabegeraet (Kopfhoerer rein, AirPods
+/// verbunden), haengt es sich an das neue Geraet.
 ///
-/// No permission needed. It sets the volume and the mute only on an explicit
-/// wish (the OSD slider, the sound card of the utilities), otherwise it only
-/// reads. It uses the "virtual main volume": many devices have no main
-/// control, only one per channel - the virtual one covers both.
+/// Keine Freigabe noetig. Setzt Lautstaerke und Stumm nur auf ausdruecklichen
+/// Wunsch (OSD-Regler, Ton-Karte der Utilities), sonst liest es nur.
+/// Nutzt die "virtuelle Hauptlautstaerke": viele Geraete haben keinen
+/// Hauptregler, nur einen pro Kanal - die virtuelle deckt beides ab.
 @MainActor
 final class VolumeMonitor {
     private(set) var volume: Float = 0
     private(set) var muted = false
-    /// Some outputs (HDMI, digital converters) have no control or no mute; then
-    /// the control stays off.
+    /// Manche Ausgaben (HDMI, digitale Wandler) haben keinen Regler bzw.
+    /// keine Stummschaltung; dann bleibt das Bedienelement aus.
     private(set) var volumeSettable = false
     private(set) var muteSettable = false
-    /// Only on real changes after `start()`, not on the first reading.
+    /// Nur bei echten Aenderungen nach `start()`, nicht beim ersten Lesen.
     var onChange: (_ volume: Float, _ muted: Bool) -> Void = { _, _ in }
-    /// After it hung itself on another output device (the bar's volume
-    /// block shows the device's name).
-    var onDeviceChange: () -> Void = {}
-    /// Name of the current output device, read once per device.
-    private(set) var deviceName: String?
 
     private var device = AudioObjectID(kAudioObjectUnknown)
     private var deviceListener: AudioObjectPropertyListenerBlock?
@@ -64,38 +59,18 @@ final class VolumeMonitor {
         attachToDefaultDevice(notify: false)
     }
 
-    /// Lets go of every listener. The OSD's monitor lives as long as the app
-    /// and never calls it; the bar's volume block starts and stops its own
-    /// with its visibility.
-    func stop() {
-        detachFromDevice()
-        if let listener = deviceListener {
-            var address = Self.defaultOutputAddress
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main, listener)
-        }
-        deviceListener = nil
-        device = AudioObjectID(kAudioObjectUnknown)
-    }
-
-    private func detachFromDevice() {
+    /// Listener vom alten Geraet loesen, ans aktuelle Standardgeraet haengen.
+    private func attachToDefaultDevice(notify: Bool) {
         if let listener = valueListener, device != kAudioObjectUnknown {
             var volume = Self.volumeAddress
             var mute = Self.muteAddress
             AudioObjectRemovePropertyListenerBlock(device, &volume, .main, listener)
             AudioObjectRemovePropertyListenerBlock(device, &mute, .main, listener)
         }
-        valueListener = nil
-    }
-
-    /// Let go of the listener on the old device, hang it on the current default.
-    private func attachToDefaultDevice(notify: Bool) {
-        detachFromDevice()
         guard let next: AudioObjectID = Self.read(AudioObjectID(kAudioObjectSystemObject), Self.defaultOutputAddress, initial: AudioObjectID(kAudioObjectUnknown)),
               next != kAudioObjectUnknown
         else { return }
-        let changedDevice = next != device
         device = next
-        if changedDevice { deviceName = UtilitiesAudioHardware.name(of: next) }
 
         let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             MainActor.assumeIsolated { self?.refresh(notify: true) }
@@ -106,11 +81,10 @@ final class VolumeMonitor {
         AudioObjectAddPropertyListenerBlock(device, &mute, .main, listener)
         valueListener = listener
         refresh(notify: notify)
-        if changedDevice { onDeviceChange() }
     }
 
-    /// Only on an explicit wish: dragging the OSD slider. It lifts the mute as
-    /// soon as a value above 0 is set (like the volume keys).
+    /// Nur auf ausdruecklichen Wunsch: Ziehen am OSD-Regler. Hebt Stumm auf,
+    /// sobald ein Wert ueber 0 gesetzt wird (wie die Lautstaerketasten).
     func setVolume(_ newValue: Float) {
         guard device != kAudioObjectUnknown else { return }
         var address = Self.volumeAddress
@@ -129,7 +103,7 @@ final class VolumeMonitor {
         }
     }
 
-    /// Only on an explicit wish: the mute button of the sound card.
+    /// Nur auf ausdruecklichen Wunsch: Stumm-Knopf der Ton-Karte.
     func setMuted(_ newValue: Bool) {
         guard device != kAudioObjectUnknown, Self.settable(device, Self.muteAddress) else { return }
         var address = Self.muteAddress
@@ -145,7 +119,7 @@ final class VolumeMonitor {
     }
 
     private func refresh(notify: Bool) {
-        // On every reading: after a device change it can be different.
+        // Bei jedem Lesen: nach einem Geraetewechsel kann es anders sein.
         volumeSettable = Self.settable(device, Self.volumeAddress)
         muteSettable = Self.settable(device, Self.muteAddress)
         let newVolume: Float = Self.read(device, Self.volumeAddress, initial: Float(0)) ?? volume
@@ -156,9 +130,9 @@ final class VolumeMonitor {
         if notify && changed { onChange(volume, muted) }
     }
 
-    /// Read one property; `nil` when the device does not have it.
-    /// `BitwiseCopyable`: CoreAudio writes raw bytes into `value` - that is
-    /// only safe for plain data types (Float, UInt32, AudioObjectID).
+    /// Eine Eigenschaft lesen; `nil`, wenn das Geraet sie nicht hat.
+    /// `BitwiseCopyable`: CoreAudio schreibt rohe Bytes in `value` - das ist
+    /// nur fuer reine Datentypen (Float, UInt32, AudioObjectID) sicher.
     private static func read<T: BitwiseCopyable>(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress, initial: T) -> T? {
         var address = address
         guard AudioObjectHasProperty(object, &address) else { return nil }

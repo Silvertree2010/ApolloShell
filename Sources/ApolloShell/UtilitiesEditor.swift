@@ -1,45 +1,111 @@
 import ApolloShellCore
 import SwiftUI
 
-// MARK: - Preview model
+// MARK: - Seite
 
-/// A fixed model that reads nothing and switches nothing - up to task 7 for
-/// `UtilitiesEditorPreview` (Nexus, removed), since then for the cards while
-/// editing in the control centre panel itself (`UtilitiesEditOverlay.swift`:
-/// `KeepAwakeCard`/`UtilitiesAudioCard` with the controls switched off).
-/// Neutral sample devices.
-@MainActor
-enum UtilitiesEditorPreviewModel {
-    static let model = UtilitiesModel.preview(
-        keepAwakeSince: nil, wifiOn: true, micMuted: false, bluetoothOn: true, darkMode: true, nightShift: false,
-        volume: 0.6,
-        audioDevices: [
-            UtilitiesAudioDevice(id: 1, name: "Lautsprecher", outputStreams: 1, inputStreams: 0,
-                                 canBeDefaultOutput: true, canBeDefaultInput: false, hidden: false),
-            UtilitiesAudioDevice(id: 2, name: "Mikrofon", outputStreams: 0, inputStreams: 1,
-                                 canBeDefaultOutput: false, canBeDefaultInput: true, hidden: false),
-        ],
-        defaultOutput: 1, defaultInput: 2
-    )
+/// Nexus > Schnellaktionen: das Utilities-Panel als Baukasten, gebaut wie
+/// Nexus > Leiste. Links die Karten (ein/aus, ziehen), das Raster der
+/// Schnellschalter (ziehen, +, Optionen des gewaehlten Knopfs) und die
+/// Vorlagen; rechts das echte Panel (`UtilitiesView`) mit Vorschau-Modell,
+/// verkleinert. Jede Aenderung gilt sofort im Panel und landet in
+/// settings.json.
+struct UtilitiesEditorPage: View {
+    @Bindable var store: ShellSettingsStore
+    @State private var lidRuleInstalled = false
+    @State private var removingLidRule = false
+    private let edit = QAEdit.shared
 
-    /// For the now-playing card while editing: fixed, starts no process.
-    static let media = MediaModel.preview(
-        nowPlaying: MediaNowPlaying(title: "Sample Track", artist: "Sample Artist", isPlaying: true,
-                                    duration: 200, elapsed: 60, timestamp: Date()),
-        now: Date()
-    )
+    var body: some View {
+        NexusPageForm(page: .utilities) {
+            Section {
+                NexusSettingRow("shell.qa", store)
+            }
+            .nexusGroup("Quick Actions")
+            Section {
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Edit the panel itself")
+                        Text("Move, add and remove cards and buttons right in the panel.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 8)
+                    Button(edit.isOn ? "Done" : "Edit Quick Actions…") {
+                        if edit.isOn { edit.done() } else { edit.begin(store) }
+                    }
+                    .disabled(!store.settings.features.utilities)
+                }
+            } header: {
+                Text("Cards and Buttons")
+            }
+            .nexusGroup("Cards")
+            keepAwakeSection
+            NexusSaveWarning(failed: store.saveFailed)
+        }
+    }
+
+    /// Der Deckel-Teil braucht root (pmset disablesleep). Beim ersten
+    /// Einschalten fragt macOS einmal nach einem Administrator und legt dabei
+    /// die Regel ohne Passwort an - das soll man vorher lesen koennen, und
+    /// man soll sie hier wieder loswerden.
+    private var keepAwakeSection: some View {
+        Section {
+            NexusToggle(title: "Also With the Lid Closed",
+                        tip: "Asks for your password once.",
+                        isOn: $store.settings.keepAwake.lidClosed)
+            if lidRuleInstalled {
+                LabeledContent {
+                    Button("Remove…") { removeLidRule() }
+                        .disabled(removingLidRule)
+                } label: {
+                    Text("Password-Free Rule")
+                    Text("Allows only switching this sleep setting without a password")
+                }
+            }
+        } header: {
+            Text("Keep Awake")
+        }
+        // Die Regel entsteht im Hintergrund, sobald die Frage beantwortet
+        // ist; solange die Seite offen ist, alle 2 s nachsehen (ein stat).
+        .task {
+            while !Task.isCancelled {
+                lidRuleInstalled = LidAwakeRule.isInstalled
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private func removeLidRule() {
+        removingLidRule = true
+        LidAwakeRule.remove { _ in
+            removingLidRule = false
+            lidRuleInstalled = LidAwakeRule.isInstalled
+        }
+    }
 }
 
-// MARK: - Texts and colors
+// MARK: - Texte und Farben
 
-/// The name, the glyph and the color of a button - for the gallery
-/// (`EditGallery.swift`) and the editing area of the control centre
-/// (`UtilitiesEditOverlay.swift`). Up to task 7 it was needed for Nexus' old
-/// kit as well (the grid, the options, the template prompt) - that is gone now.
 @MainActor
 enum UtilitiesEditorText {
-    /// The name in the grid: its own title, otherwise the app name, the address
-    /// or the name of the shortcut, otherwise the name of the kind.
+    /// Titel der Vorlagen-Rueckfrage.
+    static func replacementTitle(_ replacement: LayoutPresetReplacement<UtilitiesPreset>) -> String {
+        switch replacement {
+        case .preset(let preset): String(localized: "Load preset “\(preset.title)”?")
+        case .reset: String(localized: "Reset Quick Actions?")
+        }
+    }
+
+    /// Erklaerung der Vorlagen-Rueckfrage.
+    static func replacementMessage(_ replacement: LayoutPresetReplacement<UtilitiesPreset>) -> String {
+        switch replacement {
+        case .preset(let preset): String(localized: "\(preset.summary) The current arrangement will be replaced.")
+        case .reset: String(localized: "The panel looks like it did at the start again (Default preset). The current arrangement will be replaced.")
+        }
+    }
+
+    /// Name im Raster: eigener Titel, sonst App-Name, Adresse oder Name des
+    /// Kurzbefehls, sonst der Name der Art.
     static func title(_ entry: UtilitiesToggleEntry) -> String {
         let own: String? = switch entry.toggle {
         case .openApp(let o): nonEmpty(o.title) ?? BarApps.info(for: o.bundleID)?.name
@@ -50,7 +116,7 @@ enum UtilitiesEditorText {
         return own ?? entry.kind.title
     }
 
-    /// The same glyph as in the panel, without a state (Wi-Fi always "wifi").
+    /// Dasselbe Zeichen wie im Panel, ohne Zustand (WLAN immer "wifi").
     static func icon(_ entry: UtilitiesToggleEntry) -> UtilitiesToggleItem.Icon {
         let look: QuickToggleLook = switch entry.toggle {
         case .openApp(let o): QuickToggles.openApp(o, appName: BarApps.info(for: o.bundleID)?.name)
@@ -61,46 +127,39 @@ enum UtilitiesEditorText {
         return UtilitiesToggleItem.icon(for: entry.toggle, look: look)
     }
 
+    /// "10 Knöpfe · 2 Reihen".
+    static func count(_ layout: UtilitiesLayout) -> String {
+        let buttons = layout.toggles.count
+        let rows = layout.toggleRows.count
+        return "\(buttons) \(buttons == 1 ? "button" : "buttons") · \(rows) \(rows == 1 ? "row" : "rows")"
+    }
+
     private static func nonEmpty(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }
 }
 
+extension UtilitiesCardKind {
+    /// Kachelfarbe in Nexus.
+    var tint: Color {
+        switch self {
+        case .keepAwake: .brown
+        case .audio: .pink
+        case .quickToggles: .blue
+        case .sensors: .red
+        case .drives: .gray
+        case .mixer: .pink
+        }
+    }
+}
+
 extension UtilitiesToggleGroup {
-    /// The tile color in the gallery and in the options popover.
     var tint: Color {
         switch self {
         case .switches: .blue
         case .actions: .indigo
         case .custom: .orange
-        }
-    }
-}
-
-/// A colored tile like `SymbolTile`, but with the glyph of the button (the
-/// Bluetooth rune and the app symbol too) - in the options popover
-/// (`UtilitiesEditOverlay.swift`). Up to task 7 it was needed in Nexus' old
-/// grid and its gallery as well.
-struct UtilitiesEditorGlyphTile: View {
-    let icon: UtilitiesToggleItem.Icon
-    let tint: Color
-    var size: CGFloat = 24
-
-    var body: some View {
-        if case .app = icon {
-            UtilitiesToggleGlyph(icon: icon, scale: size / 28)
-                .frame(width: size, height: size)
-                .accessibilityHidden(true)
-        } else {
-            RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                .fill(tint.gradient)
-                .frame(width: size, height: size)
-                .overlay {
-                    UtilitiesToggleGlyph(icon: icon, scale: size / 34)
-                        .foregroundStyle(.white)
-                }
-                .accessibilityHidden(true)
         }
     }
 }

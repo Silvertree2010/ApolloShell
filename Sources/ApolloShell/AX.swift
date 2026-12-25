@@ -1,13 +1,13 @@
 import AppKit
 import ApplicationServices
 
-/// Thin wrapper around the C interface of accessibility - for the
-/// window watcher, the Dock menu, the counters and Apple's Dock. Every access
-/// is a request to the other app and waits up to its timeout; only
-/// where it costs nothing, on the main thread.
+/// Duenne Huelle um die C-Schnittstelle der Bedienungshilfen - fuer die
+/// Fensterwache, das Dock-Menue, die Zaehler und Apples Dock. Jeder Zugriff
+/// ist eine Anfrage an die andere App und wartet bis zu ihrem Timeout; nur
+/// wo das nichts kostet, auf dem Hauptthread.
 enum AX {
-    /// No public constants for these, but the names have been stable
-    /// for years and are used this way by all window tools.
+    /// Keine oeffentlichen Konstanten dafuer, die Namen sind aber seit Jahren
+    /// stabil und werden von allen Fenster-Tools so benutzt.
     static let fullScreenAttribute = "AXFullScreen"
     static let enhancedUserInterfaceAttribute = "AXEnhancedUserInterface"
 
@@ -40,8 +40,8 @@ enum AX {
         (copy(element, attribute) as? [AXUIElement]) ?? []
     }
 
-    /// Frame in accessibility coordinates: position is the top left
-    /// corner, measured from the top left corner of the main screen.
+    /// Rahmen in Bedienungshilfen-Koordinaten: Position ist die linke obere
+    /// Ecke, gemessen ab der linken oberen Ecke des Hauptbildschirms.
     static func frame(of window: AXUIElement) -> CGRect? {
         var origin = CGPoint.zero
         var size = CGSize.zero
@@ -84,12 +84,12 @@ enum AX {
     }
 }
 
-/// The icons in Apple's Dock, as accessibility shows them: an
-/// AXList with AXApplicationDockItem children, each with a title and an AXURL to
-/// the app (measured 14.09.). Apple's Dock is hidden but keeps running,
-/// which keeps it available for counters and menus.
+/// Die Symbole in Apples Dock, wie die Bedienungshilfen sie zeigen: eine
+/// AXList mit AXApplicationDockItem-Kindern, jedes mit Titel und AXURL auf
+/// die App (gemessen 14.09.). Apples Dock ist ausgeblendet, fuehrt sie aber
+/// weiter - fuer Zaehler und Menues.
 enum AppleDockItems {
-    /// Empty without permission or without a running Dock.
+    /// Leer ohne Freigabe oder ohne laufendes Dock.
     static func all(timeout: Float) -> [AXUIElement] {
         guard AXIsProcessTrusted(),
               let dock = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first
@@ -102,7 +102,7 @@ enum AppleDockItems {
         return AX.elements(list, kAXChildrenAttribute)
     }
 
-    /// The app behind an icon, via its AXURL.
+    /// Die App hinter einem Symbol, ueber seine AXURL.
     static func bundleID(of item: AXUIElement) -> String? {
         (AX.copy(item, kAXURLAttribute) as? URL).flatMap { Bundle(url: $0)?.bundleIdentifier }
     }

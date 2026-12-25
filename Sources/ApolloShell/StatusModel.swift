@@ -4,11 +4,11 @@ import IOKit.ps
 import ApolloShellCore
 import Observation
 
-/// Live state for the bar's status icons: Wi-Fi, Bluetooth, battery.
+/// Live-Zustand fuer die Statussymbole der Leiste: WLAN, Bluetooth, Akku.
 ///
-/// All without extra permission (measured 14.09.): CoreWLAN provides
-/// on/off and signal strength without location access (just not the network name,
-/// which we don't need), IOKit provides the battery. Bluetooth comes from `BluetoothState`.
+/// Alles ohne zusaetzliche Freigabe (gemessen 14.09.): CoreWLAN liefert
+/// "an" und Signalstaerke ohne Ortung (nur den Netznamen nicht, den brauchen
+/// wir nicht), IOKit den Akku. Bluetooth kommt aus `BluetoothState`.
 @MainActor
 @Observable
 final class StatusModel {
@@ -17,13 +17,15 @@ final class StatusModel {
     private(set) var battery: BatteryState?
     private(set) var bluetoothOn: Bool?
 
-    /// Wi-Fi changes constantly, the query costs measured ~9 ms: every 5 s.
+    /// WLAN aendert sich laufend, die Abfrage kostet gemessen ~9 ms: alle 5 s.
     @ObservationIgnored private static let wifiInterval: TimeInterval = 5
-    /// Battery as a fallback, in case the IOKit notification stays silent.
+    /// Akku als Rueckfall, falls die IOKit-Meldung ausbleibt.
     @ObservationIgnored private static let batteryInterval: TimeInterval = 60
     @ObservationIgnored private var timers: [Timer] = []
     @ObservationIgnored private var batterySource: CFRunLoopSource?
     @ObservationIgnored private let bluetooth = BluetoothState()
+    @ObservationIgnored private var wifiReading = false
+    private static let wifiQueue = DispatchQueue(label: "apolloshell.status.wifi", qos: .utility)
 
     init() {
         refreshWifi()
@@ -38,7 +40,7 @@ final class StatusModel {
         }
     }
 
-    /// For the screenshot test: fixed values, no queries, no timers.
+    /// Fuer die Bildprobe: feste Werte, keine Abfragen, keine Timer.
     init(previewWifiRSSI rssi: Int?, battery: BatteryState?, bluetoothOn: Bool?) {
         wifiOn = true
         wifiRSSI = rssi
@@ -47,11 +49,21 @@ final class StatusModel {
     }
 
     private func refreshWifi() {
-        let iface = CWWiFiClient.shared().interface()
-        let on = iface?.powerOn() ?? false
-        let rssi = on ? iface?.rssiValue() : nil
-        if on != wifiOn { wifiOn = on }
-        if rssi != wifiRSSI { wifiRSSI = rssi }
+        guard !wifiReading else { return }
+        wifiReading = true
+        Self.wifiQueue.async { [weak self] in
+            let iface = CWWiFiClient.shared().interface()
+            let on = iface?.powerOn() ?? false
+            let rssi = on ? iface?.rssiValue() : nil
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.wifiReading = false
+                    if on != self.wifiOn { self.wifiOn = on }
+                    if rssi != self.wifiRSSI { self.wifiRSSI = rssi }
+                }
+            }
+        }
     }
 
     private func refreshBattery() {
@@ -59,7 +71,7 @@ final class StatusModel {
         if next != battery { battery = next }
     }
 
-    /// Also used by `ToastPowerMonitor` (toasts) - read it properly once.
+    /// Auch fuer `ToastPowerMonitor` (Kurzmeldungen) - einmal richtig lesen.
     static func readBattery() -> BatteryState? {
         let info = IOPSCopyPowerSourcesInfo().takeRetainedValue()
         let sources = IOPSCopyPowerSourcesList(info).takeRetainedValue() as [CFTypeRef]
@@ -78,14 +90,14 @@ final class StatusModel {
         return nil
     }
 
-    /// IOKit reports the power adapter on/off immediately; that's how the bolt jumps without the
-    /// 60 s fallback wait.
+    /// Netzteil ein/aus meldet IOKit sofort; so springt der Blitz ohne die
+    /// 60 s Rueckfall-Wartezeit.
     private func observeBatteryChanges() {
         let context = Unmanaged.passUnretained(self).toOpaque()
         guard let source = IOPSNotificationCreateRunLoopSource({ context in
             guard let context else { return }
             let model = Unmanaged<StatusModel>.fromOpaque(context).takeUnretainedValue()
-            // The source is tied to the main run loop, so the call arrives there.
+            // Die Quelle haengt am Main-Runloop, der Aufruf kommt also dort an.
             MainActor.assumeIsolated { model.refreshBattery() }
         }, context)?.takeRetainedValue() else { return }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .defaultMode)

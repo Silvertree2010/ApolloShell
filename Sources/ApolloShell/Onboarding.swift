@@ -3,25 +3,24 @@ import ApolloShellCore
 import Observation
 import SwiftUI
 
-/// The introduction on the first start: what ApolloShell is, the permissions,
-/// the launcher shortcut, autostart. It appears by itself only on fresh
-/// installations (`OnboardingRule`), otherwise through Introduction… in the
-/// menu bar item.
+/// Einfuehrung beim ersten Start: was ApolloShell ist, die Freigaben, das
+/// Launcher-Kuerzel, Autostart. Erscheint von selbst nur bei frischen
+/// Installationen (`OnboardingRule`), sonst ueber Nexus > Über.
 ///
-/// An ordinary window in the middle of the screen, like Nexus: the app is an
-/// accessory app and never active - without `NSApp.activate()` the window
-/// would get no keyboard (the recording field, Enter for "Next"). On closing,
-/// the app that was at the front before gets the focus back.
+/// Ein normales Fenster in der Bildschirmmitte, wie Nexus: Die App ist eine
+/// Accessory-App und nie aktiv - ohne `NSApp.activate()` bekaeme das Fenster
+/// keine Tastatur (Aufnahmefeld, Enter fuer "Continue"). Beim Schliessen
+/// bekommt die vorher vordere App den Fokus zurueck.
 ///
-/// Closing (the button, ⌘W), "Skip" and "Done" all count the same: through.
-/// Whoever wants it again finds it in the menu bar item. Quitting the app does NOT count -
-/// whoever quits in the middle sees it again on the next start (otherwise only
-/// the bare accessibility prompt of macOS would follow). So
-/// `windowShouldClose` marks it (only when the user closes it) and not
-/// `windowWillClose` (which comes on quitting too).
+/// Schliessen (Knopf, ⌘W), "Skip" und "Done" zaehlen gleich:
+/// erledigt. Wer sie wieder will, findet sie in Nexus. Beenden der App zaehlt
+/// NICHT - wer mittendrin beendet, sieht sie beim naechsten Start wieder
+/// (sonst fragte danach nur noch macOS' nackte Bedienungshilfen-Abfrage).
+/// Deshalb markiert `windowShouldClose` (nur bei Schliessen durch den Nutzer)
+/// und nicht `windowWillClose` (kommt auch beim Beenden).
 @MainActor
 final class Onboarding: NSObject, NSWindowDelegate {
-    static let size = NSSize(width: 620, height: 560)
+    static let size = NSSize(width: 680, height: 600)
     private static let watcher = "onboarding"
 
     private let state = OnboardingState()
@@ -31,6 +30,7 @@ final class Onboarding: NSObject, NSWindowDelegate {
     private let permissions: OnboardingPermissions
     private var window: NSWindow?
     private var previousApp: NSRunningApplication?
+    var onComplete: () -> Void = {}
 
     init(settings: ShellSettingsStore, hotKeys: HotKeyCenter, autostart: OnboardingAutostartModel,
          permissions: OnboardingPermissions) {
@@ -44,7 +44,9 @@ final class Onboarding: NSObject, NSWindowDelegate {
     func show() {
         let window = self.window ?? makeWindow()
         if !window.isVisible {
+            state.fwd = true
             state.step = .welcome
+            state.first = !settings.settings.onboarding.completed
             autostart.refresh()
             let front = NSWorkspace.shared.frontmostApplication
             previousApp = front?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : front
@@ -53,11 +55,12 @@ final class Onboarding: NSObject, NSWindowDelegate {
         permissions.watch(true, by: Self.watcher)
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
+        window.orderFrontRegardless()
     }
 
     private func makeWindow() -> NSWindow {
-        // ShellWindow: knows ⌘W and the editing shortcuts without a menu bar.
-        let window = ShellWindow(
+        // NexusWindow: kennt ⌘W und die Bearbeitungs-Kuerzel ohne Menueleiste.
+        let window = NexusWindow(
             contentRect: NSRect(origin: .zero, size: Self.size),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
@@ -76,15 +79,15 @@ final class Onboarding: NSObject, NSWindowDelegate {
             self?.markCompleted()
             window?.close()
         }
-        // The introduction follows the theme too (the tint and the surface).
+        // Auch die Einfuehrung folgt dem Theme (Farbton und Flaeche).
         window.contentViewController = NSHostingController(rootView: view.shellTheme())
         window.setContentSize(Self.size)
         self.window = window
         return window
     }
 
-    /// Only when the user closes it (the button, ⌘W through performClose), not
-    /// on `close()` or when the app quits.
+    /// Nur wenn der Nutzer schliesst (Knopf, ⌘W ueber performClose), nicht
+    /// bei `close()` oder beim Beenden der App.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         markCompleted()
         return true
@@ -98,7 +101,9 @@ final class Onboarding: NSObject, NSWindowDelegate {
     }
 
     private func markCompleted() {
-        if !settings.settings.onboarding.completed { settings.settings.onboarding.completed = true }
+        guard !settings.settings.onboarding.completed else { return }
+        settings.settings.onboarding.completed = true
+        onComplete()
     }
 }
 
@@ -106,10 +111,17 @@ final class Onboarding: NSObject, NSWindowDelegate {
 @Observable
 final class OnboardingState {
     var step: OnboardingStep = .welcome
+    var fwd = true
+    var first = false
+
+    func go(_ s: OnboardingStep) {
+        fwd = s.rawValue > step.rawValue
+        step = s
+    }
 }
 
-/// The introduction itself: one step per page, at the bottom Skip, the dots,
-/// Back and Next - as calm as the setup assistant of macOS.
+/// Die Einfuehrung selbst: ein Schritt pro Seite, unten Überspringen, Punkte,
+/// Zurück und Weiter - ruhig wie der Einrichtungsassistent von macOS.
 struct OnboardingView: View {
     @Bindable var state: OnboardingState
     let store: ShellSettingsStore
@@ -123,15 +135,19 @@ struct OnboardingView: View {
             ZStack(alignment: .top) {
                 page(state.step)
                     .id(state.step)
-                    .transition(.opacity)
+                    .padding(.horizontal, 44)
+                    .transition(.asymmetric(
+                        insertion: .offset(x: state.fwd ? 40 : -40).combined(with: .opacity),
+                        removal: .offset(x: state.fwd ? -40 : 40).combined(with: .opacity)
+                    ))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, 44)
             .padding(.top, 40)
+            .clipped()
             footer
         }
         .frame(width: Onboarding.size.width, height: Onboarding.size.height)
-        .animation(.easeInOut(duration: 0.2), value: state.step)
+        .animation(.smooth(duration: 0.32), value: state.step)
     }
 
     @ViewBuilder private func page(_ step: OnboardingStep) -> some View {
@@ -139,7 +155,7 @@ struct OnboardingView: View {
         case .welcome: OnboardingWelcomePage()
         case .permissions: OnboardingPermissionsPage(permissions: permissions)
         case .hotKeys: OnboardingHotKeysPage(store: store, hotKeys: hotKeys)
-        case .finish: OnboardingFinishPage(store: store, autostart: autostart)
+        case .finish: OnboardingFinishPage(store: store, autostart: autostart, first: state.first)
         }
     }
 
@@ -152,18 +168,19 @@ struct OnboardingView: View {
             }
             Spacer()
             if let previous = state.step.previous {
-                Button("Back") { state.step = previous }
+                Button("Back") { state.go(previous) }
                     .controlSize(.large)
+                    .keyboardShortcut(.leftArrow, modifiers: .command)
             }
             Button {
-                if let next = state.step.next { state.step = next } else { onFinish() }
+                if let next = state.step.next { state.go(next) } else { onFinish() }
             } label: {
-                Text(state.step.primaryButton)
+                Text(state.step.isLast && state.first ? String(localized: "Start ApolloShell") : state.step.primaryButton)
                     .frame(minWidth: 72)
             }
             .controlSize(.large)
-            // Highlighted on purpose: the default button would otherwise only
-            // get the accent color while the window is the key window.
+            // Ausdruecklich hervorgehoben: der Standardknopf bekaeme die
+            // Akzentfarbe sonst nur, solange das Fenster Schluesselfenster ist.
             .buttonStyle(.borderedProminent)
             .keyboardShortcut(.defaultAction)
         }
@@ -173,7 +190,7 @@ struct OnboardingView: View {
     }
 }
 
-/// The dots for the steps, the current one stronger.
+/// Punkte fuer die Schritte, der aktuelle kraeftiger.
 struct OnboardingDots: View {
     let current: OnboardingStep
 
@@ -190,7 +207,7 @@ struct OnboardingDots: View {
     }
 }
 
-/// The head of every page: the tile, the title, one or two sentences.
+/// Kopf jeder Seite: Kachel, Titel, ein bis zwei Saetze.
 struct OnboardingHeader: View {
     let symbol: String
     let tint: Color
@@ -199,7 +216,7 @@ struct OnboardingHeader: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            SymbolTile(symbol: symbol, tint: tint, size: 60)
+            NexusTile(symbol: symbol, tint: tint, size: 60)
                 .padding(.bottom, 4)
             Text(title)
                 .font(.title.weight(.bold))
@@ -214,7 +231,7 @@ struct OnboardingHeader: View {
     }
 }
 
-/// A grouped area like a section of System Settings.
+/// Gruppierte Flaeche wie ein Abschnitt der Systemeinstellungen.
 struct OnboardingCard<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -245,7 +262,7 @@ struct OnboardingCard<Content: View>: View {
     }
 }
 
-/// A grey footnote under a card.
+/// Graue Fussnote unter einer Karte.
 struct OnboardingFootnote: View {
     let text: String
 
@@ -259,41 +276,53 @@ struct OnboardingFootnote: View {
     }
 }
 
-// MARK: - Pages
+// MARK: - Seiten
 
 struct OnboardingWelcomePage: View {
-    private let features: [(symbol: String, tint: Color, title: String, text: String)] = [
-        ("sidebar.left", .blue, String(localized: "Bar"), String(localized: "Spaces, Dock, clock and status on the left edge")),
-        ("magnifyingglass", .purple, "Launcher", String(localized: "Search and open apps – with a keyboard shortcut")),
-        ("square.grid.2x2.fill", .indigo, "Dashboard", String(localized: "Weather, calendar, media and performance")),
-        ("slider.horizontal.3", .green, String(localized: "Control Centre"), String(localized: "Keep Awake, sound and quick toggles, bottom right")),
+    private let fs: [(sym: String, tint: Color, title: String, text: String)] = [
+        ("sidebar.left", .blue, String(localized: "Bar"), String(localized: "Spaces, clock and status icons on the left edge. Hover an icon for Wi-Fi, sound or Bluetooth.")),
+        ("dock.rectangle", .orange, "Dock", String(localized: "Your apps in the bar. With many apps, related ones share a group.")),
+        ("magnifyingglass", .purple, "Launcher", String(localized: "Apps and files, = for sums, > for actions, : for the clipboard.")),
+        ("square.grid.2x2.fill", .indigo, "Dashboard", String(localized: "Weather, calendar, media and performance from the top edge.")),
+        ("slider.horizontal.3", .green, String(localized: "Quick Actions"), String(localized: "Keep Awake, sound and toggles from the bottom right corner.")),
+        ("gearshape.fill", .gray, "Nexus", String(localized: "Every setting, theme and shortcut in one window.")),
     ]
 
+    @State private var on = false
+
     var body: some View {
-        VStack(spacing: 26) {
+        VStack(spacing: 24) {
             OnboardingHeader(
                 symbol: "sidebar.left", tint: .indigo, title: OnboardingStep.welcome.title,
-                text: String(localized: "A desktop shell for macOS modelled on Caelestia. It complements the Mac instead of replacing it – everything can be set up from its icon in the menu bar.")
+                text: String(localized: "A desktop shell for macOS modelled on Caelestia. It sits on top of the Mac instead of replacing it. The next steps set it up; the shell starts when you are done.")
             )
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(features, id: \.title) { feature in
-                    HStack(spacing: 14) {
-                        Image(systemName: feature.symbol)
-                            .font(.system(size: 22, weight: .medium))
-                            .foregroundStyle(feature.tint)
-                            .frame(width: 34)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(feature.title)
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                ForEach(Array(fs.enumerated()), id: \.offset) { i, f in
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: f.sym)
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(f.tint)
+                            .frame(width: 26, height: 22)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(f.title)
                                 .fontWeight(.semibold)
-                            Text(feature.text)
-                                .font(.callout)
+                            Text(f.text)
+                                .font(.caption)
                                 .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
+                        Spacer(minLength: 0)
                     }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+                    .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .opacity(on ? 1 : 0)
+                    .offset(y: on ? 0 : 8)
+                    .animation(.smooth(duration: 0.4).delay(0.15 + Double(i) * 0.05), value: on)
                 }
             }
-            .frame(maxWidth: 400, alignment: .leading)
         }
+        .onAppear { on = true }
     }
 }
 
@@ -319,10 +348,6 @@ struct OnboardingPermissionsPage: View {
     }
 }
 
-/// Offers the launcher a key instead of taking one
-/// (design/2026-09-21-menubar-nexus.md, task 5): a fresh installation binds
-/// nothing, and skipping here leaves it that way. The page names the menu
-/// bar item as the way in without a key.
 struct OnboardingHotKeysPage: View {
     let store: ShellSettingsStore
     let hotKeys: HotKeyCenter
@@ -330,32 +355,34 @@ struct OnboardingHotKeysPage: View {
     var body: some View {
         VStack(spacing: 22) {
             OnboardingHeader(
-                symbol: "command", tint: .purple, title: String(localized: "Open the Launcher with a Key?"),
-                text: String(localized: "ApolloShell takes no keys on its own. Pick one for the launcher if you like – or leave it and open everything from the menu bar.")
+                symbol: "command", tint: .purple, title: OnboardingStep.hotKeys.title,
+                text: String(localized: "The launcher opens with a shortcut, in any app. To change it, click the field and press the new combination.")
             )
             VStack(spacing: 8) {
                 OnboardingCard {
                     HotKeyRow(center: hotKeys, store: store, action: .launcher)
                 }
-                if store.settings.hotKeys.launcher == nil, let suggestion = HotKeySettings.suggested.launcher {
-                    Button(String(localized: "Use \(HotKeyKeyboard.display(suggestion))")) {
-                        store.settings.hotKeys.launcher = suggestion
+                OnboardingCard {
+                    ForEach([HotKeyAction.dashboard, .utilities, .nexus]) { action in
+                        HStack {
+                            Text(action.title)
+                            Spacer()
+                            Text(store.settings.hotKeys[action].map(HotKeyKeyboard.display) ?? HotKeyText.none)
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.callout)
                     }
-                    .controlSize(.large)
-                } else {
-                    Button(String(localized: "Not Now")) { store.settings.hotKeys.launcher = nil }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(.secondary)
                 }
-                OnboardingFootnote(text: String(localized: "Without a key, the shell lives in the menu bar: its icon opens the launcher, the dashboard and every setting. Spotlight stays on ⌘Space. More shortcuts under Shortcuts… in that menu."))
+                OnboardingFootnote(text: String(localized: "Spotlight stays on ⌘Space. All shortcuts can be changed or removed in Nexus under “Keyboard Shortcuts”."))
             }
         }
     }
 }
 
 struct OnboardingFinishPage: View {
-    let store: ShellSettingsStore
+    @Bindable var store: ShellSettingsStore
     let autostart: OnboardingAutostartModel
+    let first: Bool
 
     var body: some View {
         VStack(spacing: 22) {
@@ -366,19 +393,37 @@ struct OnboardingFinishPage: View {
             VStack(spacing: 8) {
                 OnboardingCard {
                     OnboardingAutostartToggle(model: autostart)
+                    Divider()
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Hide Apple's Dock")
+                            Text("While ApolloShell runs; it comes back when you quit")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 12)
+                        Toggle("Hide Apple's Dock", isOn: $store.settings.appleDockHiding.hideWhileRunning)
+                            .toggleStyle(.switch)
+                            .labelsHidden()
+                    }
                 }
                 if let note = autostart.state.note {
                     OnboardingFootnote(text: note)
                 }
-                OnboardingFootnote(text: String(localized: "This introduction is always available again under Introduction… in the menu bar."))
+                OnboardingFootnote(text: String(localized: "This introduction is always available again under Nexus › About."))
             }
         }
     }
 
     private var settingsHint: String {
+        let lead = first ? String(localized: "The bar appears on the left once you start. ") : ""
+        return lead + nexusHint
+    }
+
+    private var nexusHint: String {
         guard let key = store.settings.hotKeys.nexus else {
-            return String(localized: "Settings live in the menu bar – behind the ApolloShell icon.")
+            return String(localized: "Settings live in Nexus – via the gear icon in the Quick Actions panel.")
         }
-        return String(localized: "Settings live in the menu bar – behind the ApolloShell icon, or with \(HotKeyKeyboard.display(key)).")
+        return String(localized: "Settings live in Nexus – with \(HotKeyKeyboard.display(key)) or via the gear icon in the Quick Actions panel.")
     }
 }

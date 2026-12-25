@@ -3,97 +3,87 @@ import ApplicationServices
 import ApolloShellCore
 import os
 
-/// Window guard: keeps foreign windows out of the strips the bars cover -
-/// the sidebar on the left and the menu bar at the top.
+/// Fensterwache: haelt fremde Fenster aus dem Streifen der linken Leiste
+/// heraus.
 ///
-/// macOS has no interface to reserve screen space; `visibleFrame` belongs
-/// solely to the Dock and menu bar. So, like the app "Sidebar": listen to
-/// window events from all apps via accessibility (AXUIElement/AXObserver)
-/// and reposition windows afterward that reach under the bar. The math for
-/// that lives in ApolloShellCore/WindowClamp.swift and is tested there.
+/// macOS hat keine Schnittstelle, um Bildschirmplatz zu reservieren; der
+/// `visibleFrame` gehoert allein Dock und Menueleiste. Also wie die App
+/// "Sidebar": ueber die Bedienungshilfen (AXUIElement/AXObserver) auf die
+/// Fensterereignisse aller Apps hoeren und Fenster, die unter die Leiste
+/// ragen, nachtraeglich zurechtruecken. Die Rechnung dazu steht in
+/// ApolloShellCore/WindowClamp.swift und ist dort getestet.
 ///
-/// When the bar steps aside in fullscreen is decided by `FullscreenMonitor`.
+/// Wann die Leiste im Vollbild abtritt, sagt `FullscreenMonitor`.
 ///
-/// Needs the "Accessibility" permission. It is requested once per launch;
-/// without the permission everything stays as before (bar always visible,
-/// windows run underneath it). Every 2 s it checks whether it has been
-/// granted or revoked in the meantime - a restart isn't necessary.
+/// Braucht die Freigabe "Accessibility". Einmal pro Start wird darum
+/// gebeten; ohne Freigabe bleibt alles wie vorher (Leiste immer sichtbar,
+/// Fenster laufen darunter durch). Alle 2 s wird nachgesehen, ob sie
+/// inzwischen erteilt oder entzogen wurde - ein Neustart ist nicht noetig.
 ///
-/// This part lives on the main thread and only forwards; the actual work is
-/// done by `WindowGuardWorker` on its own queue.
+/// Dieser Teil lebt auf dem Hauptthread und leitet nur weiter; die
+/// eigentliche Arbeit macht `WindowGuardWorker` auf einer eigenen Queue.
 @MainActor
 final class WindowGuard {
-    /// AXIsProcessTrusted is cheap; 2 s is fast enough that the guard
-    /// starts working shortly after ticking the checkbox in System
-    /// Settings.
+    /// AXIsProcessTrusted ist billig; 2 s sind schnell genug, dass die
+    /// Wache kurz nach dem Anhaken in den Systemeinstellungen loslegt.
     private static let trustPollInterval: TimeInterval = 2
 
     private let worker: WindowGuardWorker
     private let log = Logger(category: "windowguard")
     private var trusted = false
-    /// The room kept clear per screen key (`ScreenInfo.key`), edge by edge.
-    /// Screens without an entry are left alone. Reported by the bar manager
-    /// on every change (screens, settings, a theme's new bar width).
-    private var reserved: [String: ReservedInsets] = [:]
-    /// Switched off by someone else who keeps the strip free (the tiling
-    /// window manager on the ApolloShell-TWM branch, once it runs inside the
-    /// app: it reserves the same 44 pt, and two movers on one window would
-    /// push it back and forth).
-    private(set) var isSuspended = false
+    /// Schluessel der Bildschirme, auf denen eine Leiste steht - nur dort
+    /// wird der Streifen freigehalten. Meldet der Verwalter der Leisten.
+    private var barScreenKeys: Set<String> = []
+    /// So breit ist der Streifen. Das Theme kann die Leiste zur Laufzeit
+    /// breiter oder schmaler machen; der Verwalter meldet es mit.
+    private var barWidth: CGFloat = 0
+    private var side: BarSide = .left
+    private var overMenuBar = false
+    /// Nexus > Leiste > "Keep Windows Clear". Aus: kein Streifen, Fenster
+    /// bleiben, wo sie sind.
+    private var enabled = true
+    private var suspended = false
+    private var prefsTask: Task<Void, Never>?
 
-    /// `askForAccess`: show the system prompt at launch if the permission
-    /// is missing. Off while the intro is running - that explains what it's
-    /// for first, and asks itself afterward.
+    /// `askForAccess`: beim Start die Systemfrage zeigen, falls die Freigabe
+    /// fehlt. Aus, solange die Einfuehrung laeuft - die erklaert erst, wozu,
+    /// und fragt dann selbst.
     init(askForAccess: Bool = true) {
         worker = WindowGuardWorker()
 
-        // Ask once per launch (only shows the system dialog while the
-        // permission is missing). The key is the value of
-        // kAXTrustedCheckOptionPrompt; the constant itself is a global
-        // `var` and would give a concurrency warning under Swift 6.
+        // Einmal pro Start fragen (zeigt den Systemdialog nur, solange die
+        // Freigabe fehlt). Der Schluessel ist der Wert von
+        // kAXTrustedCheckOptionPrompt; die Konstante selbst ist eine globale
+        // `var` und gaebe unter Swift 6 eine Nebenlaeufigkeits-Warnung.
         let options = ["AXTrustedCheckOptionPrompt": askForAccess] as CFDictionary
         trusted = AXIsProcessTrustedWithOptions(options)
-        log.notice("Accessibility \(self.trusted ? "granted" : "not granted", privacy: .public)")
+        log.notice("Bedienungshilfen \(self.trusted ? "freigegeben" : "nicht freigegeben", privacy: .public)")
         if trusted { startWorker() }
 
         observeSystem()
         startTrustPolling()
     }
 
-    // MARK: - Permission
+    // MARK: - Freigabe
 
-    /// The permission is granted (or revoked) at runtime via System
-    /// Settings; there is no notification for that. The timer runs as long
-    /// as the window guard does, so nothing needs to hold onto it.
+    /// Die Freigabe kommt (oder geht) waehrend der Laufzeit ueber die
+    /// Systemeinstellungen; eine Benachrichtigung dafuer gibt es nicht.
+    /// Der Timer laeuft so lange wie die Fensterwache, deshalb haelt ihn
+    /// niemand fest.
     private func startTrustPolling() {
         Timer.repeating(every: Self.trustPollInterval, tolerance: 0.5, owner: self) { $0.pollTrust() }
-    }
-
-    /// Stops or resumes the guard without touching the permission. While
-    /// suspended it moves no window; resuming picks up the apps and screens
-    /// as they are then.
-    func setSuspended(_ suspended: Bool) {
-        guard suspended != isSuspended else { return }
-        isSuspended = suspended
-        log.notice("Window guard \(suspended ? "suspended" : "resumed", privacy: .public)")
-        if suspended {
-            worker.stop()
-        } else if trusted {
-            startWorker()
-        }
     }
 
     private func pollTrust() {
         let now = AXIsProcessTrusted()
         guard now != trusted else { return }
         trusted = now
-        guard !isSuspended else { return }
         if now {
-            log.notice("Accessibility granted, window guard starting")
+            log.notice("Bedienungshilfen freigegeben, Fensterwache startet")
             startWorker()
         } else {
-            // Revoked: stop, don't touch any more windows.
-            log.notice("Accessibility revoked, window guard stopping")
+            // Entzogen: aufhoeren, keine Fenster mehr anfassen.
+            log.notice("Bedienungshilfen entzogen, Fensterwache haelt an")
             worker.stop()
         }
     }
@@ -107,42 +97,60 @@ final class WindowGuard {
         )
     }
 
-    /// How much room the bars keep on each screen, by screen key. Insets
-    /// are distances from the screen edges, so they carry over from AppKit
-    /// to accessibility coordinates unchanged (top stays top); only the
-    /// screen frames are flipped. The bar manager reports every change.
-    func setReserved(_ insets: [String: ReservedInsets]) {
-        guard insets != reserved else { return }
-        reserved = insets
-        log.notice("Keeping strips clear on \(insets.count, privacy: .public) screen(s)")
+    /// Auf welchen Bildschirmen eine Leiste steht und wie breit sie ist.
+    /// Danach richtet sich, wo und wie breit der Streifen freigehalten wird;
+    /// der Verwalter der Leisten meldet jede Aenderung.
+    func setBarScreens(_ keys: Set<String>, barWidth: CGFloat, side: BarSide, overMenuBar: Bool = false,
+                       enabled: Bool) {
+        guard keys != barScreenKeys || barWidth != self.barWidth || side != self.side || enabled != self.enabled
+            || overMenuBar != self.overMenuBar
+        else { return }
+        barScreenKeys = keys
+        self.barWidth = barWidth
+        self.side = side
+        self.overMenuBar = overMenuBar
+        self.enabled = enabled
+        log.notice("Streifen (\(Int(barWidth), privacy: .public) pt, \(side.rawValue, privacy: .public)) freihalten auf \(enabled ? keys.count : 0, privacy: .public) Bildschirm(en)")
         guard let screens = screensForWorker() else { return }
         worker.screensChanged(screens)
     }
 
-    /// Screens in accessibility coordinates, the one with the menu bar
-    /// first, each with its key and the room its bars keep. `nil` if
-    /// there currently is none (screen mid-reconfiguration): then keep
-    /// the old ones.
+    func setSuspended(_ on: Bool) {
+        guard on != suspended else { return }
+        suspended = on
+        guard let screens = screensForWorker() else { return }
+        worker.screensChanged(screens)
+    }
+
+    /// Bildschirme in Bedienungshilfen-Koordinaten, der mit der Menueleiste
+    /// zuerst, jeder mit seinem Schluessel und der Angabe, ob dort eine
+    /// Leiste steht. `nil`, wenn gerade keiner da ist (Bildschirm mitten im
+    /// Umstecken): dann die alten behalten.
     private func screensForWorker() -> [GuardScreen]? {
         let screens = ShellScreens.current()
         guard let primary = screens.first else { return nil }
-        // The origin of accessibility coordinates is the top-left corner
-        // of the main screen, its maxY in AppKit.
+        // Ursprung der Bedienungshilfen ist die linke obere Ecke des
+        // Hauptbildschirms, in AppKit dessen maxY.
         let primaryHeight = primary.frame.maxY
         return screens.map { screen in
-            GuardScreen(
+            let a = WindowClamp.area(frame: screen.frame, visible: screen.visibleFrame, side: side,
+                                     overMenuBar: overMenuBar)
+            return GuardScreen(
                 key: screen.info.key,
                 frame: WindowClamp.flipped(screen.frame, primaryHeight: primaryHeight),
-                insets: reserved[screen.info.key] ?? .zero
+                area: WindowClamp.flipped(a, primaryHeight: primaryHeight),
+                reservedWidth: enabled && !suspended && barScreenKeys.contains(screen.info.key) ? barWidth : 0,
+                side: side,
+                edgeGap: MacFeatureWatch.shared.windowManager.edgeGap
             )
         }
     }
 
-    // MARK: - Forwarding system events
+    // MARK: - Systemereignisse weiterreichen
 
-    /// The guard lives as long as the process (AppDelegate holds it), so
-    /// the observers never need to be removed. As long as the permission is
-    /// missing, the reports to the worker go nowhere.
+    /// Die Wache lebt so lange wie der Prozess (AppDelegate haelt sie), die
+    /// Beobachter muessen deshalb nie entfernt werden. Solange die Freigabe
+    /// fehlt, laufen die Meldungen beim Worker ins Leere.
     private func observeSystem() {
         let workspace = NSWorkspace.shared.notificationCenter
         let worker = worker
@@ -161,7 +169,7 @@ final class WindowGuard {
             guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
             worker.appActivated(app.processIdentifier, isRegular: app.activationPolicy == .regular)
         }
-        // Space switch and wake: pick up newly visible windows.
+        // Space-Wechsel und Aufwachen: neu sichtbare Fenster aufnehmen.
         for name in [
             NSWorkspace.activeSpaceDidChangeNotification,
             NSWorkspace.didWakeNotification,
@@ -176,80 +184,94 @@ final class WindowGuard {
             guard let self, let screens = self.screensForWorker() else { return }
             worker.screensChanged(screens)
         }
+
+        prefsTask = Task { [weak self] in
+            for await _ in Observations({ MacFeatureWatch.shared.windowManager.edgeGap }) {
+                guard let self, let screens = self.screensForWorker() else { continue }
+                worker.screensChanged(screens)
+            }
+        }
     }
 }
 
-/// A screen, as the window guard needs it.
+/// Ein Bildschirm, wie ihn die Fensterwache braucht.
 struct GuardScreen: Sendable, Equatable {
-    /// Stable key (name plus resolution), as reported by the bar manager.
+    /// Stabiler Schluessel (Name plus Aufloesung), wie ihn der Verwalter
+    /// der Leisten meldet.
     let key: String
-    /// Frame in accessibility coordinates (origin top left on the main
-    /// screen, y downward).
+    /// Rahmen in Bedienungshilfen-Koordinaten (Ursprung oben links am
+    /// Hauptbildschirm, y nach unten).
     let frame: CGRect
-    /// The strips to keep clear, per edge. All zero: no bar there, windows
-    /// are left alone.
-    let insets: ReservedInsets
+    /// Davon der Teil, an dessen Rand die Leiste steht: oben unter der
+    /// Menueleiste ohne deren Streifen. Ein Fenster, das dort beginnt,
+    /// gilt als angedockt und wird gekuerzt statt verschoben.
+    let area: CGRect
+    /// So breit ist der freizuhaltende Streifen am Rand der Leiste. 0: dort
+    /// steht keine Leiste, Fenster werden in Ruhe gelassen.
+    let reservedWidth: CGFloat
+    /// An welcher Kante der Streifen liegt.
+    let side: BarSide
+    var edgeGap: CGFloat = 0
 }
 
-/// The actual window guard.
+/// Die eigentliche Fensterwache.
 ///
-/// Everything runs on a serial queue: accessibility calls are synchronous
-/// requests to the other app and wait until it responds - for a hung app,
-/// until the timeout. On the main thread that would slow down the launcher
-/// hotkey (milliseconds matter there).
+/// Alles laeuft auf einer seriellen Queue: Bedienungshilfen-Aufrufe sind
+/// synchrone Anfragen an die andere App und warten, bis sie antwortet - bei
+/// einer haengenden App bis zum Timeout. Auf dem Hauptthread wuerde das den
+/// Launcher-Hotkey ausbremsen (dort zaehlen Millisekunden).
 ///
-/// The AXObserver run loop sources still hang off the main run loop (a
-/// dispatch queue has none of its own); their callback just forwards the
-/// notification to the queue and costs practically nothing there.
+/// Die Runloop-Quellen der AXObserver haengen trotzdem an der Main-Runloop
+/// (eine Dispatch-Queue hat keine eigene); ihr Callback reicht die Meldung
+/// nur an die Queue weiter und kostet dort praktisch nichts.
 ///
-/// `@unchecked Sendable`: state is touched exclusively on `queue`, all
-/// public methods hop there first.
+/// `@unchecked Sendable`: Der Zustand wird ausschliesslich auf `queue`
+/// angefasst, die oeffentlichen Methoden springen alle zuerst dorthin.
 final class WindowGuardWorker: @unchecked Sendable {
-    /// A window must be still for this long before it's touched. While
-    /// dragging, resizing, or during zoom/tile animations, the "moved"
-    /// notifications arrive milliseconds apart and push the deadline back
-    /// each time; the guard only steps in once the window is at rest.
-    /// Shorter looks like a jolt mid-animation, longer means the window is
-    /// visibly seen sitting under the bar.
+    /// So lange muss ein Fenster ruhig sein, bevor es angefasst wird. Beim
+    /// Ziehen, Aufziehen und bei Zoom-/Kachel-Animationen kommen die
+    /// "bewegt"-Meldungen im Abstand von Millisekunden und schieben den
+    /// Termin jedes Mal nach hinten; erst wenn das Fenster steht, greift die
+    /// Wache ein. Kuerzer wirkt es wie ein Ruck mitten in der Animation,
+    /// laenger sieht man das Fenster sichtbar unter der Leiste liegen.
     static let settleDelay: TimeInterval = 0.2
-    /// Freshly launched apps often don't respond yet
-    /// (kAXErrorCannotComplete). Retry this often and at this interval.
+    /// Frisch gestartete Apps antworten oft noch nicht
+    /// (kAXErrorCannotComplete). So oft und in diesem Abstand nachfassen.
     static let registerRetries = 10
     static let registerRetryDelay: TimeInterval = 0.5
-    /// Wait for an app at most this long. macOS's default is 6 s, which
-    /// would stall the whole guard because of one hung app.
+    /// Hoechstens so lange auf eine App warten. Vorgabe von macOS sind 6 s,
+    /// so lange stuende die ganze Wache wegen einer haengenden App still.
     static let messagingTimeout: Float = 1
 
     private let queue = DispatchQueue(label: AppIdentity.scoped("windowguard"))
     private let log = Logger(category: "windowguard")
     private let ownPID = ProcessInfo.processInfo.processIdentifier
 
-    // Only touch on `queue`.
+    // Nur auf `queue` anfassen.
     private var running = false
-    /// Screens in accessibility coordinates, main screen first.
+    /// Bildschirme in Bedienungshilfen-Koordinaten, Hauptbildschirm zuerst.
     private var screens: [GuardScreen] = []
     private var apps: [pid_t: ObservedApp] = [:]
-    /// The next scheduled look at each window (debouncing).
+    /// Pro Fenster der naechste geplante Blick (Entprellung).
     private var pending: [AXUIElement: DispatchWorkItem] = [:]
-    /// 3 interventions in 30 s: enough for "dragged back under twice in a
-    /// row", but an app that puts its window back every time only twitches
-    /// briefly at most every 30 s instead of constantly.
+    /// 3 Eingriffe in 30 s: genug fuer "zweimal hintereinander wieder
+    /// daruntergezogen", aber eine App, die ihr Fenster jedes Mal zurueck-
+    /// legt, zappelt hoechstens alle 30 s kurz statt dauernd.
     private var ledger = ClampLedger<AXUIElement>(maxAttempts: 3, period: 30)
-    /// Minimum sizes learned from rejected shrink attempts (0 where none
-    /// was learned yet).
-    private var minSizes: [AXUIElement: CGSize] = [:]
+    /// Aus abgelehnten Verkleinerungen gelernte Mindestbreiten.
+    private var minWidths: [AXUIElement: CGFloat] = [:]
 
-    // MARK: - From outside (any thread)
+    // MARK: - Von aussen (beliebiger Thread)
 
     func start(screens: [GuardScreen], apps pids: [pid_t]) {
         queue.async { [self] in
             guard !running else { return }
             running = true
-            // Applies to all accessibility requests from this process.
+            // Gilt fuer alle Bedienungshilfen-Anfragen dieses Prozesses.
             AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), Self.messagingTimeout)
             self.screens = screens
             for pid in pids { watchApp(pid, attempt: 0) }
-            log.notice("Window guard running, \(self.apps.count, privacy: .public) apps observed")
+            log.notice("Fensterwache laeuft, \(self.apps.count, privacy: .public) Apps beobachtet")
         }
     }
 
@@ -261,7 +283,7 @@ final class WindowGuardWorker: @unchecked Sendable {
             for work in pending.values { work.cancel() }
             pending = [:]
             ledger = ClampLedger(maxAttempts: ledger.maxAttempts, period: ledger.period)
-            minSizes = [:]
+            minWidths = [:]
         }
     }
 
@@ -282,12 +304,11 @@ final class WindowGuardWorker: @unchecked Sendable {
         queue.async { [self] in
             guard isRegular, pid != ownPID, running else { return }
             if apps[pid] == nil {
-                // Apps that only became regular later.
+                // Apps, die erst spaeter regulaer wurden.
                 watchApp(pid, attempt: 0)
             } else if let window = AX.element(AXUIElementCreateApplication(pid), kAXFocusedWindowAttribute) {
-                // kAXWindowsAttribute doesn't return windows on other
-                // spaces; at the latest when they come to the front, it's
-                // their turn.
+                // Fenster auf anderen Spaces liefert kAXWindowsAttribute nicht;
+                // spaetestens wenn sie in den Vordergrund kommen, sind sie dran.
                 watchWindow(window, pid: pid)
                 scheduleClamp(window)
             }
@@ -305,18 +326,18 @@ final class WindowGuardWorker: @unchecked Sendable {
         queue.async { [self] in
             self.screens = screens
             guard running else { return }
-            // Different resolution or arrangement: every window can now
-            // sit differently relative to the bar.
+            // Andere Aufloesung oder Anordnung: jedes Fenster kann jetzt
+            // anders zur Leiste liegen.
             sweepWindows(onlyNew: false)
         }
     }
 
-    /// From the AXObserver callback on the main thread.
+    /// Vom AXObserver-Callback auf dem Hauptthread.
     fileprivate func receive(_ element: AXElementRef, _ notification: String) {
         queue.async { [self] in handle(element.element, notification) }
     }
 
-    // MARK: - Observing
+    // MARK: - Beobachten
 
     private func watchApp(_ pid: pid_t, attempt: Int) {
         guard running, pid > 0, pid != ownPID, apps[pid] == nil else { return }
@@ -328,11 +349,11 @@ final class WindowGuardWorker: @unchecked Sendable {
             worker.receive(AXElementRef(element: element), notification as String)
         }, &created)
         guard status == .success, let observer = created else {
-            log.error("AXObserver for pid \(pid, privacy: .public) not created: \(status.rawValue, privacy: .public)")
+            log.error("AXObserver fuer pid \(pid, privacy: .public) nicht angelegt: \(status.rawValue, privacy: .public)")
             return
         }
 
-        // The worker lives as long as the process, unretained is enough.
+        // Der Worker lebt so lange wie der Prozess, unretained genuegt.
         let refcon = Unmanaged.passUnretained(self).toOpaque()
         let app = AXUIElementCreateApplication(pid)
         let results = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification].map {
@@ -344,13 +365,13 @@ final class WindowGuardWorker: @unchecked Sendable {
                     watchApp(pid, attempt: attempt + 1)
                 }
             } else {
-                log.info("pid \(pid, privacy: .public) not observable: \(results.map(\.rawValue), privacy: .public)")
+                log.info("pid \(pid, privacy: .public) nicht beobachtbar: \(results.map(\.rawValue), privacy: .public)")
             }
             return
         }
 
-        // .commonModes: also while a menu or a drag is running on the main
-        // thread (eventTracking), otherwise notifications pile up.
+        // .commonModes: auch waehrend im Hauptthread ein Menue oder ein
+        // Ziehvorgang laeuft (eventTracking), sonst stauen sich die Meldungen.
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         apps[pid] = ObservedApp(element: app, observer: observer)
 
@@ -369,12 +390,12 @@ final class WindowGuardWorker: @unchecked Sendable {
             pending[window] = nil
         }
         ledger.forget(where: belongs)
-        minSizes = minSizes.filter { !belongs($0.key) }
+        minWidths = minWidths.filter { !belongs($0.key) }
     }
 
-    /// "Moved" and "resized" arrive per window, so every new window is
-    /// registered individually. The app's observer object deregisters
-    /// them once it is released.
+    /// "Bewegt" und "Groesse geaendert" kommen pro Fenster, also jedes neue
+    /// Fenster einzeln anmelden. Das Observer-Objekt der App meldet sie ab,
+    /// sobald es freigegeben wird.
     private func watchWindow(_ window: AXUIElement, pid: pid_t) {
         guard let app = apps[pid], !app.windows.contains(window),
               AX.string(window, kAXRoleAttribute) == kAXWindowRole
@@ -391,9 +412,9 @@ final class WindowGuardWorker: @unchecked Sendable {
         app.windows.insert(window)
     }
 
-    /// Re-read the window list. `onlyNew`: only windows not yet registered
-    /// (the ones newly visible after a space switch); the known ones
-    /// report in themselves when moved.
+    /// Fensterliste neu lesen. `onlyNew`: nur Fenster, die noch nicht
+    /// angemeldet sind (nach einem Space-Wechsel die dort neu sichtbaren);
+    /// die bekannten melden sich selbst, wenn sie bewegt werden.
     private func sweepWindows(onlyNew: Bool) {
         for (pid, app) in apps {
             for window in AX.elements(app.element, kAXWindowsAttribute) {
@@ -407,7 +428,7 @@ final class WindowGuardWorker: @unchecked Sendable {
     private func forget(_ window: AXUIElement, pid: pid_t) {
         pending.removeValue(forKey: window)?.cancel()
         ledger.forget(window)
-        minSizes[window] = nil
+        minWidths[window] = nil
         apps[pid]?.windows.remove(window)
     }
 
@@ -419,7 +440,7 @@ final class WindowGuardWorker: @unchecked Sendable {
             watchWindow(element, pid: pid)
             scheduleClamp(element)
         case kAXFocusedWindowChangedNotification:
-            // Usually the element is the new window; some apps report the app instead.
+            // Meist ist das Element das neue Fenster; manche Apps melden die App.
             let window = AX.string(element, kAXRoleAttribute) == kAXApplicationRole
                 ? AX.element(element, kAXFocusedWindowAttribute) : element
             if let window {
@@ -437,10 +458,10 @@ final class WindowGuardWorker: @unchecked Sendable {
         }
     }
 
-    // MARK: - Repositioning
+    // MARK: - Zurechtruecken
 
-    /// Debounced: every notification pushes the look at the window back by
-    /// `settleDelay`; it only steps in once the window is at rest.
+    /// Entprellt: jede Meldung schiebt den Blick auf das Fenster um
+    /// `settleDelay` nach hinten, eingegriffen wird erst, wenn es ruht.
     private func scheduleClamp(_ window: AXUIElement) {
         pending[window]?.cancel()
         let ref = AXElementRef(element: window)
@@ -455,93 +476,88 @@ final class WindowGuardWorker: @unchecked Sendable {
     private func clampIfNeeded(_ window: AXUIElement) {
         guard running, !screens.isEmpty else { return }
 
-        // Left mouse button still down: someone is dragging the window
-        // right now (or just holding it still). Don't rip it out of their
-        // hand, check again later - like the Dock only reacting after
-        // release.
+        // Linke Maustaste noch unten: jemand zieht das Fenster gerade (oder
+        // haelt es nur still). Nicht unter der Hand wegreissen, spaeter
+        // wieder nachsehen - wie der Dock erst nach dem Loslassen.
         if CGEventSource.buttonState(.combinedSessionState, button: .left) {
             scheduleClamp(window)
             return
         }
 
         let pid = AX.pid(of: window)
-        // Standard windows only: sheets, dialogs, floating palettes and
-        // popovers have a different role or subrole and hang off their
-        // parent window, or belong deliberately wherever they are.
-        // Minimized and fullscreen windows are none of the bar's concern,
-        // nor are windows on a screen without a bar.
+        // Nur Standardfenster: Sheets, Dialoge, schwebende Paletten und
+        // Popover haben eine andere Rolle oder Subrolle und haengen an ihrem
+        // Elternfenster bzw. gehoeren bewusst dorthin, wo sie sind.
+        // Minimierte und Vollbild-Fenster gehen die Leiste nichts an, und
+        // Fenster auf einem Bildschirm ohne Leiste auch nicht.
         guard pid != ownPID, apps[pid] != nil,
               AX.string(window, kAXRoleAttribute) == kAXWindowRole,
               AX.string(window, kAXSubroleAttribute) == kAXStandardWindowSubrole,
               AX.bool(window, kAXMinimizedAttribute) != true,
               AX.bool(window, AX.fullScreenAttribute) != true,
               let frame = AX.frame(of: window),
-              // The window belongs to the screen where the largest part
-              // of it lies - and it's only repositioned where a bar sits.
+              // Das Fenster gehoert dem Bildschirm, auf dem der groesste Teil
+              // liegt - und geschoben wird nur dort, wo eine Leiste steht.
               let index = WindowClamp.dominantScreen(for: frame, among: screens.map(\.frame)),
-              !screens[index].insets.isZero,
+              screens[index].reservedWidth > 0,
+              // Randloses Vollbild (Spiele, Player): das Fenster deckt den
+              // ganzen Bildschirm, die Leiste tritt dort ab.
+              !ScreenCover.covers(frame, screens[index].frame),
               let target = WindowClamp.clampedFrame(
-                  window: frame, screen: screens[index].frame,
-                  insets: screens[index].insets, minSize: minSizes[window] ?? .zero
+                  window: frame, screen: screens[index].area,
+                  reservedWidth: screens[index].reservedWidth, side: screens[index].side, minWidth: minWidths[window] ?? 0,
+                  edgeGap: screens[index].edgeGap
               )
         else { return }
 
         let now = ProcessInfo.processInfo.systemUptime
         guard ledger.shouldClamp(window, current: frame, now: now) else {
-            log.debug("pid \(pid, privacy: .public): window just touched or pushing back, leaving it")
+            log.debug("pid \(pid, privacy: .public): Fenster eben erst angefasst oder wehrt sich, lasse es")
             return
         }
         guard AX.isSettable(window, kAXPositionAttribute) else { return }
 
         apply(target, to: window, current: frame, pid: pid)
 
-        // Read back: whatever the app made of it is the new state. If it
-        // rejected the shrink, that's its minimum size - then don't try to
-        // make it smaller next time, only move it. Width and height apart:
-        // a bar at the left only ever shrinks the width, one at the top or
-        // the bottom the height.
+        // Nachlesen: Was die App daraus gemacht hat, ist der neue Stand. Hat
+        // sie die Verkleinerung abgelehnt, ist das ihre Mindestbreite - dann
+        // beim naechsten Mal gar nicht erst schmaler machen, nur schieben.
         let result = AX.frame(of: window) ?? target
-        var learned = minSizes[window] ?? .zero
-        if target.width < frame.width - WindowClamp.tolerance,
-           result.width > target.width + WindowClamp.tolerance {
-            learned.width = result.width
+        // Waagrechte Leiste: es geht um die Hoehe.
+        let flat = screens[index].side.isHorizontal
+        let (t, f, r) = flat ? (target.height, frame.height, result.height) : (target.width, frame.width, result.width)
+        if t < f - WindowClamp.tolerance, r > t + WindowClamp.tolerance {
+            minWidths[window] = r
         }
-        if target.height < frame.height - WindowClamp.tolerance,
-           result.height > target.height + WindowClamp.tolerance {
-            learned.height = result.height
-        }
-        if learned != .zero { minSizes[window] = learned }
         ledger.record(window, result: result, now: now)
         log.debug("pid \(pid, privacy: .public): \(String(describing: frame), privacy: .public) -> \(String(describing: result), privacy: .public)")
     }
 
     private func apply(_ target: CGRect, to window: AXUIElement, current: CGRect, pid: pid_t) {
-        // Chromium, Firefox & co. turn on "AXEnhancedUserInterface" as soon
-        // as accessibility software is running; then they animate every
-        // change and only partially adopt position and size. Turn it off
-        // for the intervention, then back on afterward (this is how
-        // Rectangle does it).
+        // Chromium, Firefox & Co. schalten "AXEnhancedUserInterface" ein,
+        // sobald Bedienungshilfen-Software laeuft; dann animieren sie jede
+        // Aenderung und uebernehmen Position und Groesse nur teilweise. Fuer
+        // den Eingriff aus, danach wieder wie vorher (so macht es Rectangle).
         let app = AXUIElementCreateApplication(pid)
         let enhanced = AX.bool(app, AX.enhancedUserInterfaceAttribute) == true
         if enhanced { AX.setBool(app, AX.enhancedUserInterfaceAttribute, false) }
         defer { if enhanced { AX.setBool(app, AX.enhancedUserInterfaceAttribute, true) } }
 
-        // Shrink first, then move: this way the window never sticks out
-        // past the opposite edge in between. If the app rejects the size, it
-        // is still moved.
-        if abs(target.width - current.width) > WindowClamp.tolerance
-            || abs(target.height - current.height) > WindowClamp.tolerance {
+        // Erst schmaler, dann schieben: so ragt das Fenster zwischendurch
+        // nie rechts ueber den Bildschirm. Lehnt die App die Groesse ab,
+        // wird es trotzdem verschoben.
+        if WindowClamp.resizes(target, from: current) {
             AX.setSize(window, target.size)
         }
         AX.setPosition(window, target.origin)
     }
 }
 
-/// An observed app. Lives only on the worker's queue.
+/// Eine beobachtete App. Lebt nur auf der Queue des Workers.
 private final class ObservedApp {
     let element: AXUIElement
     let observer: AXObserver
-    /// Windows for which "moved"/"resized" are already registered.
+    /// Fenster, fuer die "bewegt"/"Groesse" schon angemeldet sind.
     var windows: Set<AXUIElement> = []
 
     init(element: AXUIElement, observer: AXObserver) {
@@ -550,10 +566,10 @@ private final class ObservedApp {
     }
 }
 
-/// Carrier to pass an AXUIElement from the callback to the queue.
-/// Harmless: an AXUIElement is an immutable reference (process plus
-/// element ID), and the AX functions may be called from any thread. Swift
-/// just doesn't know `Sendable` for it.
+/// Traeger, um ein AXUIElement vom Callback auf die Queue zu reichen.
+/// Unbedenklich: ein AXUIElement ist ein unveraenderlicher Verweis (Prozess
+/// plus Element-Kennung), die AX-Funktionen darf man von jedem Thread aus
+/// aufrufen. Swift kennt dafuer nur kein `Sendable`.
 private struct AXElementRef: @unchecked Sendable {
     let element: AXUIElement
 }

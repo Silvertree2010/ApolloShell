@@ -1,34 +1,43 @@
 import Foundation
 
-/// Only one ApolloShell at a time. Two instances would mean two bars,
-/// duplicate shortcuts and two owners of Apple's Dock setting.
+/// Nur eine ApolloShell gleichzeitig. Zwei Instanzen hiessen zwei Leisten,
+/// doppelte Tastenkuerzel und zwei Besitzer von Apples Dock-Einstellung.
 ///
-/// A second instance (Finder, Launchpad, a login item next to the launchd
-/// agent) asks the running one through a distributed notification to show
-/// Nexus, and ends before it touches anything.
+/// Eine zweite Instanz (Finder, Launchpad, Anmeldeobjekt neben dem
+/// launchd-Agent) bittet die laufende per verteilter Mitteilung, Nexus zu
+/// zeigen, und endet, bevor sie etwas anfasst.
 ///
-/// The exception: an instance that replaces another one starts while the old
-/// one is still ending. That is the restart after a language change
-/// (`relaunchArgument`) and `launchctl kickstart -k` of a launchd agent. So it
-/// waits up to `replaceWait` before giving up.
+/// Ausnahme: Eine Instanz, die eine andere ersetzt, startet, waehrend die alte
+/// noch endet. Das sind der Neustart nach einem Sprachwechsel
+/// (`relaunchArgument`) und `launchctl kickstart -k` eines launchd-Agents.
+/// Sie wartet deshalb bis `replaceWait`, bevor sie aufgibt.
 public enum SingleInstance {
-    /// The start argument of the restart (`AppRestart`).
+    /// Startargument des Neustarts nach einem Sprachwechsel (`AppRestart`).
     public static let relaunchArgument = "--relaunch"
 
-    /// A replacing instance waits this long for the end of the old one. The old
-    /// one can wait on an administrator prompt while quitting (Keep Awake with
-    /// the lid closed) - if the new one gives up first, none runs afterwards.
+    /// So lange wartet eine ersetzende Instanz auf das Ende der alten. Die
+    /// alte kann beim Beenden auf eine Administrator-Frage warten (Wach
+    /// halten, zugeklappt) - gibt die neue vorher auf, laeuft danach keine.
     public static let replaceWait: TimeInterval = 60
 
-    /// A distributed notification to the running instance: "show yourself".
+    /// Verteilte Mitteilung an die laufende Instanz: "zeig dich".
     public static let showNotification = AppIdentity.scoped("show")
+    public static let settingsNotification = AppIdentity.scoped("settings")
+    public static let settingsArgument = "--settings"
+
+    public static func settingsTarget(arguments: [String]) -> String?? {
+        guard let i = arguments.firstIndex(of: settingsArgument) else { return nil }
+        let n = arguments.index(after: i)
+        guard n < arguments.endIndex, !arguments[n].hasPrefix("-") else { return .some(nil) }
+        return .some(arguments[n])
+    }
 
     public enum Decision: Equatable, Sendable {
-        /// No other instance: start normally.
+        /// Keine andere Instanz: normal starten.
         case run
-        /// Another one is probably ending right now: look again.
+        /// Eine andere endet vermutlich gerade: nochmals nachsehen.
         case wait
-        /// The other one stays: let it show its Nexus and end ourselves.
+        /// Die andere bleibt: ihr Nexus zeigen lassen und selbst enden.
         case handOver
     }
 
@@ -38,8 +47,8 @@ public enum SingleInstance {
         return .handOver
     }
 
-    /// Does this instance replace an old one? Yes on the language-change
-    /// restart and when a launchd agent of our own started it.
+    /// Ersetzt diese Instanz eine alte? Ja beim Sprachwechsel-Neustart und
+    /// wenn ein eigener launchd-Agent sie gestartet hat.
     public static func replacesOld(arguments: [String], environment: [String: String]) -> Bool {
         arguments.contains(relaunchArgument) || OnboardingAutostart.launchdLabel(environment: environment) != nil
     }

@@ -6,30 +6,19 @@ import os
 @main
 @MainActor
 enum LauncherApp {
-    // Kept static: NSApplication.delegate is weak.
+    // Statisch gehalten: NSApplication.delegate ist weak.
     private static let delegate = AppDelegate()
 
     static func main() {
-        // Image samples (--render-dashboard): draw and end before anything
-        // of the shell starts.
-        RenderMode.runIfRequested()
-        #if DEBUG
-        // Invisible self-test of the edit mode (--selftest-edit).
-        EditModeSelfTest.runIfRequested()
-        #endif
-        #if DEBUG || PERF_RIG
-        // Measuring rig for what the shell costs while drawing (--perf-edit).
-        if PerfRig.runIfAsked() { return }
-        #endif
-        // Only one instance: a second one shows the running one and ends
-        // before it touches windows, shortcuts or Apple's Dock (SingleInstance).
+        // Nur eine Instanz: eine zweite zeigt die laufende und endet, bevor
+        // sie Fenster, Kuerzel oder Apples Dock anfasst (SingleInstance).
         if SingleInstanceGuard.otherInstanceKeepsRunning() {
             SingleInstanceGuard.showRunningInstance()
             exit(0)
         }
         let app = NSApplication.shared
         app.delegate = delegate
-        // No Dock icon, no menu bar of its own.
+        // Kein Dock-Icon, keine eigene Menueleiste.
         app.setActivationPolicy(.accessory)
         app.run()
     }
@@ -39,57 +28,55 @@ enum LauncherApp {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let log = Logger(category: "app")
     private var controller: LauncherController?
+    private var unitObservation: Task<Void, Never>?
     private var sidebar: Sidebar?
     private var windowGuard: WindowGuard?
     private var fullscreenMonitor: FullscreenMonitor?
     private var sessionMenu: SessionMenu?
     private var dashboard: Dashboard?
     private var utilities: UtilitiesPanel?
-    /// Volume display; lives on its own (reacts to changes).
+    /// Lautstaerke-Anzeige; lebt fuer sich (reagiert auf Aenderungen).
     private var osd: OSD?
+    private var osdExtras: OSDExtras?
     private var desktopClock: DesktopClock?
-    /// Toasts at the bottom right and whoever sets them off.
+    private var media: MediaModel?
+    private var lyrics: LyricsModel?
+    private var desktopLyrics: DesktopLyrics?
+    /// Kurzmeldungen unten rechts und wer sie ausloest.
     private var toaster: Toaster?
     private var toastWindow: ToastWindow?
     private var powerToasts: ToastPowerMonitor?
     private var audioToasts: ToastAudioMonitor?
-    /// Settings of the shell (settings.json) - one instance for all, so a
-    /// switch in Nexus takes hold everywhere right away.
+    private var systemToasts: SystemToastMonitor?
+    /// Einstellungen der Shell (settings.json) - eine Instanz fuer alle, damit
+    /// ein Schalter in Nexus ueberall sofort gilt.
     private var settings: ShellSettingsStore?
-    /// Global keyboard shortcuts out of settings.json (Nexus > Shortcuts).
+    /// Globale Tastenkuerzel aus settings.json (Nexus > Tastenkürzel).
     private var hotKeys: HotKeyCenter?
-    /// Nexus: the settings and openers in the menu bar (the window of
-    /// the same name before 0.2).
-    private var nexusMenu: NexusMenu?
-    /// The keyboard shortcuts, the one setting a menu cannot hold.
-    private var shortcutsWindow: ShortcutsWindow?
-    /// One editing session of the bento pages (Nexus > Dashboard > Edit),
-    /// shared between Nexus and the dashboard window.
-    private var dashboardEditor: DashboardEditor?
-    /// The global edit mode (Nexus > “Edit Interface”, spec section 4):
-    /// dashboard pages and the control centre in one go.
-    private var shellEditor: ShellEditor?
-    /// Scrim, toolbar and gallery of the edit mode (task 3).
-    private var editModeWindows: EditModeWindows?
+    /// Einstellungsfenster (Caelestia: Nexus).
+    private var nexus: Nexus?
+    private var commandCenter: CommandCenter?
+    private var featureObservation: Task<Void, Never>?
+    private var fullscreenScreens: Set<CGDirectDisplayID> = []
     private var updates: UpdateController?
+    private var shellEditor: ShellEditor?
+    private var editModeWindows: EditModeWindows?
     private var crashReporter: CrashReporter?
     private var themes: ThemeStore?
-    /// Introduction on the first start.
+    /// Einfuehrung beim ersten Start.
     private var onboarding: Onboarding?
-    /// Hide Apple's own Dock while ApolloShell runs.
+    /// Apples eigenes Dock ausblenden, solange ApolloShell laeuft.
     private var appleDockHiding: AppleDockHidingController?
-    /// The tiling window manager (Nexus > TWM).
     private var twm: TWMController?
-    /// Hide Apple's menu bar while ours stands in its place (setting of the
-    /// menu bar).
-    private var appleMenuBarHiding: AppleMenuBarHidingController?
-    /// Catches SIGTERM (`launchctl stop`, say), so `terminate()` restores the
-    /// Dock instead of leaving it hidden - the default SIGTERM handler does
-    /// not clean up.
+    private var profiles: ProfileController?
+    /// Faengt SIGTERM ab (z. B. `launchctl stop`), damit `terminate()` das
+    /// Dock wiederherstellt statt es versteckt zurueckzulassen - der
+    /// Standard-Handler von SIGTERM raeumt nicht auf.
     private var sigterm: DispatchSourceSignal?
-    /// A second start (Finder, Launchpad): the new instance ends right away
-    /// and reports here, see `SingleInstanceGuard`.
+    /// Zweiter Start (Finder, Launchpad): Die neue Instanz endet sofort und
+    /// meldet sich hier, siehe `SingleInstanceGuard`.
     private var secondLaunchObserver: (any NSObjectProtocol)?
+    private var settingsObserver: (any NSObjectProtocol)?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installSigtermHandling()
@@ -98,243 +85,258 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.showAfterSecondLaunch() }
         }
-        // Read in launcher-only mode as well: the launcher shortcut lives
-        // there. Nothing is written until something changes.
+        // Auch im Nur-Launcher-Modus gelesen: das Launcher-Kuerzel steht
+        // dort. Geschrieben wird erst, wenn sich etwas aendert.
         let settings = ShellSettingsStore(url: NexusPaths.live.settings)
         self.settings = settings
-        let dashboardEditor = DashboardEditor(store: settings)
-        self.dashboardEditor = dashboardEditor
-        let shellEditor = ShellEditor(store: settings, dashboard: dashboardEditor)
-        self.shellEditor = shellEditor
-        // Themes: in launcher-only mode too, so the launcher takes the colors.
+        featureObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.features }).distinct() {
+                ShellFlags.features = f
+                self?.featuresChanged(f)
+            }
+        }
+        // Themes: auch im Nur-Launcher-Modus, damit der Launcher mitfaerbt.
         themes = ThemeStore(settings: settings)
         let hotKeys = HotKeyCenter(store: settings)
         self.hotKeys = hotKeys
-        appleDockHiding = AppleDockHidingController(settings: settings)
 
         let controller = LauncherController()
         self.controller = controller
-        // While the global editing runs (task 6) the shortcut does nothing:
-        // the launcher would have no room next to the scrim and the toolbar
-        // anyway, and one more window above everything would only get in the way.
-        hotKeys.setHandler(.launcher) { [weak controller, weak shellEditor, settings] in
-            // Switched off in the Nexus panel: the key does nothing.
-            guard shellEditor?.isEditing != true, settings.settings.features.launcher else { return }
-            controller?.toggle()
-        }
+        hotKeys.setHandler(.launcher) { [weak controller] in controller?.toggle() }
 
-        // Launcher-only mode: bar, window watch, dashboard, utilities, OSD,
-        // clock, toasts and introduction never come about - for the case that
-        // someone wants only the launcher or one part of the shell gets in
-        // the way. On: `defaults write <bundle ID> launcherOnly -bool true`,
-        // then restart. The earlier key `nurLauncher` still counts.
+        // Nur-Launcher-Modus: Leiste, Fensterwache, Dashboard, Utilities,
+        // OSD, Uhr, Toasts und Einfuehrung entstehen gar nicht - fuer den
+        // Fall, dass jemand nur den Launcher will oder ein Teil der Shell
+        // stoert. Ein: `defaults write <Bundle-ID> launcherOnly -bool true`,
+        // dann neu starten. Der fruehere Schluessel `nurLauncher` gilt weiter.
         if LauncherOnlyFlag.isOn({ UserDefaults.standard.object(forKey: $0) }) {
-            log.notice("Launcher-only mode: shell parts off")
+            log.notice("Nur-Launcher-Modus: Shell-Teile aus")
             hotKeys.start()
             return
         }
 
-        // Not in launcher-only mode: tiling is part of the shell.
-        twm = TWMController(settings: settings)
-
         let autostart = OnboardingAutostartModel()
         let permissions = OnboardingPermissions()
-        // Self-updating: starts Sparkle only when this installation may
-        // renew itself (DMG, not Homebrew).
+        let fresh = OnboardingRule.shouldShow(settings.settings, launcherOnly: false)
+        let onboarding = Onboarding(settings: settings, hotKeys: hotKeys, autostart: autostart, permissions: permissions)
+        self.onboarding = onboarding
+        if fresh {
+            onboarding.onComplete = { [weak self] in
+                self?.startShell(autostart: autostart, permissions: permissions, fresh: true)
+            }
+            onboarding.show()
+        } else {
+            startShell(autostart: autostart, permissions: permissions, fresh: false)
+        }
+    }
+
+    private func startShell(autostart: OnboardingAutostartModel, permissions: OnboardingPermissions, fresh: Bool) {
+        guard sidebar == nil, let settings, let hotKeys, let onboarding else { return }
+        appleDockHiding = AppleDockHidingController(settings: settings)
+        profiles = ProfileController(store: settings)
+        // Selbstaktualisierung: startet Sparkle nur, wenn diese Installation
+        // sich selbst erneuern darf (DMG, nicht Homebrew).
         let updates = UpdateController(settings: settings)
         self.updates = updates
-        // The Homebrew build looks by itself; Sparkle has a schedule of its
-        // own. Without this one would only learn of a new version when
-        // opening the Updates menu.
+        // Die Homebrew-Fassung sucht selbst; Sparkle hat seinen eigenen
+        // Zeitplan. Ohne das hier erfuehre man von einer neuen Fassung erst
+        // beim Oeffnen von Nexus > Updates.
         updates.checkInBackgroundIfDue()
-        // The bars draw their edit surface while the global mode runs, and
-        // stand above its scrim for as long as it lasts. The editor goes in
-        // on the way in: `Sidebar.init` builds the bars right away.
-        // One Now Playing model for the dashboard and the bars' now-playing
-        // blocks: each asks for the stream while it is seen, and two readers
-        // share one adapter process instead of starting two.
-        let media = MediaModel()
-        let sidebar = Sidebar(settings: settings, editor: shellEditor, media: media)
+        let nexus = Nexus(settings: settings, hotKeys: hotKeys, autostart: autostart, permissions: permissions,
+                          updates: updates, themes: themes)
+        self.nexus = nexus
+        hotKeys.setHandler(.nexus) { [weak nexus] in nexus?.show() }
+        settingsObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Notification.Name(SingleInstance.settingsNotification), object: nil, queue: .main
+        ) { [weak nexus] n in
+            let t = n.object as? String
+            MainActor.assumeIsolated { nexus?.show(target: t) }
+        }
+        if case .some(let t) = SingleInstance.settingsTarget(arguments: CommandLine.arguments) { nexus.show(target: t) }
+        LauncherActions.openSettings = { [weak nexus] in nexus?.show() }
+        LauncherActions.store = settings
+        unitObservation = Task { [settings] in
+            for await t in Observations({ settings.settings.region.temperature }).distinct() {
+                if t == "system" {
+                    UserDefaults.standard.removeObject(forKey: TemperatureUnit.overrideKey)
+                } else {
+                    UserDefaults.standard.set(t, forKey: TemperatureUnit.overrideKey)
+                }
+                UnitTick.shared.n += 1
+            }
+        }
+        LauncherActions.openSetting = { [weak nexus] i in nexus?.show(target: i) }
+        commandCenter = CommandCenter(nexus: nexus, updates: updates, autostart: autostart, themes: themes)
+        commandCenter?.setVisible(settings.settings.features.menuBarIcon)
+        let sidebar = Sidebar(settings: settings)
         self.sidebar = sidebar
-        // After the sidebar: the start with the setting on hides right away,
-        // and the bars have to measure again then.
-        let appleMenuBarHiding = AppleMenuBarHidingController(settings: settings)
-        appleMenuBarHiding.onChange = { [weak sidebar] in sidebar?.relayout() }
-        self.appleMenuBarHiding = appleMenuBarHiding
-        shellEditor.addBeginHandler { [weak sidebar] _ in sidebar?.setEditing(true) }
-        shellEditor.addEndHandler { [weak sidebar] in sidebar?.setEditing(false) }
         let sessionMenu = SessionMenu()
         self.sessionMenu = sessionMenu
-        // The session menu cannot open while editing (task 6, spec section 4:
-        // "the session menu cannot open") - logging out or shutting down in
-        // the middle of an open working copy would be risky.
-        sidebar.onPower = { [weak sessionMenu, weak shellEditor] in
-            guard shellEditor?.isEditing != true else { return }
-            sessionMenu?.toggle()
-        }
-        osd = OSD()
+        sidebar.onPower = { [weak sessionMenu] in sessionMenu?.toggle() }
+        LauncherActions.openSession = { [weak sessionMenu] in sessionMenu?.open() }
+        if settings.settings.features.clipboardHistory { ClipboardHistory.shared.start() }
+        let osd = OSD(settings: settings)
+        self.osd = osd
+        osdExtras = OSDExtras(osd: osd)
         desktopClock = DesktopClock(settings: settings)
-        let dashboard = Dashboard(settings: settings, editor: dashboardEditor, media: media)
+        let dashboardEditor = DashboardEditor(store: settings)
+        let shellEditor = ShellEditor(store: settings, dashboard: dashboardEditor)
+        self.shellEditor = shellEditor
+        BarEdit.endDashboard = { [weak shellEditor] in shellEditor?.done() }
+        let media = MediaModel()
+        self.media = media
+        let lyrics = LyricsModel(media: media, settings: settings)
+        media.lyrics = lyrics
+        self.lyrics = lyrics
+        desktopLyrics = DesktopLyrics(model: lyrics, settings: settings)
+        let dashboard = Dashboard(settings: settings, editor: dashboardEditor, media: media, recorder: sidebar.perfRecorder)
         self.dashboard = dashboard
-        // The global edit mode starts on the page the dashboard shows right
-        // now (or showed last); before the first opening `nil` - then
-        // `ShellEditor.begin` takes the first page.
         shellEditor.dashboardStartPageID = { [weak dashboard] in dashboard?.currentPageID }
+        let editModeWindows = EditModeWindows(editor: shellEditor)
+        self.editModeWindows = editModeWindows
+        editModeWindows.dashboardFrame = { [weak dashboard] in dashboard?.openFrame }
+        LauncherActions.editDashboard = { [weak self] in self?.beginEditing() }
         sidebar.onDashboard = { [weak dashboard] in dashboard?.toggle() }
         sidebar.onDashboardTab = { [weak dashboard] tab in dashboard?.show(tab: tab) }
         hotKeys.setHandler(.dashboard) { [weak dashboard] in dashboard?.toggle() }
-        // Weather without a place: the note in the dashboard starts the
-        // edit mode, where the weather widget's popover holds its places.
+        // Wetter ohne Ort: der Hinweis im Dashboard oeffnet Nexus direkt bei
+        // Wetter (Nexus > Dashboard).
         dashboard.onSetLocation { [weak self] in self?.beginEditing() }
-        let utilities = UtilitiesPanel(settings: settings, editor: shellEditor)
+        let utilities = UtilitiesPanel(settings: settings)
         self.utilities = utilities
-        let editModeWindows = EditModeWindows(editor: shellEditor)
-        self.editModeWindows = editModeWindows
-        editModeWindows.utilitiesFrame = { [weak utilities] in utilities?.openFrame }
-        editModeWindows.dashboardFrame = { [weak dashboard] in dashboard?.openFrame }
+        QAEdit.shared.setPanel = { [weak utilities] on in utilities?.setEditing(on) }
         sidebar.onUtilities = { [weak utilities] in utilities?.toggle() }
-        // Caelestia: the settings button of the utilities opens Nexus - the
-        // menu, since 0.2.
-        utilities.onOpenSettings = { [weak self] in self?.nexusMenu?.open() }
+        StatusPopoutSound.model = utilities.model
+        // Caelestia: der Einstellungs-Knopf der Utilities oeffnet Nexus.
+        utilities.onOpenSettings = { [weak nexus] in nexus?.show() }
         hotKeys.setHandler(.utilities) { [weak utilities] in utilities?.toggle() }
-        shortcutsWindow = ShortcutsWindow(settings: settings, hotKeys: hotKeys)
-        // The menu bar item calls the same parts the bar buttons call.
-        let nexusMenu = NexusMenu(settings: settings, themes: themes, actions: NexusMenu.Actions(
-            editInterface: { [weak self] in self?.beginEditing() },
-            shortcuts: { [weak self] in self?.shortcutsWindow?.show() },
-            isEditing: { [weak shellEditor] in shellEditor?.isEditing ?? false }
-        ), updates: updates, autostart: autostart) { [weak self] title, message in
-            self?.toaster?.toast(title: title, message: message, kind: .error)
-        }
-        self.nexusMenu = nexusMenu
-        // ApolloShell's own item among the mirrored status items.
-        sidebar.onNexus = { [weak nexusMenu] in nexusMenu?.open() }
-        sidebar.nexusItemFrame = { [weak nexusMenu] in nexusMenu?.mirrorFrame }
-        // `>` Settings in the launcher, and its failures as toasts.
-        controller.onOpenSettings = { [weak nexusMenu] in nexusMenu?.open() }
-        controller.onReport = { [weak self] title, message in
-            self?.toaster?.toast(title: title, message: message, kind: .error)
-        }
-        // The Nexus shortcut opens the menu. While editing it does nothing,
-        // like the openers in the menu stay greyed out then.
-        hotKeys.setHandler(.nexus) { [weak nexusMenu, weak shellEditor] in
-            guard shellEditor?.isEditing != true else { return }
-            nexusMenu?.open()
-        }
-        // All handlers set: register now (and match up again on every
-        // change to the shortcuts).
+        // Alle Handler gesetzt: jetzt registrieren (und bei Aenderungen in
+        // Nexus neu abgleichen).
         hotKeys.start()
-        // Toasts: charger, battery warning levels, audio devices. None on
-        // the start - only changes after it.
+        // Kurzmeldungen: Ladegeraet, Akku-Warnstufen, Audiogeraete. Beim
+        // Start keine - erst Aenderungen danach.
         let toaster = Toaster()
         self.toaster = toaster
-        // The color picker of the utilities reports "Color Copied".
+        // Farbpipette der Utilities meldet "Color Copied".
         utilities.onToast = { [weak toaster] content in toaster?.toast(content) }
-        let toastWindow = ToastWindow(toaster: toaster, utilitiesHeight: utilities.height)
-        self.toastWindow = toastWindow
-        utilities.onVisibilityChange = { [weak toastWindow] open in toastWindow?.utilitiesChanged(open: open) }
-        // Cards or rows changed (Nexus before 0.2, or live while editing,
-        // task 5): the stack goes on sitting exactly above the panel, and
-        // the toolbar of the edit mode goes on getting out of the panel's
-        // way.
-        utilities.onHeightChange = { [weak toastWindow, weak editModeWindows] height in
-            toastWindow?.utilitiesHeight = height
-            editModeWindows?.utilitiesHeightChanged()
-        }
-        // The timer rings with every panel closed: a toast and Apple's "Glass".
         ShellTimer.shared.onFinish = { [weak toaster] finished in
             let title: String = switch (finished.mode, finished.phase) {
             case (.pomodoro, .focus): String(localized: "Time for a Break")
             case (.pomodoro, _): String(localized: "Break Is Over")
             default: String(localized: "Timer Done")
             }
-            toaster?.toast(title: title, message: ShellTimerState.text(finished.target ?? 0, countingDown: false),
-                           symbol: "timer", kind: .info)
-            NSSound(named: "Glass")?.play()
+            toaster?.toast(title: title, message: ShellTimerState.text(finished.target ?? 0, countingDown: false), symbol: "timer")
+            ShellSound.play("timer")
         }
+        let toastWindow = ToastWindow(toaster: toaster, utilitiesHeight: utilities.height)
+        self.toastWindow = toastWindow
+        utilities.onVisibilityChange = { [weak toastWindow] open in toastWindow?.utilitiesChanged(open: open) }
+        // Karten oder Reihen in Nexus geaendert: der Stapel sitzt weiter
+        // genau ueber dem Panel.
+        utilities.onHeightChange = { [weak toastWindow] height in toastWindow?.utilitiesHeight = height }
         powerToasts = ToastPowerMonitor(toaster: toaster, settings: settings)
         audioToasts = ToastAudioMonitor(toaster: toaster, settings: settings)
+        systemToasts = SystemToastMonitor(toaster: toaster, settings: settings)
 
-        // A fresh installation: the introduction explains the permissions and
-        // then asks by itself - so the window watch does not ask on top.
-        let showOnboarding = OnboardingRule.shouldShow(settings.settings, launcherOnly: false)
-        // Keeps windows out of the strip of the bar. Without the
-        // accessibility permission it does nothing.
-        let windowGuard = WindowGuard(askForAccess: !showOnboarding)
-        // Hides the bar on screens with a full-screen app.
+        // Haelt Fenster aus dem Streifen der Leiste. Ohne
+        // Bedienungshilfen-Freigabe tut sie nichts.
+        let windowGuard = WindowGuard(askForAccess: !fresh)
+        // Blendet die Leiste auf Bildschirmen mit Vollbild-App aus.
         fullscreenMonitor = FullscreenMonitor {
-            [weak sidebar, weak toaster, weak dashboard, weak utilities] fullscreenScreens in
-            // Only the bar of the screen that is in full screen steps aside.
-            sidebar?.setFullscreenScreens(fullscreenScreens)
-            // The edge windows no longer open on the full-screen screen, on
-            // the others they do. The toasts know no screen: they stay off as
-            // soon as something is full screen anywhere.
+            [weak self, weak sidebar, weak toaster, weak dashboard, weak utilities] fullscreenScreens in
+            // Nur die Leiste des Bildschirms tritt ab, auf dem Vollbild ist.
+            self?.fullscreenScreens = fullscreenScreens
+            sidebar?.setFullscreenScreens(ShellFlags.features.hideBarInFullscreen ? fullscreenScreens : [])
+            // Kantenfenster klappen auf dem Vollbild-Bildschirm nicht mehr
+            // auf, auf den anderen schon. Die Kurzmeldungen kennen keinen
+            // Bildschirm: sie bleiben aus, sobald irgendwo Vollbild ist.
             dashboard?.setFullscreen(fullscreenScreens)
             utilities?.setFullscreen(fullscreenScreens)
             toaster?.setHiddenForFullscreen(!fullscreenScreens.isEmpty)
         }
         self.windowGuard = windowGuard
-        // While the TWM tiles, it keeps the bars' room free itself.
-        twm?.onRunningChange = { [weak windowGuard] running in windowGuard?.setSuspended(running) }
-        // The watch keeps free what the bars cover on every screen - and
-        // learns of every change to that (a screen added, removed, a setting
-        // in Nexus changed, the menu bar switched on, or a new width out of
-        // the theme).
-        windowGuard.setReserved(sidebar.reserved)
-        twm?.setReserved(sidebar.reserved)
-        sidebar.onReservedChange = { [weak windowGuard, weak twm] reserved in
-            windowGuard?.setReserved(reserved)
-            twm?.setReserved(reserved)
+        // Die Wache haelt den Streifen auf jedem Bildschirm frei, der eine
+        // Leiste hat - und erfaehrt jede Aenderung daran (Bildschirm dazu,
+        // weg, die Einstellung in Nexus geaendert oder eine neue Breite aus
+        // dem Theme).
+        let bar = { [settings] in settings.settings.bar }
+        windowGuard.setBarScreens(Set(sidebar.screens.map(\.key)), barWidth: Sidebar.width,
+                                  side: bar().side, overMenuBar: bar().overMenuBar,
+                                  enabled: bar().keepWindowsClear)
+        let twm = TWMController(settings: settings)
+        self.twm = twm
+        twm.setReserved(sidebar.reserved)
+        twm.onRunningChange = { [weak windowGuard] on in windowGuard?.setSuspended(on) }
+        sidebar.onScreensChange = { [weak windowGuard, weak sidebar, weak twm] screens in
+            if let sidebar { twm?.setReserved(sidebar.reserved) }
+            windowGuard?.setBarScreens(Set(screens.map(\.key)), barWidth: Sidebar.width,
+                                       side: bar().side, overMenuBar: bar().overMenuBar,
+                                  enabled: bar().keepWindowsClear)
         }
 
-        let onboarding = Onboarding(settings: settings, hotKeys: hotKeys, autostart: autostart, permissions: permissions)
-        self.onboarding = onboarding
-        nexusMenu.actions.introduction = { [weak onboarding] in onboarding?.show() }
-        if showOnboarding { onboarding.show() }
+        nexus.onShowOnboarding = { [weak onboarding] in onboarding?.show() }
+        if fresh { sidebar.arrive() }
 
         // Abgestuerzt seit dem letzten Mal? Nicht zusammen mit der
         // Einfuehrung - zwei Fenster auf einmal waeren zu viel.
         let crashReporter = CrashReporter(settings: settings)
         self.crashReporter = crashReporter
-        if !showOnboarding { crashReporter.checkAfterLaunch() }
+        if !fresh { crashReporter.checkAfterLaunch() }
     }
 
-    /// ApolloShell opened a second time: the menu bar item comes back if it
-    /// was hidden, and its menu opens - the way in for whoever has neither
-    /// the item nor a shortcut. In launcher-only mode (no menu) the launcher.
+    private func featuresChanged(_ f: ShellSettings.Features) {
+        commandCenter?.setVisible(f.menuBarIcon)
+        sidebar?.setFullscreenScreens(f.hideBarInFullscreen ? fullscreenScreens : [])
+        guard sidebar != nil else { return }
+        if f.clipboardHistory {
+            ClipboardHistory.shared.start()
+        } else {
+            ClipboardHistory.shared.stop()
+            WidgetClipboard.shared.clear()
+        }
+    }
+
+    /// ApolloShell ein zweites Mal geoeffnet: Nexus zeigen, im
+    /// Nur-Launcher-Modus (kein Nexus) den Launcher.
     private func showAfterSecondLaunch() {
-        if let nexusMenu {
-            nexusMenu.reveal()
-            nexusMenu.open()
+        if let commandCenter {
+            commandCenter.popUpUnderPointer()
+        } else if let nexus {
+            nexus.show()
         } else {
             controller?.toggle()
         }
     }
 
-    /// "Edit Interface" from the menu, and "Set Location" in a dashboard
-    /// weather without a place: the global edit mode on the screen under
-    /// the pointer.
-    private func beginEditing() {
-        guard let shellEditor, let screen = ShellScreens.underPointer()?.screen ?? NSScreen.main else { return }
-        shellEditor.begin(screen: screen)
+    func prepareUninstall() {
+        SystemInputIndicator.setHidden(false)
+        appleDockHiding?.terminate()
+        appleDockHiding = nil
+        twm?.terminate()
+        twm = nil
+        CustomBlockModel.shared.stop()
+        controller?.close()
+        dashboard?.shutdown()
+        media?.shutdown()
+        utilities?.shutdown()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        // The Dock first: it is quick, and `utilities.shutdown()` may well
-        // wait on an administrator prompt. If launchd cuts the end short,
-        // the Dock is already back.
+        // Das Dock zuerst: geht schnell, und `utilities.shutdown()` wartet
+        // womoeglich auf eine Administrator-Frage. Bricht launchd das Ende
+        // dabei hart ab, ist das Dock schon wieder da.
         appleDockHiding?.terminate()
         twm?.terminate()
-        appleMenuBarHiding?.terminate()
+        CustomBlockModel.shared.stop()
         controller?.close()
         dashboard?.shutdown()
         utilities?.shutdown()
     }
 
-    /// Ignores the default SIGTERM (which would otherwise end the process
-    /// right away, without `applicationWillTerminate`) and hands over to
-    /// `NSApp.terminate(nil)` on the main thread instead - the normal, clean
-    /// way a Quit from the menu takes too.
+    /// Ignoriert das Standard-SIGTERM (sonst beendet es den Prozess sofort,
+    /// ohne `applicationWillTerminate`) und leitet stattdessen auf dem
+    /// Hauptthread an `NSApp.terminate(nil)` weiter - der normale, saubere
+    /// Weg, ueber den auch ein Quit aus dem Menue laeuft.
     private func installSigtermHandling() {
         signal(SIGTERM, SIG_IGN)
         // Nicht auf `.main`: waehrend eines modalen Dialogs (z. B. der
@@ -343,9 +345,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // auch im Modal-Modus auf den Main-Runloop (gemessen 22.09. in der VM).
         let source = DispatchSource.makeSignalSource(signal: SIGTERM,
                                                      queue: DispatchQueue(label: AppIdentity.scoped("sigterm")))
-        // `@Sendable`: formed in this main-actor method, the closure would
-        // otherwise inherit the main actor, and Swift 6 checks that at run
-        // time - on the signal queue that check crashed every SIGTERM.
+        // `@Sendable`: in dieser Main-Actor-Methode gebildet, erbte die
+        // Closure sonst den Main-Actor, und Swift 6 prueft das zur Laufzeit -
+        // auf dem Signal-Queue stuerzte jedes SIGTERM an dieser Pruefung ab.
         source.setEventHandler { @Sendable in
             RunLoop.main.perform(inModes: [.common, .modalPanel]) {
                 MainActor.assumeIsolated {
@@ -363,5 +365,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         source.resume()
         sigterm = source
+    }
+
+    func beginEditing() {
+        guard let shellEditor, let screen = ShellScreens.underPointer()?.screen ?? NSScreen.main else { return }
+        nexus?.close()
+        shellEditor.begin(screen: screen)
     }
 }

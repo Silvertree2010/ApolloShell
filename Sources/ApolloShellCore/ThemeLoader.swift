@@ -1,21 +1,21 @@
 import Foundation
 
-/// Upper limits when reading a theme. None of them is taste: each one
-/// keeps a file from eating up the memory, the display or the time of the
-/// shell.
+/// Obergrenzen beim Lesen eines Themes. Keine davon ist Geschmack: jede
+/// verhindert, dass eine Datei den Speicher, die Anzeige oder die Zeit der
+/// Shell auffrisst.
 public struct ThemeLimits: Equatable, Hashable, Sendable {
-    /// The largest .css file. Above that it is not even read.
+    /// Groesste .css-Datei. Darueber wird gar nicht erst gelesen.
     public var maxStyleSheetBytes: Int
-    /// The largest image out of a theme folder.
+    /// Groesstes Bild aus einem Theme-Ordner.
     public var maxAssetBytes: Int
-    /// A theme cannot have more `--x: y;` lines than this.
+    /// Mehr Zeilen `--x: y;` kann ein Theme nicht haben.
     public var maxDeclarations: Int
-    /// No more notices than this are collected (random bytes would otherwise
-    /// give any number of them).
+    /// Mehr Hinweise werden nicht gesammelt (Zufallsbytes ergeben sonst
+    /// beliebig viele).
     public var maxIssues: Int
-    /// The longest text in a token.
+    /// Laengster Text in einem Token.
     public var maxTextLength: Int
-    /// Which file extensions an image may have - in lower case.
+    /// Welche Dateiendungen ein Bild haben darf - klein geschrieben.
     public var imageExtensions: Set<String>
 
     public init(maxStyleSheetBytes: Int = 512 * 1024,
@@ -36,12 +36,12 @@ public struct ThemeLimits: Equatable, Hashable, Sendable {
     public static let standard = ThemeLimits()
 }
 
-/// Decides whether a theme may use a file, and hands it back
-/// checked.
+/// Entscheidet, ob ein Theme eine Datei benutzen darf, und gibt sie geprueft
+/// zurueck.
 ///
-/// This is the security boundary of the whole format: a theme off the net is
-/// someone else's code in text form, and the only way out would be a path.
-/// Hence here and only here.
+/// Das ist die Sicherheitsgrenze des ganzen Formats: ein Theme aus dem Netz
+/// ist fremder Code in Textform, und der einzige Weg nach draussen waere ein
+/// Pfad. Deshalb hier und nur hier.
 public typealias ThemeAssetOutcome = Result<URL, ThemeAssetRejection>
 
 public struct ThemeAssetResolver: Sendable {
@@ -55,27 +55,27 @@ public struct ThemeAssetResolver: Sendable {
         body(reference)
     }
 
-    /// A theme that consists of a single .css file has no folder of its own -
-    /// so no images either. Otherwise it could rummage through the folder of
-    /// all themes.
+    /// Ein Theme, das aus einer einzelnen .css-Datei besteht, hat keinen
+    /// eigenen Ordner - also auch keine Bilder. Sonst duerfte es im Ordner
+    /// aller Themes stoebern.
     public static let none = ThemeAssetResolver { _ in .failure(.needsThemeFolder) }
 
-    /// Files out of exactly this folder, nothing else.
+    /// Dateien aus genau diesem Ordner, sonst nichts.
     ///
-    /// The checks run in this order, and every single step may be enough
-    /// on its own: resolve the percent signs first (otherwise `%2e%2e`
-    /// smuggles a `..` past the check), then no scheme, no absolute path,
-    /// no `..`, an allowed extension, and after that resolve the links and
-    /// compare the real path with the folder. Only then is the size
-    /// measured.
+    /// Geprueft wird in dieser Reihenfolge, und jede Stufe darf allein
+    /// genuegen: Prozentzeichen zuerst aufloesen (sonst schmuggelt `%2e%2e`
+    /// ein `..` an der Pruefung vorbei), kein Schema, kein absoluter Pfad,
+    /// kein `..`, erlaubte Endung, danach Verknuepfungen aufloesen und den
+    /// tatsaechlichen Pfad mit dem Ordner vergleichen. Erst dann wird die
+    /// Groesse gemessen.
     public static func folder(_ folder: URL, limits: ThemeLimits = .standard) -> ThemeAssetResolver {
         let root = folder.resolvingSymlinksInPath().standardizedFileURL
         return ThemeAssetResolver { reference in
             var path = reference.trimmedText
             if path.contains("%") { path = path.removingPercentEncoding ?? path }
             guard !path.isEmpty else { return .failure(.missing) }
-            // `:` practically does not exist in macOS file names, but it
-            // always does in `http:` and `data:`.
+            // `:` gibt es in macOS-Dateinamen praktisch nicht, in `http:` und
+            // `data:` aber immer.
             guard !path.contains(":") else { return .failure(.notALocalPath) }
             guard !path.hasPrefix("/"), !path.hasPrefix("~"), !path.hasPrefix("\\") else {
                 return .failure(.escapesFolder)
@@ -91,8 +91,8 @@ public struct ThemeAssetResolver: Sendable {
             var candidate = root
             for component in components { candidate.appendPathComponent(component) }
             let resolved = candidate.resolvingSymlinksInPath().standardizedFileURL
-            // After resolving: does the file really lie in the folder? A link
-            // pointing outside falls through exactly here.
+            // Nach dem Aufloesen: liegt die Datei wirklich im Ordner? Eine
+            // Verknuepfung nach draussen faellt genau hier durch.
             guard resolved.path.hasPrefix(root.path + "/") else { return .failure(.outsideThemeFolder) }
             guard let attributes = try? FileManager.default.attributesOfItem(atPath: resolved.path),
                   (attributes[.type] as? FileAttributeType) == .typeRegular else {
@@ -107,17 +107,17 @@ public struct ThemeAssetResolver: Sendable {
     }
 }
 
-/// Reads themes off the disk. Never throws, never crashes, always hands back
-/// a usable theme - the defaults with a notice if need be.
+/// Liest Themes von der Platte. Wirft nie, stuerzt nie ab, gibt immer ein
+/// benutzbares Theme zurueck - notfalls die Vorgaben mit einem Hinweis.
 ///
-/// A theme is either
-/// - a single file `Name.css` (identifier: `Name`) or
-/// - a folder `Name/` with `theme.css` in it (identifier: `Name`), and then
-///   images may lie next to it.
+/// Ein Theme ist entweder
+/// - eine einzelne Datei `Name.css` (Kennung: `Name`) oder
+/// - ein Ordner `Name/` mit `theme.css` darin (Kennung: `Name`), dann duerfen
+///   Bilder daneben liegen.
 public enum ThemeLoader {
-    /// The file a theme folder has to have.
+    /// Die Datei, die ein Theme-Ordner haben muss.
     public static let styleSheetName = "theme.css"
-    /// The folder all themes lie in.
+    /// Der Ordner, in dem alle Themes liegen.
     public static let folderName = "themes"
 
     /// ~/Library/Application Support/ApolloShell/themes
@@ -142,9 +142,9 @@ public enum ThemeLoader {
         }
         let sheet = isDirectory.boolValue ? url.appendingPathComponent(styleSheetName) : url
         let assets = isDirectory.boolValue ? ThemeAssetResolver.folder(url, limits: limits) : .none
-        // Links count (themes out of a dotfiles folder). The theme.css of a
-        // folder has to lie in the folder afterwards though, like its
-        // images.
+        // Verknuepfungen gelten (Themes aus einem Dotfiles-Ordner). Die
+        // theme.css eines Ordners muss danach aber im Ordner liegen, wie
+        // seine Bilder.
         let resolved = sheet.resolvingSymlinksInPath().standardizedFileURL
         if isDirectory.boolValue {
             let root = url.resolvingSymlinksInPath().standardizedFileURL
@@ -160,8 +160,8 @@ public enum ThemeLoader {
         guard size <= limits.maxStyleSheetBytes else {
             return fallback(.styleSheetTooLarge(bytes: size, limit: limits.maxStyleSheetBytes))
         }
-        // Read at most one byte over the limit: if the file grows between
-        // measuring and reading, the limit still holds.
+        // Hoechstens eins ueber der Grenze lesen: waechst die Datei zwischen
+        // Messen und Lesen, bleibt die Grenze trotzdem.
         guard let handle = try? FileHandle(forReadingFrom: resolved),
               let data = try? handle.read(upToCount: limits.maxStyleSheetBytes + 1) ?? Data()
         else {
@@ -175,8 +175,8 @@ public enum ThemeLoader {
         guard let text else {
             return fallback(issue ?? .notText)
         }
-        // Symbols only exist in a theme folder: a single .css has no place
-        // where images could lie.
+        // Symbole gibt es nur in einem Theme-Ordner: eine einzelne .css hat
+        // keinen Platz, an dem Bilder liegen duerften.
         let icons = isDirectory.boolValue ? ThemeIconSet.read(in: url, limits: limits) : (icons: ThemeIconSet.none, issues: [])
         return Theme.make(identifier: identifier,
                           styleSheet: ThemeStyleSheetParser.parse(text, limits: limits),
@@ -185,8 +185,8 @@ public enum ThemeLoader {
                           icons: icons.icons)
     }
 
-    /// All themes of a folder, sorted by identifier. Whatever is no theme is
-    /// passed over silently.
+    /// Alle Themes eines Ordners, nach Kennung sortiert. Was kein Theme ist,
+    /// wird stumm uebergangen.
     public static func themes(in folder: URL,
                               limits: ThemeLimits = .standard,
                               catalog: ThemeTokenCatalog = .standard) -> [Theme] {
@@ -199,7 +199,7 @@ public enum ThemeLoader {
         }
         var result: [Theme] = []
         for entry in sorted {
-            // Through links: a linked folder is one too.
+            // Durch Verknuepfungen hindurch: ein verlinkter Ordner ist auch einer.
             let isDirectory = (try? entry.resolvingSymlinksInPath()
                 .resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
             if isDirectory {
@@ -212,13 +212,13 @@ public enum ThemeLoader {
         return result
     }
 
-    /// Bytes to text. Also hands back what stood out about them.
+    /// Bytes zu Text. Gibt zusaetzlich zurueck, was daran auffiel.
     ///
-    /// UTF-8 is the default. A file with a byte order mark is read as
-    /// UTF-16, null bytes count as "no text at all" (someone has renamed
-    /// an image), and whatever is not valid UTF-8 is read as Latin-1: then
-    /// at least the ASCII lines are right, and the colors still arrive
-    /// where they should.
+    /// UTF-8 ist die Vorgabe. Eine Datei mit Byte-Reihenfolge-Marke wird als
+    /// UTF-16 gelesen, Nullbytes gelten als "gar kein Text" (jemand hat ein
+    /// Bild umbenannt), und was kein gueltiges UTF-8 ist, wird als Latin-1
+    /// gelesen: dann stimmen wenigstens die ASCII-Zeilen, und die Farben
+    /// kommen an.
     public static func decode(_ data: Data) -> (text: String?, issue: ThemeIssue.Kind?) {
         guard !data.isEmpty else { return ("", nil) }
         let bytes = [UInt8](data.prefix(4))

@@ -2,54 +2,65 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleIdentifier</key>
-    <string>io.github.silvertree2010.apolloshell</string>
-    <key>CFBundleName</key>
-    <string>ApolloShell</string>
-    <key>CFBundleExecutable</key>
-    <string>ApolloShell</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0.2.0</string>
-    <key>CFBundleVersion</key>
-    <string>1</string>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleLocalizations</key>
-    <array>
-        <string>en</string>
-    </array>
-    <key>CFBundleIconFile</key>
-    <string>AppIcon</string>
-    <key>NSHumanReadableCopyright</key>
-    <string>© 2026 Silvertree2010 · AGPL-3.0</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>26.0</string>
-    <key>LSUIElement</key>
-    <true/>
-    <!-- The Marketplace sign-in (0.1.4) talks to a local callback. -->
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsLocalNetworking</key>
-        <true/>
-    </dict>
-    <key>NSAppleEventsUsageDescription</key>
-    <string>ApolloShell controls System Events for Log Out, Restart and Shut Down in the session menu.</string>
-    <!-- Self-updating (Sparkle). Only for the DMG build; the Homebrew
-         build turns it off at run time (InstallKind). SUPublicEDKey is
-         written by scripts/make-release-keys.sh; without the key Sparkle
-         refuses every update - the safe direction, but it also means:
-         run it before the first release. -->
-    <key>SUFeedURL</key>
-    <string>https://github.com/Silvertree2010/ApolloShell/releases/latest/download/appcast.xml</string>
-    <key>SUPublicEDKey</key>
-    <string>N9LE2BcmvNGtJRDoTEl83MkLKQUqeeTJ38HUa6CMcUY=</string>
-    <key>SUEnableAutomaticChecks</key>
-    <true/>
-    <key>SUAutomaticallyUpdate</key>
-    <true/>
-    <key>SUScheduledCheckInterval</key>
-    <integer>86400</integer>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleExecutable</key>
+	<string>ApolloShell</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.silvertree2010.apolloshell</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+	</array>
+	<key>CFBundleName</key>
+	<string>ApolloShell</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.3.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ApolloShell uses System Events for Log Out, Restart and Shut Down in the session menu.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>ApolloShell mutes single apps in App Volume. Nothing is recorded.</string>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>ApolloShell switches to a profile you chose while a Focus is on.</string>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Silvertree2010 · AGPL-3.0</string>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/Silvertree2010/ApolloShell/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>N9LE2BcmvNGtJRDoTEl83MkLKQUqeeTJ38HUa6CMcUY=</string>
+	<key>SUScheduledCheckInterval</key>
+	<integer>86400</integer>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>ApolloShell list row</string>
+			<key>UTTypeIdentifier</key>
+			<string>io.github.silvertree2010.apolloshell.reorder</string>
+		</dict>
+	</array>
 </dict>
 </plist>

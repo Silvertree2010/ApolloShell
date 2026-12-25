@@ -3,51 +3,53 @@ import ApolloShellCore
 import QuartzCore
 import SwiftUI
 
-/// Where an edge window sits.
+/// Wo ein Kantenfenster sitzt.
 enum DrawerEdge {
-    /// Top centered, right below the menu bar (Caelestia: Dashboard).
+    /// Oben mittig, direkt unter der Menueleiste (Caelestia: Dashboard).
     case top
-    /// Right, vertically centered (Caelestia: session menu, OSD).
+    /// Rechts, vertikal mittig (Caelestia: Sitzungsmenue, OSD).
     case right
-    /// Bottom-right corner (Caelestia: Utilities).
+    /// Ecke rechts unten (Caelestia: Utilities).
     case bottomRight
-    /// Bottom centered, where Apple's Dock used to sit (Launcher).
+    /// Unten mittig, wo frueher Apples Dock sass (Launcher).
     case bottom
 }
 
-/// How an edge window opens and closes. The content is moved via the
-/// sublayerTransform of the container - Core Animation computes that on the
-/// GPU, unlike an animated setFrame, which has AppKit set the frame bit by
-/// bit on the main thread and re-render the glass every time. On top of
-/// that, the window fades in and out.
+/// Wie ein Kantenfenster auf- und zugeht. Bewegt wird der Inhalt ueber die
+/// sublayerTransform des Containers - das rechnet Core Animation auf der
+/// GPU, anders als ein animiertes setFrame, das AppKit Bild fuer Bild auf
+/// dem Hauptthread setzt und das Glas jedes Mal neu rendern laesst. Dazu
+/// blendet das Fenster ein und aus.
 enum DrawerMotion {
-    /// Caelestia: slides out of the edge by its own size (+5), 500 ms on
-    /// `MotionCurve.spatial` with a slight overshoot, fading in on the same
-    /// curve.
+    /// Caelestia: um die eigene Groesse (+5) aus der Kante gleiten, 500 ms
+    /// auf `MotionCurve.spatial` mit leichtem Ueberschiessen, Einblenden auf
+    /// derselben Kurve.
     case slide
-    /// Launcher: grows out of the center of the bottom edge (a bit smaller
-    /// and lower) and takes the same path back. Springs instead of a fixed
-    /// duration, critically damped like Apple: fast start, soft settle, no
-    /// bounce-back (that belongs to swipe gestures, not a key press). The
-    /// first version (28 pt, translation only) was barely noticeable.
+    /// Launcher: waechst aus der Mitte der Unterkante heraus (etwas kleiner
+    /// und tiefer) und geht denselben Weg zurueck. Federn statt fester Dauer,
+    /// kritisch gedaempft wie bei Apple: schnell los, weich auslaufen, kein
+    /// Nachwippen (das gehoert zu Wisch-Gesten, nicht zu einem Tastendruck).
+    /// Die erste Fassung (28 pt, nur Verschieben) war kaum wahrnehmbar.
     case grow
 
-    /// Closed state of the sublayerTransform.
+    /// Zu-Zustand der sublayerTransform.
     @MainActor
-    func closedTransform(edge: DrawerEdge, size: NSSize, topInset: CGFloat, container: NSView) -> CATransform3D {
+    func closedTransform(edge: DrawerEdge, size: NSSize, topInset: CGFloat, mirrored: Bool,
+                         container: NSView) -> CATransform3D {
         switch self {
         case .slide:
+            if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { return CATransform3DIdentity }
             switch edge {
-            case .top: CATransform3DMakeTranslation(0, size.height + topInset + 5, 0)
-            case .right: CATransform3DMakeTranslation(size.width + 5, 0, 0)
-            case .bottomRight, .bottom: CATransform3DMakeTranslation(0, -(size.height + 5), 0)
+            case .top: return CATransform3DMakeTranslation(0, size.height + topInset + 5, 0)
+            case .right: return CATransform3DMakeTranslation((mirrored ? -1 : 1) * (size.width + 5), 0, 0)
+            case .bottomRight, .bottom: return CATransform3DMakeTranslation(0, -(size.height + 5), 0)
             }
         case .grow:
-            Grow.closedTransform(for: container)
+            return Grow.closedTransform(for: container)
         }
     }
 
-    /// The sublayerTransform motion; `from`/`to` are set by the caller.
+    /// Die Bewegung der sublayerTransform; `from`/`to` setzt der Aufrufer.
     func transformAnimation(opening: Bool) -> CABasicAnimation {
         switch self {
         case .slide:
@@ -60,8 +62,19 @@ enum DrawerMotion {
         }
     }
 
-    /// Duration and curve of the fade in/out. Shorter than the spring while
-    /// growing, so the glass is there right away.
+    @MainActor
+    func corner(opening: Bool) -> Animation {
+        switch self {
+        case .slide: .shellSpatial
+        case .grow:
+            NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                ? .easeOut(duration: opening ? Grow.fadeIn : Grow.fadeOut)
+                : .spring(response: opening ? Grow.openResponse : Grow.closeResponse, dampingFraction: 1)
+        }
+    }
+
+    /// Dauer und Kurve des Ein- bzw. Ausblendens. Beim Wachsen kuerzer als
+    /// die Feder, damit das Glas sofort da ist.
     func fade(opening: Bool) -> (duration: TimeInterval, curve: CAMediaTimingFunction) {
         switch self {
         case .slide: (MotionCurve.spatialDuration, .shellSpatial)
@@ -70,25 +83,25 @@ enum DrawerMotion {
     }
 
     private enum Grow {
-        /// Spring response in seconds (Apple's "response"): how fast the
-        /// target is reached. A bit calmer opening, snappier closing.
+        /// Federantwort in Sekunden (Apples "response"): wie schnell das Ziel
+        /// erreicht wird. Oeffnen etwas ruhiger, Schliessen knapper.
         static let openResponse: CGFloat = 0.42
         static let closeResponse: CGFloat = 0.28
         static let fadeIn: TimeInterval = 0.16
         static let fadeOut: TimeInterval = 0.14
-        /// Closed state: `travel` points lower and scaled down to `closedScale`.
+        /// Zu-Zustand: um `travel` Punkte tiefer und auf `closedScale` verkleinert.
         static let travel: CGFloat = 40
         static let closedScale: CGFloat = 0.92
         static var easeOut: CAMediaTimingFunction { CAMediaTimingFunction(controlPoints: 0.23, 1, 0.32, 1) }
 
-        /// Under "reduce motion", the identity, so only the fade remains.
+        /// Bei "Bewegung reduzieren" die Identitaet, dann bleibt nur die Blende.
         ///
-        /// The sublayerTransform rotates around the layer's anchorPoint.
-        /// Measured offline: for view layers that is (0,0), i.e. bottom
-        /// left, and y points up. So the panel grows out of the Dock
-        /// instead of the corner, the pivot is moved to the center of the
-        /// bottom edge: shift there, scale, shift back, then offset
-        /// downward.
+        /// Die sublayerTransform dreht um den anchorPoint des Layers. Offline
+        /// gemessen: bei View-Layern ist der (0,0), also unten links, und y
+        /// zeigt nach oben. Damit das Panel aus dem Dock waechst statt aus der
+        /// Ecke, wird der Drehpunkt auf die Mitte der Unterkante verlegt:
+        /// dorthin schieben, skalieren, zurueckschieben, dann nach unten
+        /// versetzen.
         @MainActor
         static func closedTransform(for view: NSView) -> CATransform3D {
             if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
@@ -109,8 +122,8 @@ enum DrawerMotion {
             return transform
         }
 
-        /// Critically damped spring from Apple's "response" (mass 1):
-        /// stiffness (2*pi/response)^2, damping 4*pi*zeta/response with zeta = 1.
+        /// Kritisch gedaempfte Feder aus Apples "response" (Masse 1):
+        /// Steifigkeit (2π/response)², Daempfung 4π·ζ/response mit ζ = 1.
         static func spring(response: CGFloat) -> CASpringAnimation {
             let spring = CASpringAnimation(keyPath: "sublayerTransform")
             spring.mass = 1
@@ -123,107 +136,74 @@ enum DrawerMotion {
     }
 }
 
-/// Dimming of the whole screen behind the window; a click on it closes it
-/// (Caelestia: session menu).
+/// Abdunkelung des ganzen Bildschirms hinter dem Fenster; ein Klick darauf
+/// schliesst es (Caelestia: Sitzungsmenue).
 struct DrawerScrim {
-    /// How dark, 0...1.
+    /// Wie dunkel, 0...1.
     let amount: CGFloat
     let duration: TimeInterval
     let curve: CAMediaTimingFunction
 }
 
-/// Glass panel that sticks to a screen edge and comes out of it
-/// (`DrawerMotion`), optionally in front of a dimmed screen (`DrawerScrim`).
-/// Shared building block for Dashboard, Utilities, OSD, session menu and
-/// Launcher.
+/// Glas-Panel, das an einer Bildschirmkante klebt und aus ihr herauskommt
+/// (`DrawerMotion`), auf Wunsch vor abgedunkeltem Bildschirm
+/// (`DrawerScrim`). Gemeinsamer Baustein fuer Dashboard, Utilities, OSD,
+/// Sitzungsmenue und Launcher.
 ///
-/// It opens wherever the pointer is, and the mouse opens it at the edge of
-/// EVERY screen - not just the main screen. As long as it is open, it stays
-/// on its screen, even if the pointer wanders over to another one.
+/// Es geht dort auf, wo der Zeiger steht, und die Maus oeffnet es an der
+/// Kante JEDES Bildschirms - nicht nur am Hauptbildschirm. Solange es offen
+/// ist, bleibt es auf seinem Bildschirm stehen, auch wenn der Zeiger
+/// hinueberwandert.
 ///
-/// The window is larger than what is visible by the corner radius and
-/// therefore overhangs the screen edge(s): that way the glass corners sit
-/// outside the edge, and the panel looks as if it were growing out of it.
-/// The content only occupies the visible part. At the top the glass extends
-/// over the menu bar to the edge; the content starts below the menu bar and
-/// the notch.
+/// Das Fenster ist um den Eckenradius groesser als sichtbar und ragt damit
+/// ueber die Bildschirmkante(n): so liegen die Glasecken an der Kante
+/// ausserhalb, und das Panel wirkt, als wuechse es aus ihr. Der Inhalt liegt
+/// nur im sichtbaren Teil. Oben liegt das Glas ueber der Menueleiste bis an
+/// die Kante; der Inhalt beginnt unter Menueleiste und Notch.
 @MainActor
 final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     let edge: DrawerEdge
     let motion: DrawerMotion
     let scrim: DrawerScrim?
-    /// Visible size (excluding the part that overhangs the edge). Only
-    /// changes via `resize(to:)` (Utilities: cards on/off, more rows).
+    /// Sichtbare Groesse (ohne den Teil, der ueber die Kante ragt). Aendert
+    /// sich nur ueber `resize(to:)` (Utilities: Karten an/aus, mehr Reihen).
     private(set) var size: NSSize
     let cornerRadius: CGFloat
-    /// A click into another app closes it (default). Off for purely
-    /// display-only windows like the OSD.
+    /// Klick in eine andere App schliesst (Standard). Fuer rein anzeigende
+    /// Fenster wie das OSD aus.
     var closesOnResignKey = true
-    /// Accept keyboard input (Esc closes). Off for the OSD, so it never
-    /// takes focus.
+    /// Tastatur annehmen (Esc schliesst). Fuer das OSD aus, damit es nie
+    /// Fokus nimmt.
     let takesKeyboard: Bool
     var onOpen: () -> Void = {}
     var onClose: () -> Void = {}
-    /// Before `applyGeometry`, as soon as the target screen is known - for
-    /// the Dashboard's scale (`Dashboard.prepareForScreen`). Other edge
-    /// windows leave it `nil`.
-    var prepareForScreen: ((NSScreen) -> Void)?
-    /// After the close animation, once the window is gone - not when it
-    /// reopened before that.
+    /// Nach der Schliessbewegung, wenn das Fenster weg ist - nicht, wenn es
+    /// vorher wieder aufging.
     var onHidden: () -> Void = {}
+    var prepareForScreen: ((NSScreen) -> Void)?
+    var openFrame: NSRect? { isOpen ? builtPanel?.frame : nil }
 
-    /// Caelestia: appears when the mouse hits the edge, and goes away when
-    /// it leaves the area (rules in ApolloShellCore/EdgeHover). Top
-    /// (Dashboard) and bottom right (Utilities).
+    /// Caelestia: erscheint, wenn die Maus an die Kante stoesst, und geht,
+    /// wenn sie den Bereich verlaesst (Regeln in ApolloShellCore/EdgeHover).
+    /// Oben (Dashboard) und unten rechts (Utilities).
     var opensOnHover = false {
-        didSet {
-            #if DEBUG
-            // Self-test: no mouse monitoring alongside the real shell.
-            if EditModeSelfTest.invisible { return }
-            #endif
-            updateHoverMonitor()
-        }
+        didSet { updateHoverMonitor() }
     }
-    /// Screens with a fullscreen app on them: there the mouse at the edge
-    /// opens nothing (same as Caelestia). It keeps working on the other
-    /// screens.
+    /// Bildschirme, auf denen eine Vollbild-App steht: dort oeffnet die Maus
+    /// an der Kante nichts (Caelestia ebenso). Auf den uebrigen Bildschirmen
+    /// geht es weiter.
     var suspendedScreens: Set<CGDirectDisplayID> = []
-    /// While editing (Dashboard, Bento pages): keeps the window open no
-    /// matter where the mouse is - hover does not close it, `Esc` does not
-    /// close it, a click into another app (Nexus) does not close it, and
-    /// `toggle()`/`open()`/`close()` from outside have no effect. Unpinning
-    /// closes it on its own, unless the pointer is still in the flyout
-    /// area - then the usual hover behavior takes over from there;
-    /// otherwise the window would stay open indefinitely (`unpin()`).
-    ///
-    /// While `isPinned` is set, additionally (Spec Section 4,
-    /// "window-manager-safe"): `.stationary` instead of `.transient`
-    /// (window managers like AeroSpace/yabai/Amethyst would otherwise tile
-    /// or move a `.transient` window along once it stays open longer than a
-    /// swipe), a non-standard accessibility subrole and excluded from the
-    /// window menu - like `EditModePanel`, but only as long as pinned (an
-    /// unpinned edge window stays `.transient`: a window manager keyboard
-    /// shortcut should still be able to close it). The value applies to
-    /// `builtPanel`, if it is already built, and to any newly built one
-    /// (`makePanel()`).
-    var isPinned = false {
-        didSet {
-            guard isPinned != oldValue else { return }
-            builtPanel?.setPinned(isPinned)
-            guard oldValue, !isPinned else { return }
-            unpin()
-        }
-    }
     private var hoverState = EdgeHoverState.hidden
+    private var dwell = HoverDwell()
     private var hoverMonitor: Any?
-    /// While open: check the mouse position ourselves. The global monitor
-    /// does not see movements over our own windows (panel, bar).
+    /// Solange offen: Mausposition selbst nachsehen. Der globale Monitor
+    /// sieht keine Bewegungen ueber eigenen Fenstern (Panel, Leiste).
     private var hoverTimer: Timer?
 
     private let rootView: Content
-    /// Only built on first open. Not as a `lazy var`: its initializer is
-    /// not recognized as MainActor by Swift 6.3.3 and warns that `Content`'s
-    /// View conformance may not cross over there.
+    /// Erst beim ersten Oeffnen gebaut. Nicht als `lazy var`: deren
+    /// Initialisierer sieht Swift 6.3.3 nicht als MainActor an und warnt,
+    /// dass die View-Konformanz von `Content` dorthin nicht mitdarf.
     private var builtPanel: DrawerPanel?
     private var panel: DrawerPanel {
         if let builtPanel { return builtPanel }
@@ -233,32 +213,30 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
     private let container: NSView
     private var builtScrim: ScrimWindow?
-    /// Glass and the SwiftUI content inside it; `resize(to:)` resets their frames.
-    private var glass: NSGlassEffectView?
     private var hosting: NSView?
-    /// The tinted area under the glass, when a theme applies.
-    private var panelLayer: CAGradientLayer?
+    private let ins = PanelInset()
+    /// Rechte Kante, aber dort steht die Leiste: an den linken Rand
+    /// gespiegelt. Gilt fuer den Bildschirm aus `applyGeometry`.
+    private var mirrored = false
     private(set) var isOpen = false
     private var generation = 0
 
-    /// Which screen the window is currently on, or was last on.
+    /// Auf welchem Bildschirm das Fenster gerade steht bzw. zuletzt stand.
     private(set) var currentScreen: ShellScreen?
 
-    /// Top edge only: strip under the menu bar and camera notch. The glass
-    /// reaches to the screen edge (like Utilities at the bottom right), the
-    /// content only starts below that - in the notch it would be cut off.
+    /// Nur oben: Streifen unter Menueleiste und Kamera-Notch. Das Glas reicht
+    /// bis an die Bildschirmkante (wie Utilities unten rechts), der Inhalt
+    /// beginnt erst darunter - in der Notch waere er abgeschnitten.
     ///
-    /// No longer a fixed value: not every screen has a menu bar, and only
-    /// the built-in one has a notch anyway. It is redetermined for the
-    /// target screen on open (`applyGeometry`).
+    /// Kein fester Wert mehr: nicht jeder Bildschirm hat eine Menueleiste,
+    /// und eine Notch hat ohnehin nur der eingebaute. Beim Oeffnen wird er
+    /// fuer den Zielbildschirm neu bestimmt (`applyGeometry`).
     private var topInset: CGFloat
-    /// How far the window reaches past the edge(s) it grows out of: the
-    /// corner radius hides the glass corners beyond the screen edge. Where
-    /// the menu bar stands, a panel at the top grows out of the bar's lower
-    /// edge instead, and an overhang there would lay glass over the bar - so
-    /// it is 0 there and the corners show, like a card hanging off the bar.
-    /// `width`: at the right edge, `height`: at the top or bottom.
-    private var overhang: NSSize
+    /// Innere Kante der Leiste, wenn sie an derselben Kante steht: dann kommt
+    /// das Fenster aus der Leiste statt aus dem Bildschirmrand. Der Rand
+    /// des Glases an dieser Kante wird abgeschnitten (`masksToBounds`), so
+    /// ist es dort gerade und gleitet unter der Leiste hervor.
+    private var attach: CGFloat?
 
     init(edge: DrawerEdge, size: NSSize, cornerRadius: CGFloat, takesKeyboard: Bool = true,
          motion: DrawerMotion = .slide, scrim: DrawerScrim? = nil, rootView: Content) {
@@ -269,190 +247,104 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         self.cornerRadius = cornerRadius
         self.takesKeyboard = takesKeyboard
         self.rootView = rootView
-        let attachment = Self.attachment(for: edge, on: NSScreen.screens.first, radius: cornerRadius)
-        topInset = attachment.topInset
-        overhang = attachment.overhang
+        topInset = edge == .top ? Self.menuBarInset(NSScreen.screens.first) : 0
         container = NSView(frame: NSRect(
             origin: .zero,
-            size: Self.windowSize(for: edge, size: size, overhang: overhang, topInset: topInset)
+            size: Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: topInset, attached: false)
         ))
         super.init()
         observeScreenChanges()
     }
 
-    /// Tints the edge window's glass according to the theme: panel color as
-    /// tint, panel radius as corner. Without a theme everything stays as it
-    /// was. Set when building and on every open, so a theme change reaches
-    /// it by the next open at the latest.
-    /// Tints the edge window per the theme (see `ThemedGlass`).
-    private func applyTheme() {
-        panelLayer = ThemedGlass.apply(to: glass, fallbackRadius: cornerRadius, previous: panelLayer)
+    private func layoutHosting() {
+        var b = container.bounds
+        if attach != nil {
+            switch edge {
+            case .top: b.size.height += cornerRadius
+            case .bottom, .bottomRight: b.origin.y -= cornerRadius; b.size.height += cornerRadius
+            case .right: break
+            }
+        }
+        container.wantsLayer = true
+        container.layer?.masksToBounds = attach != nil
+        let v = visibleRectInWindow
+        hosting?.frame = b
+        if attach != nil, edge != .right {
+            let rightEar = edge != .bottomRight
+            ins.ear = PanelEar(top: edge == .top, left: mirrored ? rightEar : true, right: mirrored ? true : rightEar)
+        } else {
+            ins.ear = nil
+        }
+        ins.e = EdgeInsets(top: b.maxY - v.maxY, leading: v.minX - b.minX,
+                           bottom: v.minY - b.minY, trailing: b.maxX - v.maxX)
     }
 
-    /// Height of the menu bar or the notch, whichever is larger (menu bar
-    /// hidden: then only the notch counts). Screens without a menu bar
-    /// yield 0.
+    /// Steht die Leiste auf `screen` an der Kante dieses Fensters, deren Innenkante.
+    private func attachEdge(on screen: ShellScreen) -> CGFloat? {
+        switch edge {
+        case .top: Sidebar.innerEdge(.top, on: screen.displayID)
+        case .bottom, .bottomRight: Sidebar.innerEdge(.bottom, on: screen.displayID)
+        case .right: nil
+        }
+    }
+
+    /// Hoehe der Menueleiste bzw. der Notch, je nachdem was groesser ist
+    /// (Menueleiste ausgeblendet: dann zaehlt nur die Notch). Bildschirme
+    /// ohne Menueleiste ergeben 0.
     private static func menuBarInset(_ screen: NSScreen?) -> CGFloat {
         guard let screen else { return 0 }
         return max(screen.frame.maxY - screen.visibleFrame.maxY, screen.safeAreaInsets.top)
     }
 
-    /// Where the window meets the edge of `screen`: the strip left under the
-    /// menu bar and the notch (top only), and the overhang per side. With
-    /// the menu bar on, a top panel hangs from it, so only the part of
-    /// Apple's menu bar still below the bar's edge counts - none, as the bar
-    /// is never thinner than the menu bar it covers. Without it: the
-    /// menu-bar inset and the corner radius, as before the menu bar existed.
-    private static func attachment(for edge: DrawerEdge, on screen: NSScreen?,
-                                   radius: CGFloat) -> (topInset: CGFloat, overhang: NSSize) {
-        let bar = screen.map(ScreenRoom.barInset(of:)) ?? 0
-        switch edge {
-        case .top:
-            return (max(menuBarInset(screen) - bar, 0), NSSize(width: 0, height: bar > 0 ? 0 : radius))
-        case .right:
-            return (0, NSSize(width: radius, height: 0))
-        case .bottomRight:
-            return (0, NSSize(width: radius, height: radius))
-        case .bottom:
-            return (0, NSSize(width: 0, height: radius))
+    var isPinned = false {
+        didSet {
+            guard isPinned != oldValue else { return }
+            builtPanel?.setPinned(isPinned)
+            guard oldValue, !isPinned else { return }
+            unpin()
         }
     }
 
-    /// While editing (`isPinned`), neither the icon nor the keyboard
-    /// shortcut has any effect - the window stays until editing ends.
     func toggle() {
         guard !isPinned else { return }
         isOpen ? close() : open()
     }
 
-    /// The window's frame on the screen while open - for windows that must
-    /// avoid it (toolbar and gallery of edit mode). Includes the overhang
-    /// at the edge; that is enough for avoiding it.
-    var openFrame: NSRect? { isOpen ? builtPanel?.frame : nil }
-    #if DEBUG
-    var debugLevel: Int? { builtPanel?.level.rawValue }
-    /// For the window-manager check of the self-test: the window as it
-    /// stands, built if it does not exist yet.
-    var debugWindow: NSWindow { panel }
-
-    /// Self-test: a drag with the left button straight to this window,
-    /// points in the hosting view from the top left (like SwiftUI's `.global`).
-    func debugDrag(from start: CGPoint, to end: CGPoint, steps: Int = 8) {
-        guard let panel = builtPanel, let hosting else { return }
-        func event(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent? {
-            let location = hosting.convert(NSPoint(x: point.x, y: point.y), to: nil)
-            return NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                                      timestamp: ProcessInfo.processInfo.systemUptime,
-                                      windowNumber: panel.windowNumber, context: nil,
-                                      eventNumber: 0, clickCount: 1, pressure: 1)
-        }
-        if let down = event(.leftMouseDown, start) { panel.sendEvent(down) }
-        for step in 1...steps {
-            let t = CGFloat(step) / CGFloat(steps)
-            let point = CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t)
-            if let drag = event(.leftMouseDragged, point) { panel.sendEvent(drag) }
-        }
-        if let up = event(.leftMouseUp, end) { panel.sendEvent(up) }
+    func open() {
+        guard !isPinned else { return }
+        open(byHover: false)
     }
 
-    var debugWindowHeight: CGFloat { builtPanel?.frame.height ?? 0 }
-
-    /// Self-test: force every view in the window to lay out again, so
-    /// measurement views report their position again after a size change.
-    func debugRelayout() {
-        func mark(_ view: NSView) {
-            view.needsLayout = true
-            view.subviews.forEach(mark)
-        }
-        guard let root = builtPanel?.contentView else { return }
-        mark(root)
-        root.layoutSubtreeIfNeeded()
-    }
-
-    /// Self-test: window and hosting frames for debugging.
-    var debugFrames: String {
-        "Window \(builtPanel?.frame ?? .zero), Host \(hosting?.frame ?? .zero), Host in window \(hosting.map { $0.convert($0.bounds, to: nil) } ?? .zero)"
-    }
-
-    /// Self-test: a click at this point in window coordinates.
-    func debugClick(atWindowPoint location: NSPoint) {
-        guard let panel = builtPanel else { return }
-        if let hosting {
-            // Via the hosting view like in the Dashboard (proven effective there).
-            let host = hosting.convert(location, from: nil)
-            debugClick(at: CGPoint(x: host.x, y: host.y))
-            return
-        }
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            if let e = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                                          timestamp: ProcessInfo.processInfo.systemUptime,
-                                          windowNumber: panel.windowNumber, context: nil,
-                                          eventNumber: 0, clickCount: 1, pressure: 1) {
-                panel.sendEvent(e)
-            }
-        }
-    }
-
-    /// Self-test: a click at this point (hosting view, top left).
-    func debugClick(at point: CGPoint) {
-        guard let panel = builtPanel, let hosting else { return }
-        let location = hosting.convert(NSPoint(x: point.x, y: point.y), to: nil)
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            if let e = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                                          timestamp: ProcessInfo.processInfo.systemUptime,
-                                          windowNumber: panel.windowNumber, context: nil,
-                                          eventNumber: 0, clickCount: 1, pressure: 1) {
-                panel.sendEvent(e)
-            }
-        }
-    }
-
-    /// Self-test: a rectangle in the hosting view (top left) in screen
-    /// coordinates.
-    func debugScreenRect(ofHostRect rect: CGRect) -> NSRect? {
-        guard let panel = builtPanel, let hosting else { return nil }
-        let inWindow = hosting.convert(rect, to: nil)
-        return panel.convertToScreen(inWindow)
-    }
-    #endif
-
-    /// Take keyboard input while open - e.g. for renaming a page in edit
-    /// mode, when another edge window (Control Center) has since become
-    /// the key window. Only for windows that accept keyboard input at all
-    /// (`takesKeyboard`).
     func takeKeyboard() {
         guard isOpen, takesKeyboard else { return }
         panel.makeKey()
     }
 
-    /// Via keyboard shortcut or icon.
-    func open() {
-        guard !isPinned else { return }
-        guard let screen = ShellScreens.underPointer() else { return }
-        open(byHover: false, on: screen)
+    private func unpin() {
+        guard isOpen else { return }
+        guard opensOnHover, let target = currentScreen,
+              let area = hoverArea(on: target, open: true), area.contains(NSEvent.mouseLocation)
+        else {
+            close()
+            return
+        }
+        hoverState = EdgeHoverState(visible: true, shortcutActive: false)
     }
 
-    /// On a specific screen instead of the one under the pointer - for an
-    /// edit session that starts from Nexus (`isPinned`).
-    func open(on screen: NSScreen) {
-        // Via the display identifier; if that finds nothing (screen just
-        // disappeared), then wherever the pointer is - a pinned window that
-        // silently fails to open would leave the edit session without a panel.
-        guard let target = ShellScreens.matching(screen) ?? ShellScreens.underPointer() else { return }
-        open(byHover: false, on: target)
+    /// Per Maus geoeffnet nimmt es keinen Fokus: die App darunter behaelt die
+    /// Tastatur, man faehrt ja nur vorbei.
+    func open(on target: NSScreen) {
+        open(byHover: false, on: ShellScreens.matching(target))
     }
 
-    /// Opened via the mouse, it does not take focus: the app underneath
-    /// keeps the keyboard, since one is only passing by.
-    private func open(byHover: Bool, on screen: ShellScreen) {
-        guard !isOpen else { return }
-        applyTheme()
+    private func open(byHover: Bool, on chosen: ShellScreen? = nil) {
+        guard !isOpen, let screen = chosen ?? ShellScreens.underPointer() else { return }
+        prepareForScreen?(screen.screen)
         isOpen = true
         generation += 1
         afterClose = nil
-        prepareForScreen?(screen.screen)
-        // Before the first access to `panel`: it builds its window from
-        // the container's size, and that depends on the screen.
+        // Vor dem ersten Zugriff auf `panel`: der baut sein Fenster aus der
+        // Groesse des Containers, und die haengt am Bildschirm.
         applyGeometry(on: screen)
         if byHover {
             hoverState = EdgeHoverState(visible: true, shortcutActive: false)
@@ -462,6 +354,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         }
         startHoverTimer()
         onOpen()
+        publishJoin()
 
         panel.setFrame(windowFrame(on: screen), display: false)
         if !panel.isVisible {
@@ -501,6 +394,7 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         hoverTimer?.invalidate()
         hoverTimer = nil
         onClose()
+        publishJoin()
 
         setSlide(closed: true, animated: true)
         if let scrim, let scrimWindow = builtScrim {
@@ -528,15 +422,15 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         })
     }
 
-    /// Close and only run `then` once the panel is completely off screen.
-    /// For actions that would otherwise collide with the panel: while it is
-    /// the key window, posted keys (Control-Command-Q) end up with us
-    /// instead of the app in front, and the eyedropper or a screenshot
-    /// would see the half-faded glass. If it opens again before that,
-    /// `then` is dropped - the user changed their mind.
+    /// Schliessen und `then` erst ausfuehren, wenn das Panel ganz vom
+    /// Bildschirm ist. Fuer Aktionen, die sonst mit dem Panel kollidieren:
+    /// Solange es Schluesselfenster ist, landen gepostete Tasten (⌃⌘Q) bei
+    /// uns statt bei der App vorne, und Pipette oder Bildschirmfoto saehen
+    /// das halb ausgeblendete Glas. Geht es vorher wieder auf, entfaellt
+    /// `then` - man hat es sich anders ueberlegt.
     ///
-    /// While fading out, the panel is still clickable. A click during this
-    /// time waits as well, a second one (double click) is dropped
+    /// Waehrend des Ausblendens ist das Panel noch klickbar. Ein Klick in
+    /// dieser Zeit wartet ebenfalls, ein zweiter (Doppelklick) entfaellt
     /// (`DrawerCloseStep`).
     func close(then: @escaping @MainActor () -> Void) {
         let step = DrawerCloseStep(
@@ -559,72 +453,74 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
 
     private var afterClose: (@MainActor () -> Void)?
 
-    // MARK: - Resizing
+    // MARK: - Groesse aendern
 
-    /// Adopt the dimensions for this screen. At the top, the window height
-    /// depends on the menu bar, and that is not the same height on every
-    /// screen (a second screen may have none at all, depending on settings).
+    /// Masse fuer diesen Bildschirm uebernehmen. Oben haengt die Fensterhoehe
+    /// an der Menueleiste, und die ist nicht auf jedem Bildschirm gleich hoch
+    /// (ein zweiter Bildschirm hat je nach Einstellung gar keine).
     private func applyGeometry(on screen: ShellScreen) {
         currentScreen = screen
-        let attachment = Self.attachment(for: edge, on: screen.screen, radius: cornerRadius)
-        let wanted = Self.windowSize(for: edge, size: size, overhang: attachment.overhang, topInset: attachment.topInset)
-        guard attachment.topInset != topInset || attachment.overhang != overhang || container.frame.size != wanted
-        else { return }
-        topInset = attachment.topInset
-        overhang = attachment.overhang
+        let a = attachEdge(on: screen)
+        let inset = edge == .top && a == nil ? Self.menuBarInset(screen.screen) : 0
+        let wanted = Self.windowSize(for: edge, size: size, radius: cornerRadius, topInset: inset, attached: a != nil)
+        let m = mirrors(on: screen)
+        guard inset != topInset || container.frame.size != wanted || m != mirrored || a != attach else { return }
+        topInset = inset
+        attach = a
+        mirrored = m
+        ins.m = m
         container.setFrameSize(wanted)
-        // As in `resize(to:)`: set the content area explicitly, not via
-        // autoresizing.
-        if let glass {
-            glass.frame = container.bounds
-            glass.contentView?.frame = glass.bounds
-        }
-        hosting?.frame = visibleRectInWindow
+        layoutHosting()
     }
 
-    /// New visible size, immediately and without animation.
+    /// Neue sichtbare Groesse, sofort und ohne Animation.
     ///
-    /// Why without: while open, the content also changes in the same pass
-    /// (card removed, row added) - it jumps anyway, an animated frame would
-    /// only lag behind it and show too little or too much glass for a few
-    /// frames. Nothing is noticeable while closed: the window is not on
-    /// screen, and `open()` slides it out of the edge with the new size.
+    /// Warum ohne: offen aendert sich im selben Durchgang auch der Inhalt
+    /// (Karte weg, Reihe dazu) - er springt ohnehin, ein gleitender Rahmen
+    /// liefe ihm nur hinterher und zeigte fuer ein paar Bilder zu wenig oder
+    /// zu viel Glas. Zu merkt man nichts: das Fenster ist nicht auf dem
+    /// Bildschirm, und `open()` schiebt es mit der neuen Groesse aus der Kante.
     ///
-    /// The edge holds: at the bottom right the window grows upward, at the
-    /// top downward, at the right in both directions around the center.
+    /// Die Kante haelt: unten rechts waechst das Fenster nach oben, oben
+    /// nach unten, rechts in beide Richtungen um die Mitte.
     func resize(to newSize: NSSize) {
         guard newSize != size else { return }
         size = newSize
-        container.setFrameSize(Self.windowSize(for: edge, size: newSize, overhang: overhang, topInset: topInset))
+        container.setFrameSize(Self.windowSize(for: edge, size: newSize, radius: cornerRadius, topInset: topInset,
+                                               attached: attach != nil))
         guard let builtPanel else { return }
         if let screen = currentScreen ?? ShellScreens.underPointer() {
             builtPanel.setFrame(windowFrame(on: screen), display: builtPanel.isVisible)
         }
-        // The glass grows via autoresizing with the container. Its content
-        // area does NOT: with autoresizing it came out distorted in the
-        // visual test (14.09.: 451 -> 162 gave 10, then 852) - so it is set
-        // explicitly to the glass size. The SwiftUI content only occupies
-        // the visible part.
-        if let glass {
-            glass.frame = container.bounds
-            glass.contentView?.frame = glass.bounds
+        layoutHosting()
+        publishJoin()
+    }
+
+    private func publishJoin() {
+        let id = ObjectIdentifier(self)
+        guard isOpen, attach != nil, let s = currentScreen else {
+            Sidebar.join(id, nil, animation: motion.corner(opening: false))
+            return
         }
-        hosting?.frame = visibleRectInWindow
+        let w = windowFrame(on: s)
+        let v = visibleRectInWindow
+        let r = NSRect(x: w.minX + v.minX, y: w.minY + v.minY, width: v.width, height: v.height)
+        Sidebar.join(id, Sidebar.Join(display: s.displayID, rect: r, margin: StatusPopoutLayout.join),
+                     animation: motion.corner(opening: true))
     }
 
-    /// For visual tests and checks: where the window, glass and content
-    /// currently sit. Builds the window but does not show it.
-    func probeGeometry() -> (window: NSRect, container: NSRect, glass: NSRect, content: NSRect, hosting: NSRect) {
+    /// Fuer Bildproben und Pruefungen: wo Fenster, Glas und Inhalt gerade
+    /// liegen. Baut das Fenster, zeigt es aber nicht.
+    func probeGeometry() -> (window: NSRect, container: NSRect, hosting: NSRect, inset: EdgeInsets) {
         _ = panel
-        return (panel.frame, container.frame, glass?.frame ?? .zero, glass?.contentView?.frame ?? .zero,
-                hosting?.frame ?? .zero)
+        return (panel.frame, container.frame, hosting?.frame ?? .zero, ins.e)
     }
 
-    // MARK: - Mouse at the edge
+    // MARK: - Maus an der Kante
 
-    /// Global monitor for mouse movement only: needs no permission (only
-    /// keyboard monitors need accessibility access). The check per movement
-    /// is a rectangle comparison.
+    /// Globaler Monitor nur fuer Mausbewegung: braucht keine Freigabe (nur
+    /// Tastatur-Monitore brauchen die Bedienungshilfen). Die Pruefung pro
+    /// Bewegung ist ein Rechteck-Vergleich.
     private func updateHoverMonitor() {
         if opensOnHover, hoverMonitor == nil {
             hoverMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
@@ -641,68 +537,84 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         hoverTimer = .repeating(every: 0.05, owner: self) { $0.hoverMoved() }
     }
 
-    /// Unpin (editing finished/cancelled): without this the window would
-    /// stay open indefinitely, since `hoverMoved()` checked nothing while
-    /// `isPinned` and `hoverState` has been stale since then. If the
-    /// pointer is still in the flyout area, the usual hover behavior takes
-    /// over from there (stay open until it leaves); otherwise it closes
-    /// right away.
-    private func unpin() {
-        guard isOpen else { return }
-        guard opensOnHover, let target = currentScreen, !suspendedScreens.contains(target.displayID),
-              let area = hoverArea(on: target, open: true), area.contains(NSEvent.mouseLocation)
-        else {
-            close()
-            return
-        }
-        hoverState = EdgeHoverState(visible: true, shortcutActive: false)
-    }
-
     private func hoverMoved() {
         guard opensOnHover else { return }
-        // While editing it stays open on its screen, no matter where the
-        // mouse is.
         if isOpen && isPinned { return }
-        // Open: the screen the window is on - otherwise a pointer wandering
-        // over would immediately close it again. Closed: the one under the
-        // pointer, so the edge of every screen opens it.
+        // Offen: der Bildschirm, auf dem das Fenster steht - sonst risse ein
+        // Zeiger, der hinueberwandert, es sofort wieder zu. Zu: der unter dem
+        // Zeiger, damit die Kante jedes Bildschirms oeffnet.
         let target = isOpen ? currentScreen : ShellScreens.underPointer()
         guard let target, !suspendedScreens.contains(target.displayID),
               let area = hoverArea(on: target, open: isOpen)
-        else { return }
-        let next = hoverState.moved(inArea: area.contains(NSEvent.mouseLocation))
+        else {
+            stopDwell()
+            return
+        }
+        let p = NSEvent.mouseLocation
+        let next = hoverState.moved(inArea: area.contains(p))
         if next.visible && !isOpen {
-            open(byHover: true, on: target)
+            let d = ShellFlags.hoverDelay(attachEdge(on: target) != nil ? AttachedHoverArea.delay : 0)
+            if dwell.step(inArea: true, now: ProcessInfo.processInfo.systemUptime, delay: d) {
+                dwell.reset()
+                open(byHover: true)
+            } else {
+                startHoverTimer()
+            }
         } else if !next.visible && isOpen {
             close()
+        } else if !isOpen, watchArea(on: target)?.contains(p) == true {
+            dwell.reset()
+            hoverState = next
+            startHoverTimer()
         } else {
+            stopDwell()
             hoverState = next
         }
     }
 
+    private func stopDwell() {
+        guard !isOpen, dwell.waiting || hoverTimer != nil else { return }
+        dwell.reset()
+        hoverTimer?.invalidate()
+        hoverTimer = nil
+    }
+
     private func hoverArea(on screen: ShellScreen, open: Bool) -> NSRect? {
-        // The trigger stays at the screen edge, over the menu bar if there
-        // is one (the pointer runs into the edge, not into the bar's lower
-        // side); open, the area reaches across the bar down to the panel.
+        // Aus der Leiste: dort liegen die Knoepfe der Leiste, kein Hover-Rand.
+        if attachEdge(on: screen) != nil {
+            guard ShellFlags.features.attachedHover, let strip = Sidebar.strips[screen.displayID] else { return nil }
+            let span = AttachedHoverArea.span(screen: screen.frame, width: size.width, centered: edge != .bottomRight)
+            return AttachedHoverArea.area(strip: strip, screen: screen.frame, span: span, depth: size.height,
+                                          open: open, corners: MacFeatureWatch.shared.hotCorners)
+        }
         switch edge {
         case .top:
-            let bar = ScreenRoom.barInset(of: screen.screen)
-            let inset = Self.attachment(for: edge, on: screen.screen, radius: cornerRadius).topInset
-            return EdgeHoverArea.top(screen: screen.frame, width: size.width, depth: bar + inset + size.height,
-                                     margin: cornerRadius, open: open)
+            let inset = Self.menuBarInset(screen.screen)
+            let area = EdgeHoverArea.top(screen: screen.frame, width: size.width, depth: inset + size.height,
+                                         margin: cornerRadius, open: open)
+            return open ? area : MacFeatureWatch.shared.hotCorners.trimmed(area, in: screen.frame)
         case .bottomRight:
-            return EdgeHoverArea.bottomRight(screen: screen.frame, width: size.width, height: size.height,
-                                             margin: cornerRadius, open: open)
+            let m = mirrors(on: screen)
+            let hc = MacFeatureWatch.shared.hotCorners
+            let area = EdgeHoverArea.bottomRight(screen: screen.frame, width: size.width, height: size.height,
+                                                 margin: cornerRadius, open: open, corners: m ? hc.mirrored : hc)
+            return m ? BarSide.mirrored(area, in: screen.frame) : area
         case .right, .bottom:
             return nil
         }
     }
 
-    // MARK: - Switching screens
+    private func watchArea(on screen: ShellScreen) -> NSRect? {
+        guard attachEdge(on: screen) != nil, ShellFlags.features.attachedHover,
+              let strip = Sidebar.strips[screen.displayID] else { return nil }
+        return AttachedHoverArea.watch(strip: strip, screen: screen.frame)
+    }
 
-    /// Reconnected or resolution changed: if the open window's screen is
-    /// gone, it closes - otherwise it would sit on a frame that no longer
-    /// exists. If it is still there, it is remeasured.
+    // MARK: - Bildschirme wechseln
+
+    /// Umgesteckt oder anders aufgeloest: ist der Bildschirm des offenen
+    /// Fensters weg, geht es zu - sonst stuende es auf einem Rahmen, den es
+    /// nicht mehr gibt. Ist er noch da, wird neu vermessen.
     private func observeScreenChanges() {
         ShellScreens.onChange { [weak self] in
             guard let self, self.isOpen, let current = self.currentScreen else { return }
@@ -713,68 +625,105 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
             self.applyGeometry(on: same)
             self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
             self.builtScrim?.setFrame(same.frame, display: true)
+            self.publishJoin()
+        }
+        NotificationCenter.default.addObserver(forName: Sidebar.stripsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.isOpen, let current = self.currentScreen,
+                      let same = ShellScreens.current().first(where: { $0.displayID == current.displayID })
+                else { return }
+                self.applyGeometry(on: same)
+                self.builtPanel?.setFrame(self.windowFrame(on: same), display: true)
+                self.publishJoin()
+            }
         }
     }
 
-    // MARK: - Geometry
+    // MARK: - Geometrie
 
-    /// Window = visible + radius at every edge it sticks to (plus the
-    /// menu-bar strip at the top).
-    private static func windowSize(for edge: DrawerEdge, size: NSSize, overhang: NSSize, topInset: CGFloat) -> NSSize {
-        switch edge {
-        case .top: NSSize(width: size.width, height: size.height + topInset + overhang.height)
-        case .right: NSSize(width: size.width + overhang.width, height: size.height)
-        case .bottomRight: NSSize(width: size.width + overhang.width, height: size.height + overhang.height)
-        case .bottom: NSSize(width: size.width, height: size.height + overhang.height)
+    /// Fenster = sichtbar + Radius an jeder Kante, an der es klebt (oben
+    /// zusaetzlich der Menueleisten-Streifen).
+    private static func windowSize(for edge: DrawerEdge, size: NSSize, radius: CGFloat, topInset: CGFloat,
+                                   attached: Bool) -> NSSize {
+        if attached {
+            let j = StatusPopoutLayout.join
+            return edge == .bottomRight ? NSSize(width: size.width + radius + j, height: size.height)
+                : NSSize(width: size.width + 2 * j, height: size.height)
+        }
+        return switch edge {
+        case .top: NSSize(width: size.width, height: size.height + topInset + radius)
+        case .right: NSSize(width: size.width + radius, height: size.height)
+        case .bottomRight: NSSize(width: size.width + radius, height: size.height + radius)
+        case .bottom: NSSize(width: size.width, height: size.height + radius)
         }
     }
 
-    /// Where the visible part sits in the window (AppKit coordinates, y up).
+    /// Steht auf diesem Bildschirm die Leiste rechts, weichen die rechten
+    /// Kantenfenster an den linken Rand aus.
+    private func mirrors(on screen: ShellScreen) -> Bool {
+        (edge == .right || edge == .bottomRight) && Sidebar.rightScreens.contains(screen.displayID)
+    }
+
+    /// Wo der sichtbare Teil im Fenster liegt (AppKit-Koordinaten, y nach oben).
     private var visibleRectInWindow: NSRect {
-        switch edge {
+        let r = unmirroredVisibleRect
+        return mirrored ? BarSide.mirrored(r, in: container.bounds) : r
+    }
+
+    private var unmirroredVisibleRect: NSRect {
+        if attach != nil { return NSRect(origin: NSPoint(x: StatusPopoutLayout.join, y: 0), size: size) }
+        return switch edge {
         case .top: NSRect(x: 0, y: 0, width: size.width, height: size.height)
         case .right: NSRect(x: 0, y: 0, width: size.width, height: size.height)
-        case .bottomRight, .bottom: NSRect(x: 0, y: overhang.height, width: size.width, height: size.height)
+        case .bottomRight, .bottom: NSRect(x: 0, y: cornerRadius, width: size.width, height: size.height)
         }
     }
 
-    /// Against the screen edge - or, at the top where the menu bar stands,
-    /// against the bar's lower edge (`ScreenRoom.barFreeFrame`; the whole
-    /// frame without the menu bar). Centred panels stay centred on the
-    /// screen, under the centre zone of the bar.
     private func windowFrame(on screen: ShellScreen) -> NSRect {
+        let r = unmirroredWindowFrame(on: screen)
+        return mirrors(on: screen) ? BarSide.mirrored(r, in: screen.frame) : r
+    }
+
+    private func unmirroredWindowFrame(on screen: ShellScreen) -> NSRect {
         let frame = screen.frame
-        let room = screen.barFreeFrame
         let windowSize = container.frame.size
+        if let a = attach {
+            let x = (edge == .bottomRight ? frame.maxX - size.width : frame.midX - size.width / 2) - StatusPopoutLayout.join
+            let y = edge == .top ? a - size.height : a
+            return NSRect(x: x, y: y, width: windowSize.width, height: windowSize.height)
+        }
         switch edge {
         case .top:
-            // Glass flush with the top edge (above the menu bar), the
-            // radius strip overhangs the screen. It used to end below the
-            // menu bar - with macOS 26's translucent menu bar that looked
-            // like a floating window with a gap.
-            return NSRect(x: frame.midX - size.width / 2, y: room.maxY - topInset - size.height,
+            // Glas buendig an der Oberkante (ueber der Menueleiste), der
+            // Radius-Streifen ragt ueber den Bildschirm hinaus. Frueher
+            // endete es unter der Menueleiste - mit der durchsichtigen
+            // Menueleiste von macOS 26 sah das aus wie ein schwebendes
+            // Fenster mit Abstand.
+            return NSRect(x: frame.midX - size.width / 2, y: frame.maxY - topInset - size.height,
                           width: windowSize.width, height: windowSize.height)
         case .right:
-            return NSRect(x: room.maxX - size.width, y: room.midY - size.height / 2,
+            return NSRect(x: frame.maxX - size.width, y: frame.midY - size.height / 2,
                           width: windowSize.width, height: windowSize.height)
         case .bottomRight:
-            return NSRect(x: room.maxX - size.width, y: room.minY - overhang.height,
+            return NSRect(x: frame.maxX - size.width, y: frame.minY - cornerRadius,
                           width: windowSize.width, height: windowSize.height)
         case .bottom:
-            // Flush with the bottom edge; the bottom corners overhang.
-            return NSRect(x: frame.midX - size.width / 2, y: room.minY - overhang.height,
+            // Buendig an der Unterkante; die unteren Ecken ragen hinaus.
+            return NSRect(x: frame.midX - size.width / 2, y: frame.minY - cornerRadius,
                           width: windowSize.width, height: windowSize.height)
         }
     }
 
-    // MARK: - Motion
+    // MARK: - Bewegung
 
-    /// Sets the content offset, either animated or immediately. Always
-    /// starts from the visible value, so flipping mid-motion does not jump.
+    /// Setzt die Inhaltsverschiebung, bewegt oder sofort. Startet immer beim
+    /// sichtbaren Wert, damit ein Umdrehen mitten in der Bewegung nicht
+    /// springt.
     private func setSlide(closed: Bool, animated: Bool) {
         guard let layer = container.layer else { return }
         let target = closed
-            ? motion.closedTransform(edge: edge, size: size, topInset: topInset, container: container)
+            ? motion.closedTransform(edge: edge, size: size, topInset: topInset, mirrored: mirrored,
+                                     container: container)
             : CATransform3DIdentity
         let current = layer.presentation()?.sublayerTransform ?? layer.sublayerTransform
 
@@ -793,35 +742,26 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
         layer.add(animation, forKey: "drawer.slide")
     }
 
-    // MARK: - Window
+    // MARK: - Fenster
 
     private func makePanel() -> DrawerPanel {
-        // With dimming, one level above.
+        // Mit Abdunkelung eine Ebene darueber.
         let level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + (scrim == nil ? 0 : 1))
         let panel = DrawerPanel(size: container.frame.size, level: level, takesKeyboard: takesKeyboard)
         panel.delegate = self
-        panel.setPinned(isPinned)
         panel.onEscape = { [weak self] in
             guard let self, !self.isPinned else { return }
             self.close()
         }
+        panel.setPinned(isPinned)
 
-        let glass = NSGlassEffectView(frame: container.bounds)
-        glass.autoresizingMask = [.width, .height]
-        glass.cornerRadius = cornerRadius
-
-        let content = NSView(frame: container.bounds)
-        let hosting = FirstMouseHostingView(rootView: rootView.shellTheme())
+        let hosting = FirstMouseHostingView(rootView: PanelRoot(r: cornerRadius, ins: ins, c: rootView).shellTheme())
         hosting.sizingOptions = []
-        hosting.frame = visibleRectInWindow
-        content.addSubview(hosting)
-        glass.contentView = content
-        self.glass = glass
-        applyTheme()
         self.hosting = hosting
+        layoutHosting()
 
         container.wantsLayer = true
-        container.addSubview(glass)
+        container.addSubview(hosting)
         panel.contentView = container
         return panel
     }
@@ -840,17 +780,13 @@ final class EdgeDrawer<Content: View>: NSObject, NSWindowDelegate {
     }
 }
 
-/// Borderless panel for edge windows. A level above everything, like the
-/// session menu - at the top also above the menu bar, so the glass reaches
-/// to the edge. May overhang the screen border.
+/// Randloses Panel fuer Kantenfenster. Ebene ueber allem wie das
+/// Sitzungsmenue - oben auch ueber der Menueleiste, damit das Glas bis an
+/// die Kante reicht. Darf ueber den Bildschirmrand ragen.
 final class DrawerPanel: ShellPanel {
     var onEscape: () -> Void = {}
 
-    /// Behavior/subrole/window menu outside of editing - what
-    /// `setPinned(false)` restores.
     private static let unpinnedBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle, .fullScreenAuxiliary]
-    /// While `EdgeDrawer.isPinned` (Spec Section 4): like `EditModePanel`,
-    /// but only for that long - see `isPinned`.
     private static let pinnedBehavior: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle]
 
     init(size: NSSize, level: NSWindow.Level, takesKeyboard: Bool) {
@@ -859,30 +795,19 @@ final class DrawerPanel: ShellPanel {
                    takesKeyboard: takesKeyboard, mayLeaveScreen: true)
     }
 
-    override func cancelOperation(_ sender: Any?) {
-        onEscape()
-    }
-
-    /// Task 7 (Spec Section 4, "window-manager-safe"): while editing, a
-    /// window manager should leave the pinned edge window exactly as
-    /// untouched as the edit mode's own windows (`EditModePanel`) -
-    /// `.stationary` instead of `.transient`, a non-standard subrole and
-    /// out of the window menu. Unpinning restores the three previous
-    /// values.
-    /// Unpinned it says `.systemDialog` instead of nothing: that is what
-    /// AppKit hands out for a panel like this anyway (measured on the bar,
-    /// which sets nothing), and a value that is written down is one the
-    /// self-test can read. Both values are non-standard, so yabai and
-    /// Amethyst leave the window alone either way.
     func setPinned(_ pinned: Bool) {
         collectionBehavior = pinned ? Self.pinnedBehavior : Self.unpinnedBehavior
         setAccessibilitySubrole(pinned ? .unknown : .systemDialog)
         isExcludedFromWindowsMenu = pinned
     }
+
+    override func cancelOperation(_ sender: Any?) {
+        onEscape()
+    }
 }
 
-/// Fullscreen dimming behind an edge window (`DrawerScrim`). Sits above the
-/// menu bar and Dock, catches clicks and then closes the window.
+/// Vollbild-Abdunkelung hinter einem Kantenfenster (`DrawerScrim`). Liegt
+/// ueber Menueleiste und Dock, faengt Klicks ab und schliesst dann das Fenster.
 final class ScrimWindow: ShellPanel {
     var onClick: () -> Void = {}
 
@@ -893,7 +818,7 @@ final class ScrimWindow: ShellPanel {
     }
 }
 
-/// Accepts even the very first click, even if the app is not active.
+/// Nimmt schon den ersten Klick an, auch wenn die App nicht aktiv ist.
 private final class ClickView: NSView {
     private let action: () -> Void
 
@@ -902,7 +827,7 @@ private final class ClickView: NSView {
         super.init(frame: .zero)
     }
 
-    required init?(coder: NSCoder) { fatalError("not used") }
+    required init?(coder: NSCoder) { fatalError("nicht benutzt") }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) { action() }

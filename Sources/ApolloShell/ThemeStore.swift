@@ -3,45 +3,48 @@ import ApolloShellCore
 import SwiftUI
 import os
 
-/// Holds the chosen theme and the content of the theme folder.
+/// Haelt das gewaehlte Theme und den Inhalt des Theme-Ordners.
 ///
-/// Reading, checking and clamping is the core's job (`ThemeLoader`, `Theme`);
-/// only which theme applies, what lies in the folder and when it is read
-/// again stands here.
+/// Lesen, Pruefen und Klemmen macht der Kern (`ThemeLoader`, `Theme`); hier
+/// steht nur, welches Theme gilt, was im Ordner liegt und wann neu gelesen
+/// wird.
 ///
-/// Live: the folder is watched. Whoever saves a .css sees the change right
-/// away - that is how one works on a theme without restarting the shell. The
-/// events are gathered briefly (`reloadDelay`), because an editor sets off
-/// several of them when saving.
+/// Live: Der Ordner wird beobachtet. Wer eine .css speichert, sieht die
+/// Aenderung sofort - so arbeitet man an einem Theme, ohne die Shell neu zu
+/// starten. Gesammelt wird kurz (`reloadDelay`), weil ein Editor beim
+/// Speichern mehrere Ereignisse ausloest.
 @MainActor
 @Observable
 final class ThemeStore {
-    /// The chosen theme, fully checked. Without a choice: the defaults.
+    /// Das gewaehlte Theme, fertig geprueft. Ohne Wahl: die Vorgaben.
     private(set) var theme: Theme = .standard
-    /// Everything that lies in the folder - for the list in Nexus.
+    private var base: Theme = .standard
+    var baseTheme: Theme { base }
+    @ObservationIgnored private var appearanceTask: Task<Void, Never>?
+    /// Alles, was im Ordner liegt - fuer die Liste in Nexus.
     private(set) var available: [Theme] = []
 
     let folder: URL
 
-    /// The store of the running app. Views get their style through it
-    /// (`shellTheme()` puts it into the environment at every window root):
-    /// there is exactly one theme for the whole shell, and Observation still
-    /// sees to it that every view which read a value redraws.
-    /// Without an app (image samples, tests) it stays empty, and everything
-    /// looks the way it does without a theme.
+    /// Der Speicher der laufenden App. Ansichten holen ihren Stil hierueber
+    /// (`shellTheme()` legt ihn an jeder Fensterwurzel in die Umgebung): Es gibt
+    /// genau ein Theme fuer die ganze Shell, und Observation sorgt trotzdem
+    /// dafuer, dass jede Ansicht neu zeichnet, die einen Wert gelesen hat.
+    /// Ohne App (Bildproben, Tests) bleibt er leer, und alles sieht aus wie
+    /// ohne Theme.
     private(set) static var shared: ThemeStore?
 
     @ObservationIgnored private let settings: ShellSettingsStore
     @ObservationIgnored private var watcher: DispatchSourceFileSystemObject?
-    /// A second watcher on the file of the chosen theme: the folder only
-    /// reports when something is added or disappears - a change *inside* a
-    /// file only shows on the file itself.
+    /// Zweiter Beobachter auf die Datei des gewaehlten Themes: Der Ordner
+    /// meldet nur, wenn etwas dazukommt oder verschwindet - eine Aenderung
+    /// *in* einer Datei sieht man nur an ihr selbst.
     @ObservationIgnored private var fileWatcher: DispatchSourceFileSystemObject?
     @ObservationIgnored private var reloadWork: DispatchWorkItem?
-    /// Inode of the watched folder, to notice a swap.
+    /// Inode des beobachteten Ordners, zum Erkennen eines Austauschs.
     @ObservationIgnored private var watchedInode: Int?
 
-    /// An editor writes several times when saving; only read afterwards.
+    /// Ein Editor schreibt beim Speichern mehrfach; erst danach lesen.
     private static let reloadDelay: DispatchTimeInterval = .milliseconds(250)
 
     private let log = Logger(category: "themes")
@@ -52,6 +55,16 @@ final class ThemeStore {
         reload()
         watch()
         ThemeStore.shared = self
+        appearanceTask = Task { [weak self, settings] in
+            for await _ in Observations({ settings.settings.appearance }).distinct() {
+                self?.applyOverrides()
+            }
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.a11y += 1 }
+        }
     }
 
     deinit {
@@ -59,52 +72,60 @@ final class ThemeStore {
         fileWatcher?.cancel()
     }
 
-    /// The style for the user interface, in the wanted appearance.
+    /// Der Stil fuer die Oberfläche, im gewuenschten Erscheinungsbild.
+    private(set) var a11y = 0
+
     func style(dark: Bool) -> ShellStyle {
-        ShellStyle(theme: theme, dark: dark)
+        _ = a11y
+        return ShellStyle(theme: theme, dark: dark)
     }
 
-    /// Name of the chosen theme (file or folder name), `nil` = none.
+    /// Name des gewaehlten Themes (Datei- oder Ordnername), `nil` = keins.
     var selection: String? { settings.settings.theme.name }
 
-    /// Chooses a theme or none. Takes hold right away.
+    /// Waehlt ein Theme oder keines. Wirkt sofort.
     func select(_ name: String?) {
         settings.settings.theme.name = name
         reload()
     }
 
-    /// Reads the folder and the chosen theme again.
+    /// Liest den Ordner und das gewaehlte Theme neu.
     func reload() {
-        defer { applyAppearance() }
+        defer { applyOverrides() }
         available = ThemeLoader.themes(in: folder)
         guard let name = settings.settings.theme.name else {
-            theme = .standard
+            base = .standard
             stopWatchingFile()
             return
         }
-        // Only out of the folder: the name in the settings is never a path
-        // (ShellSettings checks that), and it is found in the list, not by
-        // putting a path together.
+        // Nur aus dem Ordner: Der Name aus den Einstellungen ist nie ein Pfad
+        // (ShellSettings prueft das), und gefunden wird er in der Liste, nicht
+        // durch Zusammensetzen eines Pfades.
         guard let found = available.first(where: { $0.identifier == name }) else {
-            log.notice("Theme \(name, privacy: .public) is not in the folder - without a theme")
-            theme = .standard
+            log.notice("Theme \(name, privacy: .public) nicht im Ordner - ohne Theme")
+            base = .standard
             stopWatchingFile()
             return
         }
-        theme = found
+        base = found
         watchSelectedFile()
         if !found.issues.isEmpty {
             log.notice("Theme \(name, privacy: .public): \(found.issues.count) Hinweis(e)")
         }
     }
 
-    /// `--apollo-theme-appearance`: a light or dark theme sets the whole shell
-    /// to it (`NSApp.appearance`), no matter what macOS shows right now.
-    /// Before, the shell did not read the token: around 117 places take the
-    /// system text color (.primary/.secondary), and on a dark Mac that was
-    /// white and unreadable on the light areas of Latte, Dawn or Paper. Glass
-    /// and system colors follow the appearance by themselves. `auto` leaves it
-    /// to the system.
+    /// `--apollo-theme-appearance`: ein helles oder dunkles Theme stellt die
+    /// ganze Shell darauf ein (`NSApp.appearance`), unabhaengig davon, was
+    /// macOS gerade zeigt. Vorher las die Shell das Token nicht: rund 117
+    /// Stellen nehmen die Systemschrift (.primary/.secondary), und auf einem
+    /// dunklen Mac war die auf den hellen Flaechen von Latte, Dawn oder Paper
+    /// weiss und unlesbar. Glas und Systemfarben folgen dem Erscheinungsbild
+    /// von selbst. `auto` laesst es beim System.
+    func applyOverrides() {
+        theme = base.overlaid(settings.settings.appearance)
+        applyAppearance()
+    }
+
     private func applyAppearance() {
         let wanted: NSAppearance? = switch ThemeAppearance(theme: theme) {
         case .light: NSAppearance(named: .aqua)
@@ -113,11 +134,11 @@ final class ThemeStore {
         }
         guard NSApp.appearance?.name != wanted?.name else { return }
         NSApp.appearance = wanted
-        log.notice("Appearance out of the theme: \(wanted?.name.rawValue ?? "System", privacy: .public)")
+        log.notice("Erscheinungsbild aus dem Theme: \(wanted?.name.rawValue ?? "System", privacy: .public)")
     }
 
-    /// Copies a .css or a theme folder into the theme folder and picks it.
-    /// Hands back the name it lies under now.
+    /// Kopiert eine .css oder einen Theme-Ordner in den Theme-Ordner und
+    /// waehlt sie aus. Gibt den Namen zurueck, unter dem sie jetzt liegt.
     @discardableResult
     func importTheme(from source: URL) throws -> String {
         let manager = FileManager.default
@@ -134,7 +155,7 @@ final class ThemeStore {
             throw ThemeImportError.notATheme
         }
 
-        // Do not overwrite: "Midnight 2" when "Midnight" exists already.
+        // Nicht ueberschreiben: "Mitternacht 2", wenn es "Mitternacht" schon gibt.
         let base = isDirectory.boolValue ? source.lastPathComponent : source.deletingPathExtension().lastPathComponent
         let suffix = isDirectory.boolValue ? "" : ".css"
         var name = base + suffix
@@ -149,17 +170,17 @@ final class ThemeStore {
         return name
     }
 
-    /// Shows the theme folder in the Finder; creates it when it is not there yet.
+    /// Zeigt den Theme-Ordner im Finder; legt ihn an, falls es ihn noch nicht gibt.
     func revealFolder() {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         NSWorkspace.shared.activateFileViewerSelecting([folder])
     }
 
-    // MARK: - Watching
+    // MARK: - Beobachten
 
-    /// Does the watcher still point at the same folder? What is compared is
-    /// the inode number: a freshly created folder of the same name is a
-    /// different folder.
+    /// Zeigt der Beobachter noch auf denselben Ordner? Verglichen wird die
+    /// Inode-Nummer: Ein neu angelegter Ordner gleichen Namens ist ein
+    /// anderer Ordner.
     private func rearmIfFolderChanged() {
         let current = (try? FileManager.default.attributesOfItem(atPath: folder.path)[.systemFileNumber] as? Int) ?? nil
         guard current != watchedInode else { return }
@@ -186,8 +207,8 @@ final class ThemeStore {
         watcher = source
     }
 
-    /// Watches the file of the chosen theme. An editor that writes into the
-    /// file instead of replacing it would otherwise set off no event.
+    /// Beobachtet die Datei des gewaehlten Themes. Ein Editor, der in die
+    /// Datei schreibt statt sie zu ersetzen, loest sonst kein Ereignis aus.
     private func watchSelectedFile() {
         stopWatchingFile()
         let manager = FileManager.default
@@ -222,10 +243,10 @@ final class ThemeStore {
         let work = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
                 self?.reload()
-                // If the folder was deleted, renamed or replaced (a syncing
-                // service, a grab in the Finder), the old watcher points into
-                // the void. Then hook it up again, otherwise live reloading
-                // would be quietly dead for the rest of the session.
+                // Wurde der Ordner geloescht, umbenannt oder ersetzt (ein
+                // Abgleichdienst, ein Griff im Finder), zeigt der alte
+                // Beobachter ins Leere. Dann neu anhaengen, sonst waere das
+                // Live-Neuladen fuer den Rest der Sitzung still tot.
                 self?.rearmIfFolderChanged()
             }
         }
@@ -234,7 +255,7 @@ final class ThemeStore {
     }
 }
 
-/// Why an import did not work. Short, and in words that fit on one page.
+/// Warum ein Import nicht ging. Kurz und in Worten, die auf einer Seite stehen können.
 enum ThemeImportError: LocalizedError {
     case notATheme
     case folderWithoutStyleSheet

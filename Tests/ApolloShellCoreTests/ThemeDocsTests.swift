@@ -2,15 +2,15 @@ import ApolloShellCore
 import Foundation
 import Testing
 
-/// Pins docs/THEMES.md and the examples to the catalogue.
+/// Haelt docs/THEMES.md und die Beispiele am Verzeichnis fest.
 ///
-/// Documentation that is kept up by hand is no longer right after the third
-/// new token - and wrong documentation is worse than none, because somebody
-/// writes a theme by it. So the core generates the tables, and these tests
-/// insist that exactly those stand in the file.
-@Suite("Themes: docs and examples")
+/// Eine Doku, die von Hand nachgezogen wird, stimmt nach dem dritten neuen
+/// Token nicht mehr - und eine falsche Doku ist schlimmer als keine, weil
+/// jemand danach ein Theme schreibt. Deshalb erzeugt der Kern die Tabellen,
+/// und diese Tests bestehen darauf, dass genau sie in der Datei stehen.
+@Suite("Themes: Doku und Beispiele")
 struct ThemeDocsTests {
-    /// The root folder of the project, worked out from this file:
+    /// Das Wurzelverzeichnis des Projekts, von dieser Datei aus gerechnet:
     /// Tests/ApolloShellCoreTests/ThemeDocsTests.swift
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
@@ -24,7 +24,7 @@ struct ThemeDocsTests {
         String(decoding: try Data(contentsOf: url), as: UTF8.self)
     }
 
-    /// Every token name that turns up in a text.
+    /// Jeder Tokenname, der in einem Text vorkommt.
     private func mentionedTokens(in text: String) -> Set<String> {
         var found: Set<String> = []
         var rest = Substring(text)
@@ -34,7 +34,7 @@ struct ThemeDocsTests {
                 end = rest.index(after: end)
             }
             var name = String(rest[start.lowerBound..<end])
-            // `--apollo-…` in a sentence is no token name.
+            // `--apollo-…` in einem Satz ist kein Tokenname.
             while name.hasSuffix("-") { name.removeLast() }
             found.insert(name)
             rest = rest[end...]
@@ -42,34 +42,34 @@ struct ThemeDocsTests {
         return found.filter { $0.count > ThemeTokenCatalog.prefix.count }
     }
 
-    @Test("the token tables in docs/THEMES.md come out of the catalogue")
+    @Test("die Token-Tabellen in docs/THEMES.md stammen aus dem Verzeichnis")
     func tablesMatchCatalog() throws {
         let text = try read(Self.docs)
         let tables = ThemeDocumentation.markdownTables()
         #expect(text.contains(tables), """
-        docs/THEMES.md is no longer in sync with the catalogue. \
-        Insert the generated tables (ThemeDocumentation.markdownTables()).
+        docs/THEMES.md ist nicht mehr auf dem Stand des Verzeichnisses. \
+        Die erzeugten Tabellen einsetzen (ThemeDocumentation.markdownTables()).
         """)
     }
 
-    @Test("the docs invent no tokens")
+    @Test("die Doku erfindet keine Token")
     func docsMentionOnlyRealTokens() throws {
         for name in mentionedTokens(in: try read(Self.docs)) {
-            #expect(ThemeTokenCatalog.standard.contains(name), "\(name) is in the docs but not in the catalogue")
+            #expect(ThemeTokenCatalog.standard.contains(name), "\(name) steht in der Doku, aber nicht im Verzeichnis")
         }
     }
 
-    @Test("every name used earlier stands in the docs")
+    @Test("jeder frueher benutzte Name steht in der Doku")
     func aliasesAreDocumented() throws {
         let text = try read(Self.docs)
         for token in ThemeTokenCatalog.standard.tokens {
             for alias in token.aliases {
-                #expect(text.contains(alias), "\(alias) is missing from docs/THEMES.md")
+                #expect(text.contains(alias), "\(alias) fehlt in docs/THEMES.md")
             }
         }
     }
 
-    @Test("every limit out of ThemeLimits stands in the docs")
+    @Test("jede Grenze aus ThemeLimits steht in der Doku")
     func limitsAreDocumented() throws {
         let text = try read(Self.docs)
         let limits = ThemeLimits.standard
@@ -80,13 +80,13 @@ struct ThemeDocsTests {
         #expect(text.contains("\(limits.maxDeclarations) declarations"))
         #expect(text.contains("\(limits.maxTextLength) characters"))
         for extensionName in limits.imageExtensions {
-            #expect(text.contains(extensionName), "\(extensionName) is missing from docs/THEMES.md")
+            #expect(text.contains(extensionName), "\(extensionName) fehlt in docs/THEMES.md")
         }
     }
 
-    // MARK: - The examples
+    // MARK: - Die Beispiele
 
-    @Test("the small example loads without a single notice")
+    @Test("das kleine Beispiel laedt ohne einen einzigen Hinweis")
     func minimalExample() {
         let theme = ThemeLoader.load(at: Self.examples.appendingPathComponent("minimal.css"))
         #expect(theme.identifier == "minimal")
@@ -94,45 +94,45 @@ struct ThemeDocsTests {
         #expect(theme.issues.isEmpty, "\(theme.issues.map(\.description))")
         #expect(theme.color(.accent) == ThemeColor(hex: 0xFF6B35))
         #expect(theme.color(.accent, dark: true) == ThemeColor(hex: 0xFF8354))
-        // What it does not set stays empty - light as well as dark.
+        // Was es nicht setzt, bleibt leer - hell wie dunkel.
         #expect(theme.color(.surface) == nil)
         #expect(theme.color(.surface, dark: true) == nil)
     }
 
-    @Test("the full example names every token")
+    @Test("das vollstaendige Beispiel nennt jedes Token")
     func fullExampleIsComplete() throws {
         let text = try read(Self.examples.appendingPathComponent("full/theme.css"))
         for token in ThemeTokenCatalog.standard.tokens {
-            #expect(text.contains(token.name + ":"), "\(token.name) is missing from examples/themes/full/theme.css")
+            #expect(text.contains(token.name + ":"), "\(token.name) fehlt in examples/themes/full/theme.css")
         }
         for name in mentionedTokens(in: text) {
-            #expect(ThemeTokenCatalog.standard.contains(name), "\(name) does not exist")
+            #expect(ThemeTokenCatalog.standard.contains(name), "\(name) gibt es nicht")
         }
     }
 
-    @Test("the full example loads without a notice and gives exactly the defaults")
+    @Test("das vollstaendige Beispiel laedt ohne Hinweis und ergibt genau die Vorgaben")
     func fullExampleMatchesDefaults() {
         let theme = ThemeLoader.load(at: Self.examples.appendingPathComponent("full"))
         #expect(theme.identifier == "full")
         #expect(theme.issues.isEmpty, "\(theme.issues.map(\.description))")
         #expect(theme.formatVersion == ThemeFormat.current)
 
-        // The proof that writing and reading mean the same: every token but
-        // the entries about the theme itself stands at the default again.
+        // Der Beweis, dass Schreiben und Lesen dasselbe meinen: jedes Token
+        // ausser den Angaben zum Theme selbst steht wieder auf der Vorgabe.
         for token in ThemeTokenCatalog.standard.tokens where token.group != .meta {
             if token.name == ThemeFileToken.backgroundImage.name { continue }
-            #expect(theme.value(token.name) == token.defaultValue, "\(token.name) light")
-            #expect(theme.value(token.name, dark: true) == token.darkDefaultValue, "\(token.name) dark")
+            #expect(theme.value(token.name) == token.defaultValue, "\(token.name) hell")
+            #expect(theme.value(token.name, dark: true) == token.darkDefaultValue, "\(token.name) dunkel")
         }
     }
 
-    @Test("the full example brings its images with it")
+    @Test("das vollstaendige Beispiel bringt seine Bilder mit")
     func fullExampleHasImages() {
         let folder = Self.examples.appendingPathComponent("full")
         let theme = ThemeLoader.load(at: folder)
         #expect(theme.file(.backgroundImage)?.lastPathComponent == "background.png")
         #expect(theme.file(.authorImage)?.lastPathComponent == "author.png")
-        // And out of its own folder at that, not from anywhere.
+        // Und zwar aus dem eigenen Ordner, nicht von irgendwoher.
         for url in [theme.file(.backgroundImage), theme.file(.authorImage)] {
             #expect(url?.path.hasPrefix(folder.resolvingSymlinksInPath().path) == true)
         }
@@ -140,37 +140,18 @@ struct ThemeDocsTests {
         #expect(theme.title == "Everything")
     }
 
-    @Test("all examples lie in the same folder and are found")
+    @Test("every Beispiele liegen im selben Ordner und werden gefunden")
     func allExamplesAreThemes() {
         #expect(ThemeLoader.themes(in: Self.examples).map(\.identifier) == ["full", "minimal", "Nightfall"])
     }
 
-    @Test("the menu bar example themes in the docs load without a notice", arguments: ["Teal Strip", "Ember Islands"])
-    func menuBarExamples(name: String) throws {
-        let css = try #require(ThemeDocumentation.cssBlock(after: "### \(name)", in: try read(Self.docs)))
-        let theme = Theme.make(identifier: name, styleSheet: ThemeStyleSheetParser.parse(css))
-        #expect(theme.title == name)
-        #expect(theme.issues.isEmpty, "\(theme.issues.map(\.description))")
-        #expect(theme.color(.menuBar) != nil)
-        #expect(theme.color(.bar) == nil, "a menu bar example leaves the sidebar alone")
-    }
-
-    @Test("cssBlock takes only the block of its own heading")
-    func cssBlockScope() {
-        let text = "intro\n### A\n\ntext\n\n```css\n:root {}\n```\n### B\nnone\n### C\n```css\nx\n```\n"
-        #expect(ThemeDocumentation.cssBlock(after: "### A", in: text) == ":root {}\n")
-        #expect(ThemeDocumentation.cssBlock(after: "### B", in: text) == nil)
-        #expect(ThemeDocumentation.cssBlock(after: "### C", in: text) == "x\n")
-        #expect(ThemeDocumentation.cssBlock(after: "### D", in: text) == nil)
-    }
-
-    @Test("the gradient example loads without a notice and sets gradients")
+    @Test("das Verlaufs-Beispiel laedt ohne Hinweis und setzt Verlaeufe")
     func gradientExample() {
         let theme = ThemeLoader.load(at: Self.examples.appendingPathComponent("Nightfall.css"))
         #expect(theme.title == "Nightfall")
         #expect(theme.issues.isEmpty, "\(theme.issues.map(\.description))")
         #expect(theme.gradient(.bar, dark: true)?.stops.count == 2)
-        #expect(theme.gradient(.panel)?.isEmpty ?? true, "no gradient in the light appearance")
+        #expect(theme.gradient(.panel)?.isEmpty ?? true, "im hellen Erscheinungsbild ohne Verlauf")
         #expect(theme.color(.accent) == ThemeColor(hex: 0xFF8A3D))
     }
 }

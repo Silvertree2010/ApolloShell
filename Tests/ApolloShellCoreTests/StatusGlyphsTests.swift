@@ -1,9 +1,9 @@
 import Testing
 @testable import ApolloShellCore
 
-@Suite("Status symbols of the bar")
+@Suite("Statussymbole der Leiste")
 struct StatusGlyphsTests {
-    @Test("Battery in quarter steps", arguments: [
+    @Test("Akku in Viertelschritten", arguments: [
         (5, "battery.0percent"), (20, "battery.25percent"), (50, "battery.50percent"),
         (77, "battery.75percent"), (95, "battery.100percent"),
     ])
@@ -11,17 +11,17 @@ struct StatusGlyphsTests {
         #expect(StatusGlyphs.batterySymbol(BatteryState(level: level, charging: false, onAC: false)) == symbol)
     }
 
-    @Test("Bolt always shown while charging")
+    @Test("beim Laden immer der Blitz")
     func chargingShowsBolt() {
         #expect(StatusGlyphs.batterySymbol(BatteryState(level: 30, charging: true, onAC: true)) == "battery.100percent.bolt")
     }
 
-    @Test("No symbol without a battery")
+    @Test("ohne Akku kein Symbol")
     func noBatteryNoSymbol() {
         #expect(StatusGlyphs.batterySymbol(nil) == nil)
     }
 
-    @Test("WLAN strength by dBm", arguments: [
+    @Test("WLAN-Staerke nach dBm", arguments: [
         (-43, 1.0), (-60, 0.66), (-70, 0.33), (-85, 0.1),
     ])
     func wifiStrength(rssi: Int, strength: Double) {
@@ -30,17 +30,17 @@ struct StatusGlyphsTests {
         #expect(result.strength == strength)
     }
 
-    @Test("WLAN off shows the slashed symbol")
+    @Test("WLAN aus zeigt das durchgestrichene Symbol")
     func wifiOff() {
         #expect(StatusGlyphs.wifi(powerOn: false, rssi: -40).symbol == "wifi.slash")
     }
 
-    @Test("WLAN on but not connected: empty bars")
+    @Test("WLAN an, aber nicht verbunden: leere Balken")
     func wifiNotConnected() {
         #expect(StatusGlyphs.wifi(powerOn: true, rssi: 0).strength == 0)
     }
 
-    @Test("Battery text")
+    @Test("Akkutext")
     func batteryText() {
         #expect(StatusGlyphs.batteryText(BatteryState(level: 77, charging: true, onAC: true)) == "Battery 77%, charging")
         #expect(StatusGlyphs.batteryText(BatteryState(level: 50, charging: false, onAC: false)) == "Battery 50%")

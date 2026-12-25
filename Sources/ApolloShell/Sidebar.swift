@@ -3,130 +3,135 @@ import ApolloShellCore
 import os
 import SwiftUI
 
-/// Manager of the bars: one sidebar per screen, and the menu bar across the
-/// top (`ShellSettings.apolloMenuBar`) where it is switched on. One manager
-/// for both because they share the models and have to agree on the room: the
-/// menu bar shortens the sidebar's column, and the window guard keeps free
-/// what both cover together (`MenuBarGeometry`).
+/// Verwalter der Leisten: eine Leiste je Bildschirm.
 ///
-/// Which screens get one is decided by Nexus > Bar (All, main display
-/// only, a single one); the computation for that lives in
-/// ApolloShellCore/ScreenSelection and is tested there.
+/// Welche Bildschirme eine bekommen, sagt Nexus > Leiste (Alle, nur
+/// Hauptbildschirm, ein einzelner); die Rechnung dazu steht in
+/// ApolloShellCore/ScreenSelection und ist dort getestet.
 ///
-/// The models (Dock, clock, Spaces, CPU, weather, status) are built ONCE
-/// here and passed on to all bars. They read system-wide values - a
-/// separate one per screen would be the same measurement multiple times
-/// and thus multiple loads. Only what belongs to the window is per bar:
-/// the panel and its status popout.
+/// Die Modelle (Dock, Uhr, Spaces, CPU, Wetter, Status) werden hier EINMAL
+/// gebaut und an alle Leisten weitergereicht. Sie lesen systemweite Werte -
+/// je Bildschirm eigene waeren dieselbe Messung mehrfach und damit mehrfache
+/// Last. Eigen je Leiste ist nur, was zum Fenster gehoert: das Panel und sein
+/// Statuspopout.
 ///
-/// Keeping space free like the Dock does is the job of the window guard
-/// (WindowGuard.swift): macOS has no interface for that, it pushes
-/// windows out of the strip via accessibility; without permission,
-/// maximized windows run straight through underneath. If a screen shows
-/// a full-screen app (`FullscreenMonitor`), that screen's bar steps aside.
+/// Platz halten wie der Dock macht die Fensterwache (WindowGuard.swift):
+/// macOS hat dafuer keine Schnittstelle, sie schiebt Fenster per
+/// Bedienungshilfen aus dem Streifen; ohne Freigabe laufen maximierte
+/// Fenster darunter durch. Steht auf einem Bildschirm eine Vollbild-App
+/// (`FullscreenMonitor`), tritt die Leiste dieses Bildschirms ab.
 @MainActor
 final class Sidebar {
-    /// Width of the bar. With themes, `--apollo-bar-width` decides.
+    /// Breite der Leiste. Mit Theme entscheidet `--apollo-bar-width`.
     ///
-    /// The width is not only in the view but also in the window and in
-    /// the strip the window guard keeps free - hence a single place for
-    /// it here. If it changes (different theme, light/dark),
-    /// `widthChanged()` immediately follows through in the window and
-    /// the window guard.
+    /// Die Breite steckt nicht nur in der Ansicht, sondern auch im Fenster
+    /// und im Streifen, den die Fensterwache freihaelt - deshalb hier an
+    /// einer Stelle. Aendert sie sich (anderes Theme, Hell/Dunkel), zieht
+    /// `widthChanged()` Fenster und Fensterwache sofort nach.
     static var width: CGFloat {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         return ThemeStore.shared?.style(dark: dark).barWidth(44) ?? 44
     }
 
+    static var radius: CGFloat {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return ThemeStore.shared?.style(dark: dark).barRadius(0) ?? 0
+    }
+
+    struct Join: Equatable {
+        var display: CGDirectDisplayID
+        var rect: NSRect
+        var margin: CGFloat
+    }
+
+    static private(set) var joins: [ObjectIdentifier: Join] = [:]
+    private static var onJoins: (Animation?) -> Void = { _ in }
+
+    static func join(_ id: ObjectIdentifier, _ j: Join?, animation: Animation?) {
+        guard joins[id] != j else { return }
+        joins[id] = j
+        onJoins(animation)
+    }
+
+    /// Kante der Leisten, fuer Menues, die neben einem Symbol aufgehen.
+    static private(set) var side: BarSide = .left
+    /// Bildschirme mit einer Leiste am rechten Rand. Kantenfenster, die dort
+    /// rechts saessen (Utilities, OSD, Sitzungsmenue, Kurzmeldungen), gehen
+    /// auf die linke Seite.
+    static private(set) var rightScreens: Set<CGDirectDisplayID> = []
+    /// Streifen der Leiste je Bildschirm (Bildschirmkoordinaten, ohne Popout
+    /// und ohne Glas ueber dem Rand). Kantenfenster an derselben Kante
+    /// kommen dort aus der Leiste statt aus dem Bildschirmrand.
+    static private(set) var strips: [CGDirectDisplayID: NSRect] = [:]
+
+    /// Die Streifen haben sich geaendert: Desktop-Uhr und Lyrics, die einer
+    /// Leiste unten oder oben ausweichen, neu legen.
+    static let stripsChanged = Notification.Name("ApolloShell.barStripsChanged")
+
+    /// Innere Kante der Leiste, wenn sie auf `screen` an `edge` steht.
+    static func innerEdge(_ edge: BarSide, on screen: CGDirectDisplayID) -> CGFloat? {
+        guard side == edge, let r = strips[screen] else { return nil }
+        switch edge {
+        case .left: return r.maxX
+        case .right: return r.minX
+        case .top: return r.minY
+        case .bottom: return r.maxY
+        }
+    }
+
     private let settings: ShellSettingsStore
     private let log = Logger(category: "sidebar")
 
-    /// Click on the power symbol at the bottom (opens the session menu).
+    /// Klick auf das Ausschalt-Symbol unten (oeffnet das Sitzungsmenue).
     var onPower: () -> Void = {}
-    /// Click on the Dashboard symbol at the top.
+    /// Klick auf das Dashboard-Symbol oben.
     var onDashboard: () -> Void = {}
-    /// Click on the Utilities symbol above the status capsule.
+    /// Klick auf das Utilities-Symbol ueber der Statuskapsel.
     var onUtilities: () -> Void = {}
-    /// Click on media, weather, CPU, or battery: Dashboard on the
-    /// matching tab.
+    /// Klick auf Medien, Wetter, CPU oder Akku: Dashboard beim passenden Reiter.
     var onDashboardTab: (DashboardTab) -> Void = { _ in }
-    /// Opens Nexus: ApolloShell's own item among the mirrored status items.
-    var onNexus: () -> Void = {}
-    /// Where the Nexus item stands in Apple's bar, for that mirror.
-    var nexusItemFrame: () -> NSRect? = { nil }
-    /// After every rebuild: the room the bars keep free per screen, by
-    /// `ScreenInfo.key`. The window guard keeps windows out of it.
-    var onReservedChange: ([String: ReservedInsets]) -> Void = { _ in }
+    /// Nach jedem Umbau: auf diesen Bildschirmen steht jetzt eine Leiste.
+    /// Die Fensterwache haelt dort den Streifen frei.
+    var onScreensChange: ([ScreenInfo]) -> Void = { _ in }
 
-    /// Shared models - once for all bars.
-    /// CPU and weather only measure or fetch as long as at least one bar
-    /// is visible.
+    /// Geteilte Modelle - einmal fuer alle Leisten.
+    /// CPU und Wetter messen bzw. rufen nur ab, solange mindestens eine
+    /// Leiste zu sehen ist.
     private let cpu = BarCPUModel()
-    private let network = BarNetworkModel()
+    var perfRecorder: PerfRecorder { cpu.recorder }
     private let weather: BarWeatherFeed
-    /// Wi-Fi, Bluetooth, battery for the status capsule.
+    /// WLAN, Bluetooth, Akku fuer die Statuskapsel.
     private let status = StatusModel()
-    /// Spaces, Dock, and clock for the middle of the bar.
+    /// Spaces, Dock und Uhr fuer die Mitte der Leiste.
     private let spaces = SpacesModel()
     private let dock: SidebarDockModel
     private let clock = SidebarClockModel()
-    /// The stage-3 blocks: shared like the rest, each one only listening
-    /// while a block that shows it stands in a visible bar.
-    private let media: MediaModel
-    private let frontApp = BarFrontAppModel()
-    private let keyboard = BarKeyboardModel()
-    private let volume = BarVolumeModel()
-    /// The macOS template's blocks: the frontmost app's menus and the other
-    /// apps' status items.
-    private let appMenu = AppMenuModel()
-    private let statusItems = StatusItemsModel()
 
-    /// One bar per screen, by display identifier.
+    /// Eine Leiste je Bildschirm, nach Display-Kennung.
     private var slots = ScreenSlots<SidebarScreen>()
     private var bars: [CGDirectDisplayID: SidebarScreen] { slots.items }
-    /// The menu bars, by display identifier.
-    private var menuBarSlots = ScreenSlots<MenuBarScreen>()
-    private var menuBars: Dictionary<CGDirectDisplayID, MenuBarScreen>.Values { menuBarSlots.items.values }
-    /// The menu bar as it was laid out last, to skip the rebuild when a
-    /// settings change touched something else.
-    private var laidOutMenuBar: ApolloMenuBar?
-    /// The room kept free from the last rebuild.
-    private(set) var reserved: [String: ReservedInsets] = [:]
-    /// Screens on which a full-screen app currently stands.
+    /// Bildschirme, auf denen gerade eine Vollbild-App steht.
     private var fullscreenScreens: Set<CGDirectDisplayID> = []
     private var context: BarModuleContext!
     private var choiceObservation: Task<Void, Never>?
-    private var menuBarObservation: Task<Void, Never>?
+    private var placementObservation: Task<Void, Never>?
     private var widthObservation: Task<Void, Never>?
     private var appearanceObservation: NSKeyValueObservation?
-    /// Width from the last time the windows were measured.
+    private var featureObservation: Task<Void, Never>?
+    /// Breite beim letzten Vermessen der Fenster.
     private var laidOutWidth: CGFloat = 0
 
-    /// `settings`: which building blocks in which order and on which
-    /// screens (Nexus > Bar). SwiftUI observes it and rebuilds the bars
-    /// right away on every change.
-    /// The global edit mode, so the bars can show their edit surface.
-    /// `nil` in previews and image samples: then they only ever draw the
-    /// calm bar. Handed over in `init`, not set afterwards: the bars are
-    /// built right there, and each one hands its editor to the view it
-    /// hosts once - a bar built without one never shows an edit surface,
-    /// however late the editor arrives (20.09.: that was why the blocks
-    /// stayed calm while the rest of the shell was being edited).
-    private(set) weak var editor: ShellEditor?
-
-    /// `media`: the shell's one Now Playing model, shared with the dashboard.
-    init(settings: ShellSettingsStore, editor: ShellEditor? = nil, media: MediaModel = MediaModel()) {
+    /// `settings`: welche Bausteine in welcher Reihenfolge und auf welchen
+    /// Bildschirmen (Nexus > Leiste). SwiftUI beobachtet sie und baut die
+    /// Leisten bei jeder Aenderung sofort um.
+    init(settings: ShellSettingsStore) {
         self.settings = settings
-        self.editor = editor
-        self.media = media
-        // The file manager above comes from the settings (Nexus > Providers).
+        // Der Dateimanager oben kommt aus den Einstellungen (Nexus > Anbieter).
         dock = SidebarDockModel(settings: settings)
-        // Weather provider likewise from the settings, as in the Dashboard.
+        // Wetteranbieter ebenfalls aus den Einstellungen, wie im Dashboard.
         weather = BarWeatherFeed(settings: settings)
         context = BarModuleContext(
-            status: status, spaces: spaces, dock: dock, clock: clock, cpu: cpu, weather: weather, network: network,
-            media: media, frontApp: frontApp, keyboard: keyboard, volume: volume,
-            appMenu: appMenu, statusItems: statusItems,
+            status: status, spaces: spaces, dock: dock, clock: clock, cpu: cpu, weather: weather,
             onDashboard: { [weak self] in self?.onDashboard() },
             onDashboardTab: { [weak self] in self?.onDashboardTab($0) },
             onUtilities: { [weak self] in self?.onUtilities() },
@@ -135,28 +140,41 @@ final class Sidebar {
             onOpenApp: { BarApps.open($0) }
         )
 
-        statusItems.onOwnItem = { [weak self] in self?.onNexus() }
-        statusItems.ownItemFrame = { [weak self] in self?.nexusItemFrame() }
         rebuild()
         observeSystemChanges()
-        // Delivers the current value first (nothing to do), then every
-        // change of the screen setting from Nexus.
+        let bar = settings.settings.bar
+        Sidebar.onJoins = { [weak self] a in
+            guard let self else { return }
+            for bar in self.bars.values { bar.refreshCorners(a) }
+        }
+        // Der Stand beim ersten Aufbau gilt als gesehen; danach jede
+        // Aenderung der Bildschirm-Einstellung aus Nexus.
         choiceObservation = Task { [weak self, settings] in
-            for await _ in Observations({ settings.settings.bar.screens }) {
+            for await _ in Observations({ settings.settings.bar.screens }).distinct(after: bar.screens) {
                 self?.rebuild()
             }
         }
-        // The menu bar on or off, thicker, another style or other screens:
-        // the frames, the sidebar's column and the room kept free all follow.
-        // What only changes the blocks inside the bar redraws by itself (the
-        // view reads the settings), so equal values are skipped.
-        menuBarObservation = Task { [weak self, settings] in
-            for await menuBar in Observations({ settings.settings.apolloMenuBar }) {
-                if let self, menuBar != self.laidOutMenuBar { self.rebuild() }
+        // Andere Kante oder Fensterwache an/aus: Popouts zu (ihre Buehne
+        // haengt an der Kante), neu vermessen und die Wache benachrichtigen.
+        placementObservation = Task { [weak self, settings] in
+            for await _ in Observations({ (settings.settings.bar.side, settings.settings.bar.keepWindowsClear,
+                                                   settings.settings.bar.overMenuBar) })
+                .distinct(after: (bar.side, bar.keepWindowsClear, bar.overMenuBar), by: ==) {
+                guard let self else { return }
+                if Sidebar.side != settings.settings.bar.side {
+                    for bar in self.bars.values { bar.closePopout() }
+                }
+                self.rebuild()
             }
         }
-        // The width depends on the theme (observable) and on light/dark
-        // (not observable, hence via KVO).
+        featureObservation = Task { [weak self, settings] in
+            for await f in Observations({ settings.settings.features }).distinct() {
+                guard let self else { return }
+                if f.bar != self.shown { self.rebuild() }
+            }
+        }
+        // Die Breite haengt am Theme (beobachtbar) und an Hell/Dunkel (nicht
+        // beobachtbar, deshalb per KVO).
         widthObservation = Task { [weak self] in
             for await _ in Observations({ Sidebar.width }) {
                 self?.widthChanged()
@@ -167,212 +185,163 @@ final class Sidebar {
         }
     }
 
-    /// New bar width: re-measure the windows and let the window guard
-    /// adjust the strip. An open popout closes - its stage depends on the
-    /// old width.
+    /// Neue Leistenbreite: Fenster neu vermessen und die Fensterwache den
+    /// Streifen anpassen lassen. Ein offenes Popout geht zu - seine Buehne
+    /// haengt an der alten Breite.
     private func widthChanged() {
         guard Sidebar.width != laidOutWidth else { return }
         for bar in bars.values { bar.closePopout() }
         rebuild()
     }
 
-    /// The global edit mode began or ended: every bar follows (level, see
-    /// `SidebarScreen.setEditing`). Remembered, so a bar built while the
-    /// mode runs (a screen reconnected) starts at the right level.
-    private var isEditing = false
-
-    #if DEBUG
-    /// For the invisible self-test: the levels of the bars that stand now.
-    var debugLevels: [Int] { bars.values.map(\.debugLevel) }
-    var debugWindows: [NSWindow] { bars.values.map(\.debugWindow) }
-    /// For the invisible self-test: every bar that stands knows the editor.
-    var debugBarsKnowEditor: Bool { !bars.isEmpty && bars.values.allSatisfy(\.debugHasEditor) }
-    #endif
-
-    /// Measure again: Apple's menu bar was hidden or shown, which changes
-    /// every screen's visible frame without a screen notification.
-    func relayout() {
-        rebuild()
+    /// Auf welchen Bildschirmen gerade eine Leiste steht.
+    var screens: [ScreenInfo] {
+        bars.values.map(\.info)
     }
 
-    func setEditing(_ editing: Bool) {
-        isEditing = editing
-        for bar in bars.values { bar.setEditing(editing) }
-        for bar in menuBars { bar.setEditing(editing) }
-    }
-
-    /// From `FullscreenMonitor`: a full-screen app is showing on these
-    /// screens. Only their bar steps aside, the others stay put. By
-    /// display identifier, not by key: two identical screens have the
-    /// same key.
+    /// Von `FullscreenMonitor`: auf diesen Bildschirmen steht eine
+    /// Vollbild-App. Nur deren Leiste tritt ab, die anderen bleiben stehen.
+    /// Nach Display-Kennung, nicht nach Schluessel: zwei baugleiche
+    /// Bildschirme haben denselben Schluessel.
     func setFullscreenScreens(_ ids: Set<CGDirectDisplayID>) {
         guard ids != fullscreenScreens else { return }
         fullscreenScreens = ids
         for (id, bar) in bars {
             bar.setHiddenForFullscreen(ids.contains(id))
         }
-        for (id, bar) in menuBarSlots.items { bar.setHiddenForFullscreen(ids.contains(id)) }
+        refreshStrips()
         updateModelDemand()
     }
 
-    /// Nobody needs CPU values or weather while invisible: the shared
-    /// models rest as soon as no bar is visible anymore.
+    var reserved: [CGDirectDisplayID: ReservedInsets] {
+        let frames = Dictionary(ShellScreens.current().map { ($0.displayID, $0.frame) }) { a, _ in a }
+        return bars.reduce(into: [:]) { r, b in
+            guard let f = frames[b.key] else { return }
+            r[b.key] = ReservedInsets(strip: b.value.strip, in: f, side: settings.settings.bar.side)
+        }
+    }
+
+    private func refreshStrips() {
+        let s = bars.filter { !$0.value.isHiddenForFullscreen }.mapValues(\.strip)
+        guard s != Sidebar.strips else { return }
+        Sidebar.strips = s
+        NotificationCenter.default.post(name: Sidebar.stripsChanged, object: nil)
+    }
+
+    /// Unsichtbar braucht niemand CPU-Werte oder Wetter: die geteilten
+    /// Modelle ruhen, sobald keine Leiste mehr zu sehen ist.
     private func updateModelDemand() {
         let anyVisible = bars.values.contains { !$0.isHiddenForFullscreen }
-            || menuBars.contains { !$0.isHiddenForFullscreen }
         cpu.paused = !anyVisible
-        network.paused = !anyVisible
         weather.paused = !anyVisible
-        media.barsPaused = !anyVisible
-        frontApp.paused = !anyVisible
-        keyboard.paused = !anyVisible
-        volume.paused = !anyVisible
-        appMenu.paused = !anyVisible
-        statusItems.paused = !anyVisible
+        SensorModel.shared.paused = !anyVisible
         dock.badgesPaused = !anyVisible
     }
 
-    // MARK: - Distributing Bars
+    // MARK: - Leisten verteilen
 
-    /// Create, measure, and tear down bars again, as the settings and the
-    /// connected screens currently require.
+    /// Leisten anlegen, vermessen und wieder abraeumen, so wie es die
+    /// Einstellung und die angeschlossenen Bildschirme gerade verlangen.
     ///
-    /// First the geometry of every screen (whether the menu bar stands there
-    /// decides the sidebar's column and the room kept free), then the
-    /// sidebars, then the menu bars. With the menu bar off, every screen's
-    /// geometry is the sidebar from the screen's bottom edge up to Apple's
-    /// menu bar - exactly the frame it had before the menu bar existed.
-    ///
-    /// Without screens (a cable mid-reconnect, `NSScreen.screens` empty),
-    /// everything stays put instead of tearing everything down and
-    /// building it right back up. When screens come back,
-    /// didChangeScreenParametersNotification fires and it continues here.
+    /// Ohne Bildschirme (Kabel mitten im Umstecken, `NSScreen.screens` leer)
+    /// bleibt alles stehen, statt alles abzureissen und gleich wieder
+    /// aufzubauen. Kommen sie zurueck, meldet sich
+    /// didChangeScreenParametersNotification und es geht hier weiter.
+    func arrive() {
+        guard shown else { return }
+        for (i, b) in bars.values.enumerated() { b.arrive(after: 0.25 + Double(i) * 0.08) }
+    }
+
+    private var shown = true
+    private var built: [ScreenFootprint]?
+
+    private static func footprints() -> [ScreenFootprint] {
+        ShellScreens.current().map {
+            ScreenFootprint(display: $0.displayID, frame: $0.frame, visibleFrame: $0.visibleFrame, info: $0.info)
+        }
+    }
+
+    private func systemChanged() {
+        guard shown else { return }
+        if ScreenFootprint.needsRebuild(built: built, now: Self.footprints()) {
+            rebuild()
+        } else {
+            for bar in bars.values { bar.restore() }
+        }
+    }
+
     private func rebuild() {
         let settings = settings
         let context = context!
-        let all = ShellScreens.current()
-        guard !all.isEmpty else {
-            log.notice("no screen, the bars stay put")
+        shown = settings.settings.features.bar
+        guard shown else {
+            built = nil
+            slots.removeAll { $0.tearDown() }
+            updateModelDemand()
+            Sidebar.rightScreens = []
+            Sidebar.strips = [:]
+            NotificationCenter.default.post(name: Sidebar.stripsChanged, object: nil)
+            log.notice("Leiste aus")
+            onScreensChange([])
             return
         }
-        let menuBar = settings.settings.apolloMenuBar
-        laidOutMenuBar = menuBar
-        let layouts = Self.layouts(for: all, sidebar: settings.settings.bar.screens, menuBar: menuBar)
-        let fallback = { (screen: ShellScreen) in
-            MenuBarGeometry.layout(screen: screen.frame, visibleTop: screen.visibleFrame.maxY,
-                                   sidebarWidth: Sidebar.width, bar: nil)
-        }
-
         let placed = slots.distribute(
             on: settings.settings.bar.screens,
             make: { screen in
-                let bar = SidebarScreen(screen: screen, column: layouts[screen.displayID] ?? fallback(screen),
-                                        settings: settings, context: context, editor: editor)
-                bar.setEditing(isEditing)
+                let bar = SidebarScreen(screen: screen, settings: settings, context: context)
                 bar.onPopoutOpen = { [weak self] id in self?.closePopouts(except: id) }
                 return bar
             },
             update: { bar, screen in
-                bar.update(screen: screen, column: layouts[screen.displayID] ?? fallback(screen))
+                bar.update(screen: screen)
                 bar.setHiddenForFullscreen(fullscreenScreens.contains(screen.displayID))
             },
-            // Screen gone or deselected. This also closes a popout that
-            // was still open there.
+            // Bildschirm weg oder abgewaehlt. Das schliesst auch ein Popout,
+            // das dort noch offen stand.
             remove: { $0.tearDown() }
         )
         guard let placed else {
-            log.notice("no screen, the bars stay put")
+            log.notice("kein Bildschirm, die Leisten bleiben stehen")
             return
         }
 
-        if menuBar.isActive {
-            menuBarSlots.distribute(
-                on: menuBar.screens,
-                make: { screen in
-                    let bar = MenuBarScreen(screen: screen, settings: settings, context: context, editor: editor)
-                    bar.setEditing(isEditing)
-                    bar.onPopoutOpen = { [weak self] id in self?.closePopouts(except: id) }
-                    return bar
-                },
-                update: { item, screen in
-                    guard let frame = layouts[screen.displayID]?.frame else { return }
-                    item.update(screen: screen, frame: frame, coversMenuBar: menuBar.coversMenuBar)
-                    item.setHiddenForFullscreen(fullscreenScreens.contains(screen.displayID))
-                },
-                remove: { $0.tearDown() }
-            )
-        } else {
-            menuBarSlots.removeAll { $0.tearDown() }
-        }
-
+        built = Self.footprints()
         updateModelDemand()
         laidOutWidth = Sidebar.width
-        reserved = Self.reserved(layouts, screens: all)
-        // Panels placed against a screen edge keep clear of the menu bar.
-        ScreenRoom.update(layouts.mapValues(\.barInset))
-        log.notice("sidebar on \(placed.count, privacy: .public) screen(s), menu bar: \(menuBar.isActive ? "on" : "off", privacy: .public)")
-        onReservedChange(reserved)
+        Sidebar.side = settings.settings.bar.side
+        Sidebar.rightScreens = Sidebar.side == .right ? Set(bars.keys) : []
+        refreshStrips()
+        log.notice("Leisten auf \(placed.count, privacy: .public) Bildschirm(en)")
+        onScreensChange(placed.map(\.info))
     }
 
-    /// The geometry of every connected screen: which bars stand on it
-    /// (each bar by its own screen choice) and where.
-    private static func layouts(for all: [ShellScreen], sidebar: ScreenChoice,
-                                menuBar: ApolloMenuBar) -> [CGDirectDisplayID: MenuBarGeometry.Result] {
-        let sidebarIDs = Set(ShellScreens.targets(for: sidebar, among: all).map(\.displayID))
-        let menuBarIDs = menuBar.isActive
-            ? Set(ShellScreens.targets(for: menuBar.screens, among: all).map(\.displayID)) : []
-        var result: [CGDirectDisplayID: MenuBarGeometry.Result] = [:]
-        for screen in all {
-            result[screen.displayID] = MenuBarGeometry.layout(
-                screen: screen.frame, visibleTop: screen.visibleFrame.maxY,
-                sidebarWidth: sidebarIDs.contains(screen.displayID) ? Sidebar.width : nil,
-                bar: menuBarIDs.contains(screen.displayID) ? MenuBarGeometry.Bar(menuBar) : nil
-            )
-        }
-        return result
-    }
-
-    /// The room kept free per screen key. Screens where nothing is reserved
-    /// are left out, so the window guard leaves their windows alone.
-    private static func reserved(_ layouts: [CGDirectDisplayID: MenuBarGeometry.Result],
-                                 screens: [ShellScreen]) -> [String: ReservedInsets] {
-        var result: [String: ReservedInsets] = [:]
-        for screen in screens {
-            guard let insets = layouts[screen.displayID]?.reserved, !insets.isZero else { continue }
-            result[screen.info.key] = (result[screen.info.key] ?? .zero).union(insets)
-        }
-        return result
-    }
-
-    /// Only ever one status popout is open: when one opens, it closes
-    /// that of another bar - sidebar or menu bar.
+    /// Es ist immer nur ein Statuspopout offen: geht eines auf, schliesst
+    /// das einer anderen Leiste.
     private func closePopouts(except id: ObjectIdentifier) {
         for bar in bars.values where ObjectIdentifier(bar) != id {
             bar.closePopout()
         }
-        for bar in menuBars where ObjectIdentifier(bar) != id {
-            bar.closePopout()
-        }
     }
 
-    /// Resolution or screens changed, wake-up (whole machine or just the
-    /// screens), space switch: redistribute, re-measure, and, if a bar
-    /// should be visible but is gone, bring it back to the front.
+    /// Aufloesung oder Bildschirme geaendert: neu verteilen und vermessen.
+    /// Aufwachen (ganzer Rechner oder nur die Bildschirme), Space-Wechsel:
+    /// nur dann neu verteilen, wenn sich die Bildschirme seit dem letzten
+    /// Aufbau geaendert haben; sonst nur eine verschobene oder verlorene
+    /// Leiste an ihren Platz und nach vorne holen.
     ///
-    /// Screens going to sleep needs no dedicated observer: as long as
-    /// they are dark, there is nothing to do, and waking up is covered
-    /// by `screensDidWakeNotification`.
+    /// Das Einschlafen der Bildschirme braucht keinen eigenen Beobachter:
+    /// solange sie dunkel sind, gibt es nichts zu tun, und das Aufwachen
+    /// deckt `screensDidWakeNotification` ab.
     ///
-    /// The observers are never removed: the manager lives as long as the
-    /// process (AppDelegate holds it), and the closures only hold it
-    /// weakly.
+    /// Die Beobachter werden nie entfernt: der Verwalter lebt so lange wie
+    /// der Prozess (AppDelegate haelt ihn), und die Bloecke halten ihn nur
+    /// schwach.
     private func observeSystemChanges() {
         ShellScreens.onChange { [weak self] in
             guard let self else { return }
-            // New resolution or arrangement: position and height of an
-            // open popout are no longer correct.
+            // Neue Aufloesung oder Anordnung: Lage und Hoehe eines offenen
+            // Popouts stimmen nicht mehr.
             for bar in self.bars.values { bar.closePopout() }
-            for bar in self.menuBars { bar.closePopout() }
             self.rebuild()
         }
 
@@ -383,7 +352,7 @@ final class Sidebar {
             NSWorkspace.activeSpaceDidChangeNotification,
         ] {
             workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.rebuild() }
+                MainActor.assumeIsolated { self?.systemChanged() }
             }
         }
     }

@@ -115,7 +115,6 @@ final class FloatingGlassPanel<Content: View> {
         panel.contentView = glass
         self.glass = glass
         self.hosting = hosting
-        panelLayer = ThemedGlass.apply(to: glass, fallbackRadius: cornerRadius)
     }
 
     /// Shows the panel centered over `point` on `screen` (window
@@ -123,7 +122,6 @@ final class FloatingGlassPanel<Content: View> {
     /// gets out of the way of the Control Center panel).
     func show(on screen: NSScreen, centeredAt point: NSPoint, raise: CGFloat = 0) {
         generation += 1
-        panelLayer = ThemedGlass.apply(to: glass, fallbackRadius: panel.contentView == nil ? 0 : glass.cornerRadius, previous: panelLayer)
         hosting.layoutSubtreeIfNeeded()
         let size = hosting.fittingSize
         panel.setContentSize(size)
@@ -399,9 +397,6 @@ final class EditModeWindows {
                     // Click elsewhere: clear every selection (and thus any
                     // open options popover), in both panels.
                     self?.editor.dashboard.selectedWidgetID = nil
-                    self?.editor.selectedToggleID = nil
-                    self?.editor.selectedBarEntryID = nil
-                    self?.editor.barTargetPlace = nil
                     self?.editor.dashboard.renamingPageID = nil
                 }
                 scrims[candidate.displayID] = panel
@@ -590,7 +585,7 @@ final class EditModeWindows {
     /// where there is room, narrower beside a control centre it would
     /// otherwise stand over.
     private func applyGalleryWidth(on screen: NSScreen) {
-        let width = EditModeGeometry.galleryWidth(visible: ScreenRoom.usableFrame(of: screen), utilities: utilitiesFrame(),
+        let width = EditModeGeometry.galleryWidth(visible: screen.visibleFrame, utilities: utilitiesFrame(),
                                                   preferred: galleryWidth, minimum: galleryMinimumWidth)
         if editor.galleryPanelWidth != width { editor.galleryPanelWidth = width }
     }
@@ -600,7 +595,7 @@ final class EditModeWindows {
     /// lives in `EditModeGeometry`, where it can be checked against
     /// screens nobody here has.
     private func toolbarCenter(on screen: NSScreen, size: NSSize) -> NSPoint {
-        EditModeGeometry.toolbarCenter(screen: screen.frame, visible: ScreenRoom.usableFrame(of: screen),
+        EditModeGeometry.toolbarCenter(screen: screen.frame, visible: screen.visibleFrame,
                                        size: size, utilities: utilitiesFrame())
     }
 
@@ -652,7 +647,7 @@ final class EditModeWindows {
     #endif
 
     private func galleryCenter(on screen: NSScreen) -> NSPoint {
-        EditModeGeometry.galleryCenter(visible: ScreenRoom.usableFrame(of: screen),
+        EditModeGeometry.galleryCenter(visible: screen.visibleFrame,
                                        gallery: gallery?.size ?? NSSize(width: 760, height: 380),
                                        dashboard: dashboardFrame().flatMap { $0.intersects(screen.frame) ? $0 : nil },
                                        utilities: utilitiesFrame(),

@@ -1,15 +1,13 @@
 import Foundation
 
-/// What a token belongs to. Only for grouping in the docs and later in Nexus
-/// - the membership may change, the name never.
+/// Wozu ein Token gehoert. Nur zum Gruppieren in der Doku und spaeter in
+/// Nexus - die Zugehoerigkeit darf sich aendern, der Name nie.
 public enum ThemeTokenGroup: String, Equatable, Hashable, Sendable, CaseIterable {
     case meta = "Metadata"
     case surface = "Surfaces"
     case text = "Text"
     case accent = "Accent and state"
     case bar = "Sidebar"
-    case menuBar = "Menu bar"
-    case barModules = "Bar modules"
     case dock = "Dock"
     case panel = "Panels"
     case launcher = "Launcher"
@@ -18,8 +16,8 @@ public enum ThemeTokenGroup: String, Equatable, Hashable, Sendable, CaseIterable
     case feedback = "Toasts"
 }
 
-/// The range and the unit of a number. The limits are no taste but the
-/// promise that a theme cannot make the shell unusable.
+/// Bereich und Einheit einer Zahl. Die Grenzen sind kein Geschmack, sondern
+/// die Zusicherung, dass ein Theme die Shell nicht unbedienbar machen kann.
 public struct ThemeNumberSpec: Equatable, Hashable, Sendable {
     public let unit: ThemeUnit
     public let minimum: Double
@@ -32,20 +30,20 @@ public struct ThemeNumberSpec: Equatable, Hashable, Sendable {
     }
 }
 
-/// Which kind a token is. The type decides how the value is read and what
-/// happens with nonsense.
+/// Welcher Art ein Token ist. Der Typ entscheidet, wie der Wert gelesen wird
+/// und was bei Unsinn passiert.
 public enum ThemeTokenKind: Equatable, Hashable, Sendable {
     case color
-    /// A gradient or `none`; see `ThemeGradient`.
+    /// Farbverlauf oder `none`; siehe `ThemeGradient`.
     case gradient
     case number(ThemeNumberSpec)
     case text
     case file
-    /// An enumeration; the list stands in it in lower case.
+    /// Aufzaehlung; die Liste steht klein geschrieben darin.
     case option([String])
     case flag
 
-    /// The name of the type in the docs.
+    /// Name des Typs in der Doku.
     public var label: String {
         switch self {
         case .color: "color"
@@ -64,11 +62,11 @@ public enum ThemeTokenKind: Equatable, Hashable, Sendable {
     }
 }
 
-/// The minimum contrast of a text color on another token color.
+/// Mindestkontrast einer Schriftfarbe auf einer anderen Tokenfarbe.
 public struct ThemeContrastRule: Equatable, Hashable, Sendable {
-    /// The name of the token this color stands on.
+    /// Name des Tokens, auf dem diese Farbe steht.
     public let background: String
-    /// The contrast ratio per WCAG that has to come out at least.
+    /// Kontrastverhaeltnis nach WCAG, das mindestens herauskommen muss.
     public let minimum: Double
 
     public init(background: String, minimum: Double) {
@@ -77,43 +75,36 @@ public struct ThemeContrastRule: Equatable, Hashable, Sendable {
     }
 }
 
-/// A token of the theme - name, type, default, description, group.
+/// Ein Token des Themes - Name, Typ, Vorgabe, Beschreibung, Gruppe.
 ///
-/// The catalogue of these descriptions is the single truth: the parser, the
-/// docs and the examples take everything from here. The rules for the future
-/// stand in docs/THEMES.md and are enforced by tests:
-/// - A published name never disappears.
-/// - Renaming means: a new name, and the old one stays in `aliases` forever.
-/// - New tokens may only be added, always with a default that matches how it
-///   looks today - then an old theme looks the way it did.
+/// Das Verzeichnis dieser Beschreibungen ist die einzige Wahrheit: Parser,
+/// Doku und Beispiele holen alles von hier. Regeln fuer die Zukunft stehen in
+/// docs/THEMES.md und werden von Tests erzwungen:
+/// - Ein veroeffentlichter Name verschwindet nie.
+/// - Umbenennen heisst: neuer Name, alter Name bleibt fuer immer in `aliases`.
+/// - Neue Token duerfen nur dazukommen, immer mit einer Vorgabe, die dem
+///   heutigen Aussehen entspricht - dann sieht ein altes Theme aus wie zuvor.
 public struct ThemeTokenDescriptor: Equatable, Hashable, Sendable {
-    /// `--apollo-…`, in lower case.
+    /// `--apollo-…`, klein geschrieben.
     public let name: String
     public let kind: ThemeTokenKind
-    /// Holds when the theme says nothing (light appearance).
+    /// Gilt, wenn das Theme nichts sagt (helles Erscheinungsbild).
     public let defaultValue: ThemeValue
-    /// The default in the dark appearance. Without an entry of its own the
-    /// same as `defaultValue` - as a rule only colors differ.
+    /// Vorgabe im dunklen Erscheinungsbild. Ohne eigene Angabe dieselbe wie
+    /// `defaultValue` - nur Farben unterscheiden sich in der Regel.
     public let darkDefaultValue: ThemeValue
-    /// An English sentence without a full stop, for the docs and Nexus.
+    /// Ein englischer Satz ohne Punkt, fuer Doku und Nexus.
     public let summary: String
     public let group: ThemeTokenGroup
-    /// Names used earlier. They go on being read, forever.
+    /// Frueher benutzte Namen. Werden weiter gelesen, fuer immer.
     public let aliases: [String]
-    /// Only for text colors: what it stands on and how readable it has to be.
+    /// Nur fuer Schriftfarben: worauf sie steht und wie lesbar sie sein muss.
     public let contrast: ThemeContrastRule?
-    /// The token whose value the app uses when the theme does not set this
-    /// one - `--apollo-menubar-color` follows `--apollo-bar-color`. That is
-    /// how a newer, more specific token keeps the compatibility promise: a
-    /// theme written before it existed still colours the new part to match
-    /// the old one, instead of leaving it at the built-in look. Same kind,
-    /// never a cycle (a test).
-    public let fallback: String?
 
     public init(name: String, kind: ThemeTokenKind, defaultValue: ThemeValue,
                 darkDefaultValue: ThemeValue? = nil, summary: String,
                 group: ThemeTokenGroup, aliases: [String] = [],
-                contrast: ThemeContrastRule? = nil, fallback: String? = nil) {
+                contrast: ThemeContrastRule? = nil) {
         self.name = name
         self.kind = kind
         self.defaultValue = defaultValue
@@ -122,27 +113,19 @@ public struct ThemeTokenDescriptor: Equatable, Hashable, Sendable {
         self.group = group
         self.aliases = aliases
         self.contrast = contrast
-        self.fallback = fallback
-    }
-
-    /// The same token, following `name` when the theme does not set it.
-    public func following(_ name: String) -> ThemeTokenDescriptor {
-        ThemeTokenDescriptor(name: self.name, kind: kind, defaultValue: defaultValue,
-                             darkDefaultValue: darkDefaultValue, summary: summary, group: group,
-                             aliases: aliases, contrast: contrast, fallback: name)
     }
 
     public func defaultValue(dark: Bool) -> ThemeValue {
         dark ? darkDefaultValue : defaultValue
     }
 
-    /// The default the way one would write it into a .css file.
+    /// Die Vorgabe so, wie man sie in eine .css-Datei schreiben wuerde.
     public func defaultText(dark: Bool = false) -> String {
         cssText(for: defaultValue(dark: dark))
     }
 
-    /// A value of this token as CSS - for the docs, the examples and later for
-    /// the export out of Nexus.
+    /// Ein Wert dieses Tokens als CSS - fuer Doku, Beispiele und spaeter fuer
+    /// den Export aus Nexus.
     public func cssText(for value: ThemeValue) -> String {
         switch value {
         case let .color(color): color.cssText
@@ -157,19 +140,19 @@ public struct ThemeTokenDescriptor: Equatable, Hashable, Sendable {
     }
 }
 
-/// All tokens of this version. `standard` is the catalogue the app works
-/// with; catalogues of one's own only exist in tests.
+/// Alle Token dieser Fassung. `standard` ist das Verzeichnis, mit dem die App
+/// arbeitet; eigene Verzeichnisse gibt es nur in Tests.
 public struct ThemeTokenCatalog: Sendable {
     public let tokens: [ThemeTokenDescriptor]
-    /// The name and the aliases, in lower case, onto the place in `tokens`.
+    /// Name und Aliasse, klein geschrieben, auf die Stelle in `tokens`.
     private let index: [String: Int]
 
     public init(_ tokens: [ThemeTokenDescriptor]) {
         self.tokens = tokens
         var index: [String: Int] = [:]
         for (position, token) in tokens.enumerated() {
-            // There can be no duplicate names (a test); should there be, the
-            // first one wins - an old token rather than none at all.
+            // Doppelte Namen kann es nicht geben (Test); wenn doch, gewinnt
+            // der erste - lieber ein altes Token als gar keines.
             for key in ([token.name] + token.aliases).map({ $0.lowercased() }) where index[key] == nil {
                 index[key] = position
             }
@@ -177,9 +160,9 @@ public struct ThemeTokenCatalog: Sendable {
         self.index = index
     }
 
-    /// CSS tells upper and lower case apart in custom properties; we do not. A
-    /// theme with `--Apollo-Accent-Color` should take hold instead of staying
-    /// silent.
+    /// CSS unterscheidet bei eigenen Eigenschaften Gross- und Kleinschreibung;
+    /// wir nicht. Ein Theme mit `--Apollo-Accent-Color` soll wirken statt
+    /// stumm zu bleiben.
     public func descriptor(named name: String) -> ThemeTokenDescriptor? {
         index[name.lowercased()].map { tokens[$0] }
     }
@@ -188,7 +171,7 @@ public struct ThemeTokenCatalog: Sendable {
         descriptor(named: name) != nil
     }
 
-    /// The defaults of all tokens as a finished set.
+    /// Vorgaben aller Token als fertige Belegung.
     public func defaults(dark: Bool) -> [String: ThemeValue] {
         var values: [String: ThemeValue] = [:]
         values.reserveCapacity(tokens.count)
@@ -196,32 +179,18 @@ public struct ThemeTokenCatalog: Sendable {
         return values
     }
 
-    /// The value `lookup` has for `name`, or else for its fallback, and so on
-    /// (`ThemeTokenDescriptor.fallback`). `nil` when none along the chain is
-    /// set. The `seen` set only guards against a hand-built catalogue with a
-    /// cycle; the standard one has none (a test).
-    public func value(_ name: String, in lookup: (String) -> ThemeValue?) -> ThemeValue? {
-        var next: String? = name
-        var seen: Set<String> = []
-        while let current = next, seen.insert(current.lowercased()).inserted {
-            if let value = lookup(current) { return value }
-            next = descriptor(named: current)?.fallback
-        }
-        return nil
-    }
-
     public static let standard = ThemeTokenCatalog(ThemeTokenCatalog.standardTokens)
 }
 
-// MARK: - Convenient, typed handles on the tokens
+// MARK: - Bequeme, getippte Griffe auf die Token
 
-/// Which kind of value a token carries, as a type: that way `theme.value(.accent)`
-/// can never hand back the wrong type. The kinds themselves stand in `ThemeTokenTypes`.
+/// Welche Art Wert ein Token traegt, als Typ: so kann `theme.value(.accent)`
+/// nie den falschen Typ liefern. Die Arten selbst stehen in `ThemeTokenTypes`.
 public protocol ThemeTokenType: Sendable {
     associatedtype Value: Equatable & Sendable
-    /// The value when the value that was read is of this kind.
+    /// Der Wert, wenn der gelesene Wert von dieser Art ist.
     static func value(from value: ThemeValue) -> Value?
-    /// Only in case a token is missing in the catalogue (a test prevents that).
+    /// Nur falls ein Token im Verzeichnis fehlt (verhindert ein Test).
     static var fallback: Value { get }
 }
 
@@ -231,7 +200,7 @@ public enum ThemeTokenTypes {
         public static var fallback: ThemeColor { .black }
     }
 
-    /// `none` means: the color next to it colors the area.
+    /// `none` heisst: die Farbe daneben faerbt die Flaeche.
     public enum Gradient: ThemeTokenType {
         public static func value(from value: ThemeValue) -> ThemeGradient? { value.gradient }
         public static var fallback: ThemeGradient { .none }
@@ -263,16 +232,16 @@ public enum ThemeTokenTypes {
     }
 }
 
-/// A handle on a token. The static entries below are the handles for the rest
-/// of the app.
+/// Griff auf ein Token. Die statischen Eintraege unten sind die Griffe fuer
+/// den Rest der App.
 public struct ThemeToken<Kind: ThemeTokenType>: Equatable, Hashable, Sendable {
     public let name: String
     public init(_ name: String) { self.name = name }
     public var descriptor: ThemeTokenDescriptor? { ThemeTokenCatalog.standard.descriptor(named: name) }
 
-    /// The default out of the catalogue. Only for the docs, the examples and
-    /// as the ground of the contrast check - the shell itself takes what the
-    /// theme does not name from macOS (see `Theme.value`).
+    /// Die Vorgabe aus dem Verzeichnis. Nur fuer Doku, Beispiele und als
+    /// Untergrund der Kontrastpruefung - die Shell selbst nimmt, was das
+    /// Theme nicht nennt, von macOS (siehe `Theme.value`).
     public func defaultValue(dark: Bool = false) -> Kind.Value {
         descriptor.flatMap { Kind.value(from: $0.defaultValue(dark: dark)) } ?? Kind.fallback
     }
@@ -295,7 +264,6 @@ public extension ThemeToken where Kind == ThemeTokenTypes.Gradient {
     static var card: Self { Self("--apollo-card-gradient") }
     static var launcherHighlight: Self { Self("--apollo-launcher-highlight-gradient") }
     static var toast: Self { Self("--apollo-toast-gradient") }
-    static var menuBar: Self { Self("--apollo-menubar-gradient") }
 }
 
 public extension ThemeToken where Kind == ThemeTokenTypes.Color {
@@ -332,21 +300,6 @@ public extension ThemeToken where Kind == ThemeTokenTypes.Color {
 
     static var toast: Self { Self("--apollo-toast-color") }
     static var toastText: Self { Self("--apollo-toast-text-color") }
-
-    static var menuBar: Self { Self("--apollo-menubar-color") }
-    static var menuBarText: Self { Self("--apollo-menubar-text-color") }
-    static var menuBarIcon: Self { Self("--apollo-menubar-icon-color") }
-    static var menuBarGroup: Self { Self("--apollo-menubar-group-color") }
-
-    static var spacesActive: Self { Self("--apollo-spaces-active-color") }
-    static var clock: Self { Self("--apollo-clock-color") }
-    static var weatherTemperature: Self { Self("--apollo-weather-temperature-color") }
-    static var statusWifi: Self { Self("--apollo-status-wifi-color") }
-    static var statusBluetooth: Self { Self("--apollo-status-bluetooth-color") }
-    static var statusVolume: Self { Self("--apollo-status-volume-color") }
-    static var statusBattery: Self { Self("--apollo-status-battery-color") }
-    static var statusKeyboard: Self { Self("--apollo-status-keyboard-color") }
-    static var statusPillText: Self { Self("--apollo-status-pill-text-color") }
 }
 
 public extension ThemeToken where Kind == ThemeTokenTypes.Number {
@@ -384,17 +337,6 @@ public extension ThemeToken where Kind == ThemeTokenTypes.Number {
     static var animationSpeed: Self { Self("--apollo-animation-speed") }
 
     static var toastRadius: Self { Self("--apollo-toast-radius") }
-
-    static var menuBarOpacity: Self { Self("--apollo-menubar-opacity") }
-    static var menuBarBlur: Self { Self("--apollo-menubar-blur") }
-    static var menuBarRadius: Self { Self("--apollo-menubar-radius") }
-    static var menuBarIslandRadius: Self { Self("--apollo-menubar-island-radius") }
-    static var menuBarIslandMargin: Self { Self("--apollo-menubar-island-margin") }
-    static var menuBarGroupRadius: Self { Self("--apollo-menubar-group-radius") }
-    static var menuBarPadding: Self { Self("--apollo-menubar-padding") }
-    static var menuBarItemSpacing: Self { Self("--apollo-menubar-item-spacing") }
-    static var menuBarGroupSpacing: Self { Self("--apollo-menubar-group-spacing") }
-    static var menuBarFontSize: Self { Self("--apollo-menubar-font-size") }
 }
 
 public extension ThemeToken where Kind == ThemeTokenTypes.Text {
@@ -405,7 +347,6 @@ public extension ThemeToken where Kind == ThemeTokenTypes.Text {
     static var homepage: Self { Self("--apollo-theme-homepage") }
     static var fontFamily: Self { Self("--apollo-font-family") }
     static var monospaceFontFamily: Self { Self("--apollo-monospace-font-family") }
-    static var menuBarFontFamily: Self { Self("--apollo-menubar-font-family") }
 }
 
 public extension ThemeToken where Kind == ThemeTokenTypes.File {
@@ -425,7 +366,7 @@ public extension ThemeToken where Kind == ThemeTokenTypes.Flag {
     static var shadows: Self { Self("--apollo-shadows") }
 }
 
-// MARK: - The catalogue
+// MARK: - Das Verzeichnis
 
 private extension ThemeTokenDescriptor {
     static func color(_ name: String, light: UInt32, dark: UInt32? = nil,
@@ -442,9 +383,9 @@ private extension ThemeTokenDescriptor {
         )
     }
 
-    /// A gradient token. The default is always `none`: that way a theme of
-    /// today looks exactly as it did, and a gradient is something somebody
-    /// asks for on purpose.
+    /// Ein Verlauf-Token. Vorgabe ist immer `none`: So sieht ein Theme von
+    /// heute genauso aus wie vorher, und ein Verlauf ist etwas, das jemand
+    /// ausdruecklich will.
     static func gradient(_ name: String, group: ThemeTokenGroup, _ summary: String,
                          aliases: [String] = []) -> ThemeTokenDescriptor {
         ThemeTokenDescriptor(name: name, kind: .gradient, defaultValue: .gradient(.none),
@@ -505,10 +446,10 @@ private extension ThemeTokenDescriptor {
 }
 
 public extension ThemeTokenCatalog {
-    /// The defaults are how the shell looks today (macOS system colors, a
-    /// light and a dark version). Whoever names nothing gets exactly that -
-    /// so a theme of today stays right even when twenty tokens are added
-    /// later.
+    /// Die Vorgaben sind das heutige Aussehen der Shell (macOS-Systemfarben,
+    /// helle und dunkle Fassung). Wer nichts angibt, bekommt genau das -
+    /// deshalb bleibt ein Theme von heute auch dann richtig, wenn spaeter
+    /// zwanzig Token dazukommen.
     static let standardTokens: [ThemeTokenDescriptor] = [
         // MARK: Metadata
         .number("--apollo-theme-format", 1, min: 1, max: 1_000_000, group: .meta,
@@ -591,67 +532,7 @@ public extension ThemeTokenCatalog {
         .length("--apollo-bar-radius", 16, max: 48, group: .bar, "Corner radius of the sidebar"),
         .length("--apollo-bar-padding", 10, max: 48, group: .bar, "Space between sidebar edge and its blocks"),
         .length("--apollo-bar-item-spacing", 8, max: 48, group: .bar, "Space between two blocks"),
-        .length("--apollo-bar-blur", 24, max: 64, group: .bar, "Blur behind the sidebar"),
-
-        // MARK: Menu bar
-        // The bar across the top of the screen. Every surface, text and font
-        // token follows its sidebar counterpart when a theme leaves it out,
-        // so a theme from before the menu bar colours it like its sidebar.
-        // The shape defaults are the look the bar was built with.
-        .color("--apollo-menubar-color", light: 0xF5F5F7, dark: 0x1C1C1E, group: .menuBar,
-               "Backing of the menu bar, the strip or each island").following("--apollo-bar-color"),
-        .gradient("--apollo-menubar-gradient", group: .menuBar,
-                  "Gradient along the menu bar instead of the flat colour").following("--apollo-bar-gradient"),
-        .ratio("--apollo-menubar-opacity", 1, group: .menuBar,
-               "How opaque the menu bar backing is").following("--apollo-bar-opacity"),
-        .length("--apollo-menubar-blur", 24, max: 64, group: .menuBar,
-                "Blur behind the menu bar").following("--apollo-bar-blur"),
-        .color("--apollo-menubar-text-color", light: 0x1C1C1E, dark: 0xF5F5F7, group: .menuBar,
-               "Text in the menu bar", on: "--apollo-menubar-color").following("--apollo-bar-text-color"),
-        .color("--apollo-menubar-icon-color", light: 0x3C3C43, dark: 0xE5E5EA, group: .menuBar,
-               "Glyphs in the menu bar", on: "--apollo-menubar-color", contrast: 3)
-            .following("--apollo-bar-icon-color"),
-        .length("--apollo-menubar-radius", 0, max: 32, group: .menuBar, "Corner radius of the strip"),
-        .length("--apollo-menubar-island-radius", 12, max: 32, group: .menuBar,
-                "Corner radius of an island, at most half the bar thickness"),
-        .length("--apollo-menubar-island-margin", 6, max: 6, group: .menuBar,
-                "Gap between an island and the screen edge; the bar reserves 6 points for it"),
-        .color("--apollo-menubar-group-color", light: 0x000000, dark: 0xFFFFFF, alpha: 0.08, group: .menuBar,
-               "Capsule behind each group on a strip with distinct groups"),
-        .length("--apollo-menubar-group-radius", 9, max: 32, group: .menuBar,
-                "Corner radius of that capsule"),
-        .length("--apollo-menubar-padding", 6, max: 24, group: .menuBar,
-                "Space inside a capsule or island before its first and after its last block"),
-        .length("--apollo-menubar-item-spacing", 4, max: 24, group: .menuBar,
-                "Space between two blocks of one group"),
-        .length("--apollo-menubar-group-spacing", 6, max: 48, group: .menuBar,
-                "Space between two groups; a plain strip uses the sidebar item spacing instead"),
-        .text("--apollo-menubar-font-family", group: .menuBar,
-              "Font in the menu bar; empty means the system font").following("--apollo-font-family"),
-        .length("--apollo-menubar-font-size", 13, min: 8, max: 32, group: .menuBar,
-                "Base text size in the menu bar").following("--apollo-font-size"),
-
-        // MARK: Bar modules
-        // Colours of single blocks, in the sidebar and in the menu bar alike.
-        // Their text colours are measured against the menu bar backing, which
-        // is the sidebar's unless a theme sets it apart.
-        .color("--apollo-spaces-active-color", light: 0x007AFF, dark: 0x0A84FF, group: .barModules,
-               "Marker of the active desktop in Spaces").following("--apollo-accent-color"),
-        .color("--apollo-clock-color", light: 0xAF52DE, dark: 0xBF5AF2, group: .barModules,
-               "Digits of the bar clock", on: "--apollo-menubar-color", contrast: 3)
-            .following("--apollo-bar-text-color"),
-        .color("--apollo-weather-temperature-color", light: 0x1C1C1E, dark: 0xF5F5F7, group: .barModules,
-               "Temperature next to the weather symbol", on: "--apollo-menubar-color"),
-        .color("--apollo-status-wifi-color", light: 0x8FD3E8, group: .barModules,
-               "Wi-Fi pill when the menu bar shows status as pills"),
-        .color("--apollo-status-bluetooth-color", light: 0xA9B8FF, group: .barModules, "Bluetooth pill"),
-        .color("--apollo-status-volume-color", light: 0xD2B3F2, group: .barModules,
-               "Volume pill, once a bar shows one"),
-        .color("--apollo-status-battery-color", light: 0x9EDC9A, group: .barModules, "Battery pill"),
-        .color("--apollo-status-keyboard-color", light: 0xF3C98B, group: .barModules,
-               "Keyboard layout pill, once a bar shows one"),
-        .color("--apollo-status-pill-text-color", light: 0x1C1C1E, group: .barModules,
-               "Text and glyph on every status pill; lightened or darkened per pill until readable"),
+        .length("--apollo-bar-blur", 24, max: 64, group: .bar, "Blur behind the sidebar when its opacity is below 1"),
 
         // MARK: Dock
         .length("--apollo-dock-icon-size", 26, min: 16, max: 128, group: .dock, "Size of the app icons"),

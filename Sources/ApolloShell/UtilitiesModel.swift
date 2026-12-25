@@ -7,97 +7,77 @@ import ApolloShellCore
 import Observation
 import os
 
-/// State and actions of the Utilities panel: "Keep Awake", the sound
-/// card, and the quick toggles (Wi-Fi, microphone, Bluetooth, dark mode,
-/// Night Shift) along with actions (screenshot, show desktop, color
-/// picker, lock, settings).
+/// Zustand und Aktionen des Utilities-Panels: "Keep Awake", die Ton-Karte
+/// und die Schnellschalter (WLAN, Mikrofon, Bluetooth, Dunkelmodus, Night
+/// Shift) samt Aktionen (Bildschirmfoto, Schreibtisch, Farbpipette, Sperren,
+/// Einstellungen).
 ///
-/// Everything without a permission dialog: IOKit assertion, CoreWLAN
-/// (on/off needs no location access), CoreAudio properties (only
-/// recording needs microphone permission, reading, muting, and device
-/// selection do not), Bluetooth via system_profiler (see
-/// `BluetoothState`), SkyLight and CoreBrightness (see UtilitiesSystem),
-/// key presses via the already-granted Accessibility permission,
-/// NSColorSampler.
+/// Alles ohne Freigabe-Dialog: IOKit-Zusicherung, CoreWLAN (an/aus braucht
+/// keine Ortung), CoreAudio-Eigenschaften (nur Aufnehmen braucht die
+/// Mikrofon-Freigabe, Lesen, Stummschalten und Geraetewahl nicht), Bluetooth
+/// ueber system_profiler (siehe `BluetoothState`), SkyLight und
+/// CoreBrightness (siehe UtilitiesSystem), Tastendruecke ueber die schon
+/// erteilte Bedienungshilfen-Freigabe, NSColorSampler.
 ///
-/// No own recurring timer: `start()`/`stop()` call the coordinators on
-/// open and close, polling only happens while it is visible.
+/// Kein eigener Dauer-Timer: `start()`/`stop()` rufen die Koordinatoren beim
+/// Oeffnen und Schliessen, abgefragt wird nur, solange man es sieht.
 @MainActor
 @Observable
 final class UtilitiesModel {
-    /// "Keep Awake" with a lid part - its own state machine.
+    /// "Keep Awake" mit Deckel-Teil - eine eigene Zustandsmaschine.
     @ObservationIgnored let keepAwakeController: KeepAwakeController
-    /// Since when "Keep Awake" has been running; `nil` = off.
+    /// Seit wann "Keep Awake" laeuft; `nil` = aus.
     var keepAwakeSince: Date? { keepAwakeController.since }
-    /// State of the lid part of "Keep Awake" (`LidAwake`, pmset disablesleep).
+    /// Stand des Deckel-Teils von "Keep Awake" (`LidAwake`, pmset disablesleep).
     var lid: KeepAwakeLid { keepAwakeController.lid }
-    /// `nil`: no Wi-Fi interface.
+    /// `nil`: kein WLAN-Interface.
     private(set) var wifiOn: Bool?
-    /// Mute state of the default input; `nil`: no input.
+    /// Stummschaltung des Standard-Eingangs; `nil`: kein Eingang.
     private(set) var micMuted: Bool?
     private(set) var micSettable = false
-    /// `nil`: not read yet or not readable.
+    /// `nil`: noch nicht gelesen oder nicht lesbar.
     private(set) var bluetoothOn: Bool?
-    /// `nil`: not read yet.
+    /// `nil`: noch nicht gelesen.
     private(set) var darkMode: Bool?
-    /// `nil`: not available (or not read yet).
+    /// `nil`: nicht verfuegbar (oder noch nicht gelesen).
     private(set) var nightShift: Bool?
-    /// "Show Desktop" shortcut enabled in Mission Control.
+    /// Kurzbefehl "Show Desktop" in Mission Control an.
     private(set) var showDesktopAvailable = true
-    /// `nil`: not read yet, or `defaults read` failed.
-    private(set) var hiddenFilesOn: Bool?
-    /// `ProcessInfo` always answers, so no `nil` case here.
-    private(set) var lowPowerOn = false
-    /// The armed ("Empty?") step of the two-click "Empty Trash" button;
-    /// `nil` = not armed. See `emptyTrash()`.
-    private(set) var emptyTrashArmed = false
 
-    // Sound card
+    // Ton-Karte
     private(set) var volume: Float = 0
     private(set) var outputMuted = false
     private(set) var volumeSettable = false
     private(set) var muteSettable = false
-    /// All devices unfiltered; the menus filter (ApolloShellCore).
+    /// Alle Geraete ungefiltert; die Menues filtern (ApolloShellCore).
     private(set) var audioDevices: [UtilitiesAudioDevice] = []
     private(set) var defaultOutput: UInt32?
     private(set) var defaultInput: UInt32?
-
-    // Brightness card
-    /// `nil`: no display here answers DisplayServices (an external,
-    /// non-Apple monitor as the only screen, or the framework is missing).
-    private(set) var brightness: Float?
-    private(set) var brightnessSettable = false
 
     var outputs: [UtilitiesAudioDevice] { UtilitiesAudioDevices.devices(audioDevices, for: .output) }
     var inputs: [UtilitiesAudioDevice] { UtilitiesAudioDevices.devices(audioDevices, for: .input) }
     var outputLabel: String { UtilitiesAudioDevices.label(defaultID: defaultOutput, in: audioDevices) }
     var inputLabel: String { UtilitiesAudioDevices.label(defaultID: defaultInput, in: audioDevices) }
 
-    /// For the card's toggle.
+    /// Fuer den Schalter der Karte.
     var keepAwake: Bool {
         get { keepAwakeController.isOn }
         set { keepAwakeController.set(newValue) }
     }
 
-    /// Every 2 s, while the panel is open: Wi-Fi (~3 ms), microphone,
-    /// dark mode, Night Shift, and the audio devices are cheap. Bluetooth
-    /// costs ~165 ms (its own process, not on the main thread) - so only
-    /// every fifth round, i.e. every 10 s. Volume and mute come without
-    /// polling via a CoreAudio listener (VolumeMonitor).
+    /// Alle 2 s, solange das Panel offen ist: WLAN (~3 ms), Mikrofon,
+    /// Dunkelmodus, Night Shift und die Audiogeraete sind billig. Bluetooth
+    /// kostet ~165 ms (eigener Prozess, nicht auf dem Hauptthread) - dafuer
+    /// nur jede fuenfte Runde, also alle 10 s. Lautstaerke und Stumm kommen
+    /// ohne Abfrage ueber CoreAudio-Listener (VolumeMonitor).
     @ObservationIgnored private static let interval: TimeInterval = 2
     @ObservationIgnored private static let bluetoothEvery = 5
-    /// Hidden files is a process too (`defaults read`); the same cadence as
-    /// Bluetooth.
-    @ObservationIgnored private static let hiddenFilesEvery = 5
-    /// After the panel fades away, wait this long until macOS has handed
-    /// the keyboard back to the frontmost app - only then post the key press.
+    /// Nach dem Wegblenden des Panels noch so lange warten, bis macOS die
+    /// Tastatur wieder der App vorne gegeben hat - erst dann den Druck posten.
     @ObservationIgnored private static let keyHandBack: Duration = .milliseconds(100)
-    /// How long "Empty?" stays armed before it falls back to "Empty Trash"
-    /// on its own.
-    @ObservationIgnored private static let emptyTrashArmedFor: Duration = .seconds(3)
 
-    /// `false` for the preview: then the model reads and switches
-    /// nothing, no matter which action is called.
+    /// `false` fuer die Vorschau: dann liest und schaltet das Modell nichts,
+    /// egal wer welche Aktion aufruft.
     @ObservationIgnored private let live: Bool
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var ticks = 0
@@ -105,21 +85,17 @@ final class UtilitiesModel {
     @ObservationIgnored private var volumeMonitor: VolumeMonitor?
     @ObservationIgnored private var nightShiftClient: UtilitiesNightShiftClient?
     @ObservationIgnored private var nightShiftLookedUp = false
-    /// Keeps the color picker alive until it delivers a color.
+    /// Haelt die Pipette am Leben, bis sie eine Farbe liefert.
     @ObservationIgnored private var colorSampler: NSColorSampler?
-    /// Counts down the armed "Empty?" step; a later timer firing after a
-    /// second arming is told apart by its own generation.
-    @ObservationIgnored private var emptyTrashGeneration = 0
     @ObservationIgnored private let log = Logger(category: "utilities")
 
-    /// From the panel: close first, then `then` (see `EdgeDrawer.close(then:)`).
+    /// Vom Panel: erst zu, dann `then` (siehe `EdgeDrawer.close(then:)`).
     @ObservationIgnored var closePanel: (_ then: @escaping @MainActor () -> Void) -> Void = { $0() }
-    /// From the panel: show a brief message (color picker).
+    /// Vom Panel: eine Kurzmeldung zeigen (Farbpipette).
     @ObservationIgnored var onToast: (ToastText.Content) -> Void = { _ in }
 
-    /// `lidAllowed`: whether "Keep Awake" should also apply with the lid
-    /// closed - re-asked every time it is turned on, since the setting
-    /// can change.
+    /// `lidAllowed`: ob "Keep Awake" auch zugeklappt gelten soll - wird bei
+    /// jedem Einschalten neu gefragt, die Einstellung kann sich ja aendern.
     init(lidAllowed: @escaping @MainActor () -> Bool) {
         live = true
         keepAwakeController = KeepAwakeController(lidAllowed: lidAllowed)
@@ -131,8 +107,8 @@ final class UtilitiesModel {
         keepAwakeController = KeepAwakeController(preview: keepAwakeSince)
     }
 
-    /// Model with fixed state that reads and switches nothing - for
-    /// previews and snapshot tests.
+    /// Modell mit festem Zustand, das nichts liest und nichts schaltet - fuer
+    /// Vorschauen und Bildproben.
     static func preview(
         keepAwakeSince: Date? = nil,
         wifiOn: Bool? = true,
@@ -142,15 +118,11 @@ final class UtilitiesModel {
         darkMode: Bool? = true,
         nightShift: Bool? = false,
         showDesktopAvailable: Bool = true,
-        hiddenFilesOn: Bool? = false,
-        lowPowerOn: Bool = false,
         volume: Float = 0.45,
         outputMuted: Bool = false,
         audioDevices: [UtilitiesAudioDevice] = [],
         defaultOutput: UInt32? = nil,
-        defaultInput: UInt32? = nil,
-        brightness: Float? = 0.6,
-        brightnessSettable: Bool = true
+        defaultInput: UInt32? = nil
     ) -> UtilitiesModel {
         let model = UtilitiesModel(keepAwakeSince: keepAwakeSince)
         model.wifiOn = wifiOn
@@ -160,8 +132,6 @@ final class UtilitiesModel {
         model.darkMode = darkMode
         model.nightShift = nightShift
         model.showDesktopAvailable = showDesktopAvailable
-        model.hiddenFilesOn = hiddenFilesOn
-        model.lowPowerOn = lowPowerOn
         model.volume = volume
         model.outputMuted = outputMuted
         model.volumeSettable = true
@@ -169,12 +139,22 @@ final class UtilitiesModel {
         model.audioDevices = audioDevices
         model.defaultOutput = defaultOutput
         model.defaultInput = defaultInput
-        model.brightness = brightness
-        model.brightnessSettable = brightnessSettable
         return model
     }
 
-    // MARK: - Polling
+    // MARK: - Abfragen
+
+    @ObservationIgnored private var users = 0
+
+    func acquire() {
+        users += 1
+        start()
+    }
+
+    func release() {
+        users = max(0, users - 1)
+        if users == 0 { stop() }
+    }
 
     func start() {
         guard live, timer == nil else { return }
@@ -184,16 +164,16 @@ final class UtilitiesModel {
         timer = .repeating(every: Self.interval, owner: self) { $0.tick() }
     }
 
-    /// Only stops polling. "Keep Awake" stays on - that is exactly what
-    /// it is for, even with the panel closed. The volume listeners also
-    /// stay: they cost nothing as long as nothing changes.
+    /// Hoert nur mit dem Abfragen auf. "Keep Awake" bleibt an - genau dafuer
+    /// ist es da, auch bei geschlossenem Panel. Die Lautstaerke-Listener
+    /// bleiben auch: sie kosten nichts, solange sich nichts aendert.
     func stop() {
         timer?.invalidate()
         timer = nil
     }
 
-    /// Read everything again, including Bluetooth, hidden files and the
-    /// show-desktop shortcut (which only change in System Settings/Finder).
+    /// Alles neu lesen, Bluetooth und den Schreibtisch-Kurzbefehl
+    /// eingeschlossen (der aendert sich nur in den Systemeinstellungen).
     func refresh() {
         guard live else { return }
         readWifi()
@@ -202,11 +182,8 @@ final class UtilitiesModel {
         readAppearance()
         readNightShift()
         readShowDesktop()
-        readHiddenFiles()
-        readLowPower()
         readVolume()
         readAudioDevices()
-        readBrightness()
     }
 
     private func tick() {
@@ -215,11 +192,8 @@ final class UtilitiesModel {
         readMicrophone()
         readAppearance()
         readNightShift()
-        readLowPower()
         readAudioDevices()
-        readBrightness()
         if ticks % Self.bluetoothEvery == 0 { readBluetooth() }
-        if ticks % Self.hiddenFilesEvery == 0 { readHiddenFiles() }
     }
 
     private func readWifi() {
@@ -247,8 +221,8 @@ final class UtilitiesModel {
         if dark != darkMode { darkMode = dark }
     }
 
-    /// Create the client only on first opening: loading CoreBrightness
-    /// costs something, and whoever never opens the panel does not need it.
+    /// Den Client erst beim ersten Oeffnen anlegen: CoreBrightness laden
+    /// kostet, und wer das Panel nie oeffnet, braucht es nicht.
     private func readNightShift() {
         if !nightShiftLookedUp {
             nightShiftLookedUp = true
@@ -261,26 +235,6 @@ final class UtilitiesModel {
     private func readShowDesktop() {
         let available = UtilitiesKeys.symbolic(id: UtilitiesHotKey.showDesktopID, fallback: .showDesktopDefault) != nil
         if available != showDesktopAvailable { showDesktopAvailable = available }
-    }
-
-    private func readHiddenFiles() {
-        Task { [weak self] in
-            guard let self else { return }
-            let on = await UtilitiesFinder.readHiddenFiles()
-            if on != self.hiddenFilesOn { self.hiddenFilesOn = on }
-        }
-    }
-
-    private func readLowPower() {
-        let on = ProcessInfo.processInfo.isLowPowerModeEnabled
-        if on != lowPowerOn { lowPowerOn = on }
-    }
-
-    private func readBrightness() {
-        let value = UtilitiesBrightness.brightness()
-        let settable = value != nil
-        if value != brightness { brightness = value }
-        if settable != brightnessSettable { brightnessSettable = settable }
     }
 
     private func startVolume() {
@@ -299,8 +253,8 @@ final class UtilitiesModel {
         if monitor.muteSettable != muteSettable { muteSettable = monitor.muteSettable }
     }
 
-    /// Only assign what actually changed: otherwise SwiftUI rebuilds the
-    /// card every 2 s, even when nothing is different.
+    /// Nur zuweisen, was sich geaendert hat: sonst baut SwiftUI die
+    /// Karte alle 2 s neu, auch wenn alles gleich ist.
     private func readAudioDevices() {
         let devices = UtilitiesAudioHardware.devices()
         if devices != audioDevices { audioDevices = devices }
@@ -310,14 +264,14 @@ final class UtilitiesModel {
         if input != defaultInput { defaultInput = input }
     }
 
-    // MARK: - Actions
+    // MARK: - Aktionen
 
-    /// When the app quits: leave nothing awake.
+    /// Beim Beenden der App: nichts wach zuruecklassen.
     func shutdown() {
         keepAwakeController.shutdown()
     }
 
-    /// Nexus toggled "Also with the lid closed".
+    /// Nexus hat "Also With the Lid Closed" umgeschaltet.
     func lidSettingChanged() {
         keepAwakeController.lidSettingChanged()
     }
@@ -328,7 +282,7 @@ final class UtilitiesModel {
         do {
             try interface.setPower(target)
         } catch {
-            log.error("Failed to toggle Wi-Fi: \(error.localizedDescription, privacy: .public)")
+            log.error("WLAN schalten fehlgeschlagen: \(error.localizedDescription, privacy: .public)")
         }
         readWifi()
     }
@@ -340,22 +294,22 @@ final class UtilitiesModel {
         else { return }
         let status = Microphone.setMuted(!state.muted, device: device)
         if status != noErr {
-            log.error("Failed to mute microphone: OSStatus \(status, privacy: .public)")
+            log.error("Mikrofon stummschalten fehlgeschlagen: OSStatus \(status, privacy: .public)")
         }
         readMicrophone()
     }
 
-    /// Toggling Bluetooth itself would only work via private APIs; the
-    /// button therefore leads straight into Settings (pane measured:
-    /// Bluetooth.appex reports com.apple.BluetoothSettings).
+    /// Bluetooth selbst schalten ginge nur ueber private Schnittstellen; der
+    /// Knopf fuehrt deshalb direkt in die Einstellungen (Bereich gemessen:
+    /// Bluetooth.appex meldet com.apple.BluetoothSettings).
     func openBluetoothSettings() {
         guard live, let url = URL(string: "x-apple.systempreferences:com.apple.BluetoothSettings") else { return }
         NSWorkspace.shared.open(url)
     }
 
-    /// The panel stays open: it recolors along with the change, that is
-    /// the confirmation. Switch immediately (SkyLight reports nothing
-    /// back), read the real state again after half a second.
+    /// Das Panel bleibt offen: es faerbt sich mit um, das ist die
+    /// Bestaetigung. Sofort umschalten (SkyLight meldet nichts zurueck),
+    /// nach einer halben Sekunde den echten Zustand nachlesen.
     func toggleDarkMode() {
         guard live, let current = darkMode else { return }
         UtilitiesAppearance.setDark(!current)
@@ -369,14 +323,14 @@ final class UtilitiesModel {
     func toggleNightShift() {
         guard live, let client = nightShiftClient, let current = nightShift else { return }
         if !client.setEnabled(!current) {
-            log.error("Failed to toggle Night Shift")
+            log.error("Night Shift schalten fehlgeschlagen")
         }
         readNightShift()
     }
 
-    /// Apple's toolbar for screenshots and recording (Cmd-Shift-5, or
-    /// whatever is set under Keyboard Shortcuts). If the shortcut is off
-    /// or the permission is missing, the same toolbar via Screenshot.app.
+    /// Apples Leiste fuer Bildschirmfoto und Aufnahme (⌘⇧5, bzw. was
+    /// unter Tastaturkurzbefehle eingestellt ist). Ist der Kurzbefehl aus
+    /// oder fehlt die Freigabe, dieselbe Leiste ueber Screenshot.app.
     func takeScreenshot() {
         guard live else { return }
         let key = UtilitiesKeys.symbolic(id: UtilitiesHotKey.screenshotToolbarID, fallback: .screenshotToolbarDefault)
@@ -393,8 +347,8 @@ final class UtilitiesModel {
         postAfterClose(key)
     }
 
-    /// Ctrl-Cmd-Q goes to the frontmost app (Apple menu) - so the panel
-    /// must be gone beforehand, otherwise our panel would receive it.
+    /// ⌃⌘Q geht an die App vorne (Apple-Menue) - deshalb muss das Panel
+    /// vorher weg sein, sonst bekaeme es unser Panel.
     func lockScreen() {
         guard live else { return }
         postAfterClose(.lockScreen)
@@ -409,8 +363,8 @@ final class UtilitiesModel {
         }
     }
 
-    /// Apple's color picker (NSColorSampler, public, no permission
-    /// needed). Panel gone first, so the spot underneath can be hit too.
+    /// Apples Pipette (NSColorSampler, oeffentlich, keine Freigabe). Erst das
+    /// Panel weg, damit man auch die Stelle darunter treffen kann.
     func pickColor() {
         guard live else { return }
         closePanel { [weak self] in
@@ -418,13 +372,13 @@ final class UtilitiesModel {
             let sampler = NSColorSampler()
             colorSampler = sampler
             sampler.show { color in
-                // In sRGB like on the web and in Figma; no color (Esc) is nil.
+                // In sRGB wie im Web und in Figma; ohne Farbe (Esc) nil.
                 let hex = color?.usingColorSpace(.sRGB).map {
                     UtilitiesColorHex.hex(red: Double($0.redComponent), green: Double($0.greenComponent),
                                           blue: Double($0.blueComponent))
                 }
-                // Kept strong until chosen: the model lives as long as the
-                // app anyway.
+                // Stark gehalten, bis gewaehlt ist: das Modell lebt ohnehin
+                // so lange wie die App.
                 Task { @MainActor in self.colorPicked(hex) }
             }
         }
@@ -439,19 +393,19 @@ final class UtilitiesModel {
         onToast(ToastText.colorCopied(hex))
     }
 
-    // MARK: - New actions and custom buttons
+    // MARK: - Neue Aktionen und eigene Knoepfe
 
-    /// `pmset displaysleepnow`: only turns the screens off, the Mac
-    /// keeps running (downloads, music). Needs no sudo. Panel gone
-    /// first - otherwise it would still be half there when waking up.
+    /// `pmset displaysleepnow`: nur die Bildschirme aus, der Mac laeuft
+    /// weiter (Downloads, Musik). Braucht kein sudo. Erst das Panel weg -
+    /// sonst stuende es beim Aufwachen noch halb da.
     func sleepDisplay() {
         guard live else { return }
         closePanel { Subprocess.launch("/usr/bin/pmset", ["displaysleepnow"]) }
     }
 
-    /// Hide every normal app (`NSRunningApplication.hide`, public, no
-    /// permission needed) - never the shell itself, otherwise the bar
-    /// and panels would disappear too. The rule lives in `UtilitiesHideApps`.
+    /// Jede normale App ausblenden (`NSRunningApplication.hide`, oeffentlich,
+    /// ohne Freigabe) - die Shell selbst nie, sonst verschwaenden Leiste und
+    /// Panels. Die Regel steht in `UtilitiesHideApps`.
     func hideApps(_ options: UtilitiesHideAppsOptions) {
         guard live else { return }
         closePanel {
@@ -466,31 +420,30 @@ final class UtilitiesModel {
         }
     }
 
-    /// Like a click in the Dock (`BarApps.open`). Panel closed first: the
-    /// app comes to the front, and the panel should not sit on top of it.
+    /// Wie ein Klick im Dock (`BarApps.open`). Panel erst zu: die App kommt
+    /// nach vorne, und das Panel soll dann nicht darueber liegen.
     func openApp(_ options: UtilitiesAppOptions) {
         let bundleID = options.bundleID.trimmingCharacters(in: .whitespaces)
         guard live, !bundleID.isEmpty else { return }
         closePanel { BarApps.open(bundleID) }
     }
 
-    /// In the default app for the address (browser, mail, ...).
+    /// Im Standardprogramm fuer die Adresse (Browser, Mail, ...).
     func openLink(_ options: UtilitiesLinkOptions) {
         guard live, let url = UtilitiesLink.url(from: options.url) else { return }
         closePanel { NSWorkspace.shared.open(url) }
     }
 
-    /// `shortcuts run` as its own process, without waiting for it: a
-    /// shortcut can run for seconds or prompt for input. If it ends with
-    /// an error, a toast reports it - otherwise a click with no effect
-    /// would be a mystery. This is how, for example, a Focus is toggled
-    /// without private APIs.
+    /// `shortcuts run` als eigener Prozess, ohne darauf zu warten: ein
+    /// Kurzbefehl kann Sekunden laufen oder nachfragen. Endet er mit Fehler,
+    /// sagt es eine Kurzmeldung - sonst waere ein Klick ohne Wirkung ein
+    /// Raetsel. So schaltet man z. B. einen Fokus, ohne private Schnittstellen.
     func runShortcut(_ options: UtilitiesShortcutOptions) {
         guard live, let arguments = UtilitiesShortcuts.runArguments(options) else { return }
         let name = options.title.isEmpty ? options.name : options.title
         closePanel { [weak self] in
             let failed: @MainActor (Int32) -> Void = { status in
-                self?.log.error("Shortcut failed: status \(status, privacy: .public)")
+                self?.log.error("Kurzbefehl fehlgeschlagen: Status \(status, privacy: .public)")
                 self?.onToast(ToastText.shortcutFailed(name))
             }
             let started = Subprocess.launch(UtilitiesShortcuts.tool, arguments) { status in
@@ -500,75 +453,10 @@ final class UtilitiesModel {
         }
     }
 
-    /// `defaults write` + a Finder relaunch. The panel stays open - the
-    /// Finder relaunch is quick and the toggle recolors right when the read
-    /// comes back, the same confirmation pattern as dark mode.
-    func toggleHiddenFiles() {
-        guard live, let current = hiddenFilesOn else { return }
-        UtilitiesFinder.setHiddenFiles(!current)
-        hiddenFilesOn = !current
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            self?.readHiddenFiles()
-        }
-    }
+    // MARK: - Ton
 
-    /// `pmset lowpowermode` through an administrator prompt
-    /// (`UtilitiesPower`) - the panel stays open, `ProcessInfo` reports the
-    /// real state back once macOS applies it.
-    func toggleLowPower() {
-        guard live else { return }
-        UtilitiesPower.setLowPowerMode(!lowPowerOn)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(1))
-            self?.readLowPower()
-        }
-    }
-
-    /// Two clicks: the first only arms it (red "Empty?", `emptyTrashArmed`),
-    /// falling back on its own after `emptyTrashArmedFor` - the second
-    /// click while armed runs the AppleScript. That way a stray click never
-    /// empties the trash by accident.
-    func emptyTrash() {
-        guard live else { return }
-        guard emptyTrashArmed else {
-            emptyTrashArmed = true
-            emptyTrashGeneration += 1
-            let generation = emptyTrashGeneration
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: Self.emptyTrashArmedFor)
-                guard let self, self.emptyTrashGeneration == generation else { return }
-                self.emptyTrashArmed = false
-            }
-            return
-        }
-        emptyTrashArmed = false
-        emptyTrashGeneration += 1
-        closePanel {
-            Subprocess.launch("/usr/bin/osascript", ["-e", "tell application \"Finder\" to empty the trash"])
-        }
-    }
-
-    func openMissionControl() {
-        guard live else { return }
-        closePanel { UtilitiesSystemWindows.openMissionControl() }
-    }
-
-    func openLaunchpad() {
-        guard live else { return }
-        closePanel { UtilitiesSystemWindows.openLaunchpad() }
-    }
-
-    func openAirDrop() {
-        guard live else { return }
-        closePanel { UtilitiesSystemWindows.openAirDrop() }
-    }
-
-    // MARK: - Sound
-
-    /// While dragging the slider. Show it immediately, the listener
-    /// confirms. Above 0 it lifts mute (VolumeMonitor.setVolume, like
-    /// the keys).
+    /// Beim Ziehen am Regler. Sofort anzeigen, der Listener bestaetigt.
+    /// Ueber 0 hebt es Stumm auf (VolumeMonitor.setVolume, wie die Tasten).
     func setVolume(_ value: Float) {
         guard live, volumeSettable, let monitor = volumeMonitor else { return }
         let clamped = min(max(value, 0), 1)
@@ -587,25 +475,15 @@ final class UtilitiesModel {
         guard live else { return }
         let status = UtilitiesAudioHardware.setDefault(device, scope)
         if status != noErr {
-            log.error("Failed to select audio device: OSStatus \(status, privacy: .public)")
+            log.error("Audiogeraet waehlen fehlgeschlagen: OSStatus \(status, privacy: .public)")
         }
         readAudioDevices()
         readVolume()
     }
 
-    // MARK: - Brightness
-
-    /// While dragging the slider, same pattern as `setVolume`: show it
-    /// right away, DisplayServices takes it from there.
-    func setBrightness(_ value: Float) {
-        guard live, brightnessSettable else { return }
-        let clamped = min(max(value, 0), 1)
-        UtilitiesBrightness.setBrightness(clamped)
-        brightness = clamped
-    }
-
-    /// Sets the panel: opens Nexus (Caelestia's "Settings" button opens
-    /// its own settings window). System Settings is one line away from there.
+    /// Setzt das Panel: oeffnet Nexus (Caelestias Knopf "Settings" oeffnet
+    /// das eigene Einstellungsfenster). Die Systemeinstellungen sind von
+    /// dort eine Zeile entfernt.
     @ObservationIgnored var onOpenSettings: () -> Void = {}
 
     func openSettings() {
@@ -614,12 +492,12 @@ final class UtilitiesModel {
     }
 }
 
-/// An IOKit power assertion "no idle sleep" (like `caffeinate -i`: the
-/// Mac stays awake, the screen may still turn off).
+/// Eine IOKit-Energiezusicherung "kein Ruhezustand bei Untaetigkeit" (wie
+/// `caffeinate -i`: der Mac bleibt wach, der Bildschirm darf ausgehen).
 ///
-/// Lives exactly as long as this object. So it cannot get stuck: turning
-/// it off, the model disappearing, the app quitting - it goes away every
-/// time (when quitting, macOS clears the process's assertions anyway).
+/// Lebt genau so lange wie dieses Objekt. So kann sie nicht haengen bleiben:
+/// Ausschalten, das Modell verschwindet, die App endet - jedes Mal geht sie
+/// mit (beim Beenden raeumt macOS Zusicherungen des Prozesses ohnehin ab).
 final class PowerAssertion {
     struct Failure: Error {
         let code: IOReturn
@@ -644,13 +522,13 @@ final class PowerAssertion {
     }
 }
 
-/// Mute state of the default input via CoreAudio.
+/// Stummschaltung des Standard-Eingangs ueber CoreAudio.
 ///
-/// Only reads and sets properties, no audio - hence no microphone
-/// permission needed. Measured 09/14: the built-in "MacBook Pro
-/// Microphone" has the property on the main element and it is settable.
-/// Other devices (USB, Bluetooth) may lack it; then `nil` or not
-/// settable, and the button is off.
+/// Nur Eigenschaften lesen und setzen, kein Ton - deshalb ohne
+/// Mikrofon-Freigabe. Gemessen 14.09.: das eingebaute "MacBook
+/// Pro-Mikrofon" hat die Eigenschaft auf dem Hauptelement und sie ist
+/// schreibbar. Andere Geraete (USB, Bluetooth) koennen sie fehlen lassen;
+/// dann `nil` bzw. nicht schreibbar, und der Knopf ist aus.
 enum Microphone {
     static func defaultInput() -> AudioObjectID? {
         var address = AudioObjectPropertyAddress(
